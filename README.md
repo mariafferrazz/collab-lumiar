@@ -251,6 +251,14 @@ acessada exatamente em `http://localhost:3000`. O primeiro `ADMIN` local é
 provisionado separadamente e apenas uma vez; consulte o guia antes de executar
 qualquer comando administrativo.
 
+`local:start` supervisiona uma única instância, valida a identidade HTTP e do
+banco antes do pré-aquecimento e recusa conflitos sem encerrar processos
+desconhecidos. `local:stop` encerra graciosamente essa instância e o Compose da
+COLLAB, preservando dados e sessões. Build e typecheck usam saídas isoladas do
+`.next` de desenvolvimento. Consulte o
+[guia da pré-visualização local](docs/local-admin-preview.md) para diagnóstico e
+recuperação controlada.
+
 ### Variáveis de ambiente
 
 `.env.example` contém somente o contrato vazio. Valores reais devem permanecer
@@ -268,21 +276,24 @@ exclusivamente server-side. Nenhuma credencial de autenticação utiliza o prefi
 
 ### Scripts
 
-| Comando                       | Finalidade                                        |
-| ----------------------------- | ------------------------------------------------- |
-| `npm run dev`                 | inicia só o Next.js; exige ambiente configurado   |
-| `npm run lint`                | valida estilo e problemas estáticos               |
-| `npm run typecheck`           | verifica os tipos TypeScript                      |
-| `npm test`                    | executa os testes locais                          |
-| `npm run build`               | produz o build otimizado                          |
-| `npm run test:integration:db` | cria PostgreSQL 18 descartável e testa migrations |
-| `npm run db:check`            | executa somente `SELECT 1` pelo túnel development |
-| `npm run db:migrations:check` | confere manifesto e checksums sem conectar        |
-| `npm run db:migrations:plan`  | simula offline o plano da migration               |
-| `npm run local:setup`         | prepara PostgreSQL 18 persistente e migrations    |
-| `npm run local:admin:create`  | provisiona uma única conta ADMIN local            |
-| `npm run local:start`         | inicia banco local e Next.js em `127.0.0.1`       |
-| `npm run local:stop`          | encerra somente o banco local e preserva os dados |
+| Comando                       | Finalidade                                         |
+| ----------------------------- | -------------------------------------------------- |
+| `npm run dev`                 | inicia só o Next.js; exige ambiente configurado    |
+| `npm run lint`                | valida estilo e problemas estáticos                |
+| `npm run typecheck`           | verifica tipos em saída isolada do servidor        |
+| `npm test`                    | executa os testes locais                           |
+| `npm run build`               | produz build isolado do `.next` de desenvolvimento |
+| `npm run test:integration:db` | cria PostgreSQL 18 descartável e testa migrations  |
+| `npm run db:check`            | executa somente `SELECT 1` pelo túnel development  |
+| `npm run db:migrations:check` | confere manifesto e checksums sem conectar         |
+| `npm run db:migrations:plan`  | simula offline o plano da migration                |
+| `npm run local:setup`         | prepara PostgreSQL 18 persistente e migrations     |
+| `npm run local:admin:create`  | provisiona uma única conta ADMIN local             |
+| `npm run local:start`         | inicia ou reconhece a única instância gerenciada   |
+| `npm run local:stop`          | encerra site e banco local; preserva os volumes    |
+| `npm run local:status`        | identifica site, processo, porta e Compose         |
+| `npm run local:recover`       | arquiva controles obsoletos somente quando seguro  |
+| `npm run local:verify`        | audita banco, ledger e ADMIN somente em leitura    |
 
 Os comandos de aplicação de migration possuem proteções adicionais e não fazem
 parte da rotina normal de desenvolvimento.

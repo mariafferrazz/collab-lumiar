@@ -111,3 +111,18 @@ test("provisionamento local não cria rota web nem credencial fixa", async () =>
   );
   assert.doesNotMatch(apiFiles, /createUser|create-admin|provision/iu);
 });
+
+test("ciclo local supervisiona uma única instância sem encerramento amplo", async () => {
+  const [runner, packageJson, buildRunner] = await Promise.all([
+    readFile(path.join(process.cwd(), "scripts", "local-admin.ts"), "utf8"),
+    readFile(path.join(process.cwd(), "package.json"), "utf8"),
+    readFile(path.join(process.cwd(), "scripts", "build-isolated.mjs"), "utf8"),
+  ]);
+  assert.match(runner, /createLocalControlServer/u);
+  assert.match(runner, /requestManagedShutdown/u);
+  assert.match(runner, /COLLAB_LOCAL_SERVER_INSTANCE_ID/u);
+  assert.doesNotMatch(runner, /taskkill|Stop-Process|process\.kill/iu);
+  assert.match(packageJson, /"local:recover"/u);
+  assert.match(packageJson, /node scripts\/build-isolated\.mjs/u);
+  assert.match(buildRunner, /\.next-performance-build/u);
+});

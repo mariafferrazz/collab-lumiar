@@ -62,11 +62,17 @@ npm run local:start
 ```
 
 Mantenha esse terminal aberto. O Next.js escuta exclusivamente em `127.0.0.1` e
-atualiza a interface durante alterações no código. O comando também solicita
-`/entrar` e `/` uma vez, somente por loopback e sem sessão, para antecipar a
-primeira compilação pública. Espere a mensagem `Prévia pública aquecida` antes
-de abrir o navegador; se esse aquecimento não concluir, o terminal informa que
-o primeiro acesso poderá compilar a página normalmente.
+atualiza a interface durante alterações no código. Um supervisor privado cria
+uma identidade nova para essa execução, confirma a identidade do PostgreSQL e
+só então solicita `/entrar` e `/` por loopback. Espere a mensagem
+`DESENVOLVIMENTO LOCAL pronto` antes de abrir o navegador.
+
+Executar `local:start` outra vez não abre uma segunda instância: se o servidor
+gerenciado estiver saudável, o comando informa que ele já está ativo. Uma
+resposta HTTP qualquer na porta 3000 não é aceita como prova de saúde; o
+endpoint interno precisa devolver a identidade exata da execução e confirmar o
+banco local. O arquivo de controle e seu token aleatório ficam em
+`%LOCALAPPDATA%\COLLAB\local-admin`, fora do Git e do OneDrive.
 
 O mesmo comando seleciona `CATALOG_DATA_SOURCE=persisted-local` apenas no
 processo local. A vitrine passa a ler o PostgreSQL em `127.0.0.1:55432`, depois
@@ -150,22 +156,79 @@ Codex salvar uma mudança, aguarde a recompilação indicada no terminal e atual
 o navegador se a tela não mudar automaticamente. Dados cadastrados permanecem
 no volume Docker.
 
+`npm run build` e `npm run typecheck` usam diretórios
+`.next-performance-*`, separados do `.next` do servidor de desenvolvimento.
+Por isso as validações podem ser executadas com o site ativo sem substituir o
+lock, os tipos ou os artefatos usados pela sessão local. Os testes de integração
+continuam usando um PostgreSQL descartável e nunca o volume persistente.
+
+## Diagnosticar servidor e porta
+
+Execute:
+
+```powershell
+npm run local:status
+```
+
+O resultado distingue:
+
+- instância gerenciada saudável, com PID e horário de início;
+- site inativo e porta 3000 livre;
+- instância da COLLAB iniciada fora do supervisor, como `npm run dev`;
+- outro projeto ocupando a porta 3000;
+- controle ou lock inconsistente.
+
+O supervisor confere porta, processo, diretório do projeto, canal privado e
+identidade HTTP. Ele nunca usa `taskkill /IM`, nunca encerra todos os processos
+Node.js e não finaliza um processo desconhecido. Se outro terminal iniciou o
+servidor, use `Ctrl+C` naquele terminal.
+
+### Causa da instabilidade anterior
+
+O fluxo antigo verificava somente se a porta estava livre antes de iniciar,
+pré-aquecia as páginas sem identificar quem respondia e deixava o encerramento
+do Next.js separado de `local:stop`. Assim, um servidor antigo ou uma corrida de
+inicialização podia responder na porta 3000 enquanto outra execução encontrava
+o lock de `.next/dev`. O build e o typecheck também compartilhavam `.next` com
+o desenvolvimento. A conta Better Auth, seu hash e `emailVerified` não eram a
+causa; a falha estava no ciclo de vida dos processos e artefatos.
+
 ## Encerrar com segurança
 
-1. No terminal do Next.js, pressione `Ctrl+C`.
-2. Execute:
+Em qualquer segundo terminal aberto na pasta do projeto, execute:
 
 ```powershell
 npm run local:stop
 ```
 
-O comando encerra apenas o Compose identificado como `collab-local-admin` e
-preserva o volume. Ele não desliga outros contêineres do Docker Desktop.
+O comando autentica-se no canal privado da instância gerenciada, solicita um
+encerramento gracioso somente ao Next.js da COLLAB, espera a porta 3000 ficar
+livre e então encerra apenas o Compose `collab-local-admin`. Os volumes, a conta
+ADMIN, as sessões e todos os cadastros são preservados. Ele não desliga outros
+contêineres nem processos do computador.
 
 Para consultar o estado:
 
 ```powershell
 npm run local:status
+```
+
+Se a instância terminar inesperadamente e não houver listener nem processo da
+COLLAB, recupere somente os arquivos de controle obsoletos:
+
+```powershell
+npm run local:recover
+```
+
+Esse comando se recusa a agir enquanto existir processo ou listener. Quando é
+seguro, ele arquiva controles e locks antigos; não mata processos, não remove
+volumes e não altera o banco. Depois execute `npm run local:start` novamente.
+
+Para auditar em transação somente leitura o PostgreSQL, o ledger e a integridade
+agregada da conta administrativa, use:
+
+```powershell
+npm run local:verify
 ```
 
 ## Recuperar o acesso local
@@ -192,6 +255,8 @@ proprietária.
 - processo local remove variáveis Railway e integrações externas do ambiente;
 - cadastro público e transporte de e-mail permanecem desabilitados;
 - Next.js vinculado a `127.0.0.1`, sem túnel público;
+- uma única instância web identificada e encerramento gracioso autenticado;
+- build e typecheck isolados do `.next` usado pelo desenvolvimento;
 - nenhum comando Railway, deploy, commit ou push integra essa rotina.
 
 Se qualquer host, porta, identidade, versão ou marcador divergir, a preparação

@@ -2,15 +2,17 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { LogoutButton } from "@/components/auth/logout-button";
+import { hasAdminRole } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/server/auth-session";
 
 export const metadata: Metadata = {
   title: "Minha conta",
-  description: "Área privada da conta de cliente da COLLAB LUMIAR.",
+  description: "Área privada da conta na COLLAB LUMIAR.",
 };
 
 async function AccountDetails() {
   const session = await requireSession();
+  const isAdministrator = hasAdminRole(session.user.role);
 
   return (
     <div className="rounded-[2rem] border border-brand/15 bg-surface p-6 shadow-[0_24px_70px_rgba(82,31,33,0.08)] sm:p-10">
@@ -29,7 +31,9 @@ async function AccountDetails() {
         </div>
         <div>
           <dt className="font-bold text-ink">Perfil</dt>
-          <dd className="mt-1 text-muted">Cliente</dd>
+          <dd className="mt-1 text-muted">
+            {isAdministrator ? "Administradora" : "Cliente"}
+          </dd>
         </div>
       </dl>
       <div className="mt-8">

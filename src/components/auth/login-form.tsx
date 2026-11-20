@@ -15,10 +15,10 @@ import {
   readSafeAuthLoginError,
 } from "@/lib/auth/login-error";
 import {
-  normalizeInternalRedirect,
-  validateEmail,
-  validatePassword,
-} from "@/lib/auth/validation";
+  readAuthenticatedRole,
+  resolvePostLoginRedirect,
+} from "@/lib/auth/post-login-redirect";
+import { validateEmail, validatePassword } from "@/lib/auth/validation";
 import { authClient } from "@/lib/auth-client";
 
 export function LoginForm() {
@@ -66,7 +66,17 @@ export function LoginForm() {
         setMessage(getAuthLoginMessage(result.error));
         return;
       }
-      const next = normalizeInternalRedirect(
+      const sessionResult = await authClient.getSession({
+        query: { disableCookieCache: true },
+      });
+
+      if (sessionResult.error || !sessionResult.data) {
+        setMessage("Não foi possível confirmar sua sessão. Entre novamente.");
+        return;
+      }
+
+      const next = resolvePostLoginRedirect(
+        readAuthenticatedRole(sessionResult.data.user),
         new URLSearchParams(window.location.search).get("next"),
       );
       router.push(next);

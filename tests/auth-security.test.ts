@@ -9,6 +9,10 @@ import {
   readAuthRoles,
 } from "@/lib/auth/permissions";
 import {
+  readAuthenticatedRole,
+  resolvePostLoginRedirect,
+} from "@/lib/auth/post-login-redirect";
+import {
   normalizeInternalRedirect,
   validateRegistrationInput,
 } from "@/lib/auth/validation";
@@ -73,6 +77,44 @@ test("aceita somente redirecionamentos internos", () => {
   );
   assert.equal(normalizeInternalRedirect("/\\example.com"), "/minha-conta");
   assert.equal(normalizeInternalRedirect("/admin\n"), "/minha-conta");
+});
+
+test("direciona cada papel para sua área padrão após o login", () => {
+  assert.equal(resolvePostLoginRedirect(AUTH_ROLES.admin, null), "/admin");
+  assert.equal(
+    resolvePostLoginRedirect(AUTH_ROLES.customer, null),
+    "/minha-conta",
+  );
+});
+
+test("preserva destino administrativo somente para ADMIN", () => {
+  assert.equal(
+    resolvePostLoginRedirect(AUTH_ROLES.admin, "/admin/financeiro"),
+    "/admin/financeiro",
+  );
+  assert.equal(
+    resolvePostLoginRedirect(AUTH_ROLES.customer, "/admin/financeiro"),
+    "/minha-conta",
+  );
+});
+
+test("rejeita destinos externos ou malformados conforme o papel", () => {
+  assert.equal(
+    resolvePostLoginRedirect(AUTH_ROLES.admin, "https://example.com/admin"),
+    "/admin",
+  );
+  assert.equal(
+    resolvePostLoginRedirect(AUTH_ROLES.customer, "/admin\\example.com"),
+    "/minha-conta",
+  );
+});
+
+test("não eleva papéis ausentes ou inválidos", () => {
+  assert.equal(resolvePostLoginRedirect(undefined, "/admin"), "/minha-conta");
+  assert.equal(resolvePostLoginRedirect("OWNER", "/admin"), "/minha-conta");
+  assert.equal(readAuthenticatedRole(null), undefined);
+  assert.equal(readAuthenticatedRole({ role: "OWNER" }), "OWNER");
+  assert.equal(readAuthenticatedRole({ role: 1 }), undefined);
 });
 
 test("separa CUSTOMER de ADMIN sem promoção implícita", () => {
