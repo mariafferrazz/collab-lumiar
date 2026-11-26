@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import {
   getDemoArtistBySegment,
   getDemoCategoryBySlug,
+  getDemoCommerceProductsByIds,
   getDemoProductBySlug,
   listDemoCategories,
   searchDemoArtists,
@@ -13,6 +14,7 @@ import {
 import {
   getPersistedActiveArtistBySegment,
   getPersistedProductPreviewById,
+  getPersistedPublicCommerceProductsByIds,
   getPersistedPublishedProductBySlug,
   getPersistedVisibleCategoryBySlug,
   listPersistedVisibleCategories,
@@ -75,6 +77,15 @@ export const publicCatalog = {
       return getDemoProductBySlug(slug);
     }
     return getPersistedPublishedProductBySlug(await localDatabase(), slug);
+  },
+  commerceProductsByIds: async (productIds: string[]) => {
+    if (resolvePublicCatalogSource(process.env) === "demo") {
+      return getDemoCommerceProductsByIds(productIds);
+    }
+    return getPersistedPublicCommerceProductsByIds(
+      await localDatabase(),
+      productIds,
+    );
   },
   searchArtists: async (input: PublicArtistSearchInput) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {

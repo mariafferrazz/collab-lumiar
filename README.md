@@ -76,6 +76,11 @@ fluxo centralizado para descoberta e compra.
 - reconciliação concluída do PostgreSQL local em volume novo, com backup
   restaurável, ledger canônico e volume original preservado para rollback;
 - testes locais e integração real em PostgreSQL 18 descartável;
+- armazenamento S3 compatível local, processamento Sharp, proxies privado e
+  público, com a migration `0003` aplicada pelo runner protegido somente no
+  PostgreSQL local após backup, restauração e ensaio descartável;
+- carrinho e favoritos persistidos no navegador, com revalidação em lote de
+  publicação, variação, preço público e estoque no servidor;
 - GitHub Actions, Gitleaks, Dependabot e política de segurança.
 
 ### Preparado, mas sem serviço real conectado
@@ -84,15 +89,16 @@ fluxo centralizado para descoberta e compra.
 - Better Auth e templates Resend, com envio real e cadastro público desabilitados;
 - campos logísticos para futura integração oficial com Melhor Envio;
 - variáveis e limites de segurança para futura integração com Mercado Pago;
-- contrato de armazenamento de imagens, deliberadamente sem adaptador ativo.
+- bucket S3 compatível remoto, aguardando autorização e configuração segura.
 
 ### Pendente
 
-- armazenamento privado e upload real das imagens do catálogo;
+- validação visual do upload local pela proprietária com um arquivo autorizado;
+- bucket privado de produção e inventário autorizado de fotografias;
 - primeiro administrador em ambiente remoto autorizado;
 - domínio remetente, SPF/DKIM e envio transacional real;
 - inventário autorizado de artistas, produtos e fotografias;
-- carrinho, favoritos, pedidos, avaliações e histórico de compra;
+- pedidos, avaliações e histórico de compra;
 - pagamentos, webhooks, validação profissional de taxas e tributos;
 - cotação e contratação real de frete;
 - deploy público e operação em produção.
@@ -121,7 +127,7 @@ financeiro dependem de revisão da proprietária antes de serem versionadas.
 | Servidor       | Server Components e módulos server-only do Next.js                |
 | Dados          | PostgreSQL 18, Drizzle ORM, Postgres.js                           |
 | Autenticação   | Better Auth 1.7, Resend, sessões e papéis CUSTOMER/ADMIN          |
-| Testes         | Node.js Test Runner, TSX, PostgreSQL descartável em Docker        |
+| Testes         | Node.js Test Runner, TSX, PostgreSQL e S3 descartáveis em Docker  |
 | Infraestrutura | Docker Desktop, Docker Compose e Railway                          |
 | Qualidade      | Biome, TypeScript estrito, GitHub Actions e npm audit             |
 | Segurança      | Gitleaks, pre-commit, variáveis privadas e controle de migrations |
@@ -134,9 +140,10 @@ flowchart TB
   next --> server["Camada server-side\n✅ Ambiente e serviços privados"]
   server --> instagram["Instagram API\n◐ Serviço preparado; autorização pendente"]
   server --> drizzle["Drizzle ORM e Postgres.js\n✅ Schema e conexão preparados"]
-  drizzle --> postgres["PostgreSQL 18 local + Railway development\n✅ Migrations 0000–0002 aplicadas"]
+  drizzle --> postgres["PostgreSQL 18 local + Railway development\n✅ 0000–0002; 0003 somente local"]
   server --> auth["Better Auth + Resend\n◐ Auth aplicado; envio real pendente"]
   server --> finance["Precificação financeira\n✅ Motor, painel e auditoria administrativa"]
+  server --> media["Mídia privada S3 + Sharp\n✅ Local ativo; validação visual pendente"]
   server -. futuro .-> payment["Mercado Pago\n○ Planejado"]
   server -. futuro .-> shipping["Melhor Envio\n○ Planejado"]
   tests["Testes locais + Docker\n✅ PostgreSQL 18 descartável"] --> server
@@ -156,17 +163,20 @@ preflight e autorização explícita.
 O modelo foi desenhado para PostgreSQL com valores monetários em centavos,
 estoque não negativo, unidades físicas padronizadas e auditoria temporal.
 
-| Tabela               | Responsabilidade                                  |
-| -------------------- | ------------------------------------------------- |
-| `artists`            | Perfil e estado dos artistas                      |
-| `categories`         | Taxonomia hierárquica do catálogo                 |
-| `products`           | Conteúdo, preço e publicação dos produtos         |
-| `product_categories` | Associação N:N entre produtos e categorias        |
-| `product_variations` | SKU, atributos, preço opcional e estoque          |
-| `product_images`     | Imagens, texto alternativo e ordenação            |
-| `shipping_profiles`  | Peso e dimensões de item e embalagem              |
-| `customer_addresses` | Contrato futuro de endereços para autenticação    |
-| `financial_*`        | Políticas, encargos, custos, cenários e auditoria |
+| Tabela                | Responsabilidade                                  |
+| --------------------- | ------------------------------------------------- |
+| `artists`             | Perfil e estado dos artistas                      |
+| `categories`          | Taxonomia hierárquica do catálogo                 |
+| `products`            | Conteúdo, preço e publicação dos produtos         |
+| `product_categories`  | Associação N:N entre produtos e categorias        |
+| `product_variations`  | SKU, atributos, preço opcional e estoque          |
+| `product_images`      | Imagens, texto alternativo e ordenação            |
+| `shipping_profiles`   | Peso e dimensões de item e embalagem              |
+| `customer_addresses`  | Contrato futuro de endereços para autenticação    |
+| `financial_*`         | Políticas, encargos, custos, cenários e auditoria |
+| `media_*`             | Ativos privados, variantes, estado e checksums    |
+| `artist_images`       | Perfil/apresentação e texto alternativo           |
+| `product_media_links` | Vínculo da galeria ao ativo processado            |
 
 A migration inicial inclui PKs, FKs, checks, índices, funções e triggers para
 hierarquia de categorias, publicação consistente, estoque, imagens e logística.
@@ -177,6 +187,13 @@ A `0002` passou antes por rotação preventiva da credencial, novo backup custom
 restauração comparada e ensaio em clone PostgreSQL 18 descartável. Veja
 [a documentação de migrations](docs/database-migrations.md) e o [modelo
 financeiro](docs/financial-model.md).
+
+A `0003_collab_media_storage` é aditiva, passou por backup, restauração comparada
+e ensaio controlado no clone local descartável. Em 25 de novembro de 2026, foi
+aplicada uma única vez pelo runner protegido somente ao PostgreSQL local
+persistente; o backup pós-migration também foi restaurado e comparado. A
+migration permanece ausente dos bancos remotos. Consulte
+[armazenamento de imagens](docs/media-storage.md).
 
 ## Integrações
 
@@ -212,6 +229,7 @@ docs/
 ├── local-admin-preview.md  # guia iniciante do painel administrativo local
 ├── public-catalog-integration.md # contratos públicos do catálogo
 ├── performance-audit.md    # medições e limites da auditoria local
+├── media-storage.md        # upload, processamento, S3 e publicação segura
 ├── local-database-reconciliation.md # recuperação segura local
 └── portfolio/              # materiais de GitHub e LinkedIn
 ```
@@ -237,7 +255,7 @@ possíveis vazamentos.
 
 - Node.js 20.19 ou superior;
 - npm;
-- Docker Desktop para o PostgreSQL local e para a suíte descartável de integração.
+- Docker Desktop para PostgreSQL/S3 locais e suítes descartáveis de integração.
 
 ```powershell
 npm ci
@@ -245,8 +263,8 @@ npm run local:setup
 npm run local:start
 ```
 
-O fluxo cria a configuração privada fora do Git, inicia somente o PostgreSQL
-local identificado e abre o Next.js em `127.0.0.1`. A aplicação deve ser
+O fluxo cria a configuração privada fora do Git, inicia PostgreSQL e S3 local
+identificados somente em loopback e abre o Next.js em `127.0.0.1`. A aplicação deve ser
 acessada exatamente em `http://localhost:3000`. O primeiro `ADMIN` local é
 provisionado separadamente e apenas uma vez; consulte o guia antes de executar
 qualquer comando administrativo.
@@ -276,24 +294,25 @@ exclusivamente server-side. Nenhuma credencial de autenticação utiliza o prefi
 
 ### Scripts
 
-| Comando                       | Finalidade                                         |
-| ----------------------------- | -------------------------------------------------- |
-| `npm run dev`                 | inicia só o Next.js; exige ambiente configurado    |
-| `npm run lint`                | valida estilo e problemas estáticos                |
-| `npm run typecheck`           | verifica tipos em saída isolada do servidor        |
-| `npm test`                    | executa os testes locais                           |
-| `npm run build`               | produz build isolado do `.next` de desenvolvimento |
-| `npm run test:integration:db` | cria PostgreSQL 18 descartável e testa migrations  |
-| `npm run db:check`            | executa somente `SELECT 1` pelo túnel development  |
-| `npm run db:migrations:check` | confere manifesto e checksums sem conectar         |
-| `npm run db:migrations:plan`  | simula offline o plano da migration                |
-| `npm run local:setup`         | prepara PostgreSQL 18 persistente e migrations     |
-| `npm run local:admin:create`  | provisiona uma única conta ADMIN local             |
-| `npm run local:start`         | inicia ou reconhece a única instância gerenciada   |
-| `npm run local:stop`          | encerra site e banco local; preserva os volumes    |
-| `npm run local:status`        | identifica site, processo, porta e Compose         |
-| `npm run local:recover`       | arquiva controles obsoletos somente quando seguro  |
-| `npm run local:verify`        | audita banco, ledger e ADMIN somente em leitura    |
+| Comando                          | Finalidade                                         |
+| -------------------------------- | -------------------------------------------------- |
+| `npm run dev`                    | inicia só o Next.js; exige ambiente configurado    |
+| `npm run lint`                   | valida estilo e problemas estáticos                |
+| `npm run typecheck`              | verifica tipos em saída isolada do servidor        |
+| `npm test`                       | executa os testes locais                           |
+| `npm run build`                  | produz build isolado do `.next` de desenvolvimento |
+| `npm run test:integration:db`    | cria PostgreSQL 18 descartável e testa migrations  |
+| `npm run test:integration:media` | testa S3 descartável e persistência após restart   |
+| `npm run db:check`               | executa somente `SELECT 1` pelo túnel development  |
+| `npm run db:migrations:check`    | confere manifesto e checksums sem conectar         |
+| `npm run db:migrations:plan`     | simula offline o plano da migration                |
+| `npm run local:setup`            | prepara PostgreSQL 18 persistente e migrations     |
+| `npm run local:admin:create`     | provisiona uma única conta ADMIN local             |
+| `npm run local:start`            | inicia ou reconhece a única instância gerenciada   |
+| `npm run local:stop`             | encerra site e banco local; preserva os volumes    |
+| `npm run local:status`           | identifica site, processo, porta e Compose         |
+| `npm run local:recover`          | arquiva controles obsoletos somente quando seguro  |
+| `npm run local:verify`           | audita banco, ledger e ADMIN somente em leitura    |
 
 Os comandos de aplicação de migration possuem proteções adicionais e não fazem
 parte da rotina normal de desenvolvimento.
@@ -314,11 +333,15 @@ parte da rotina normal de desenvolvimento.
 - [x] Pré-visualização administrativa persistente e isolada da Railway
 - [x] Aplicar a migration financeira controlada em development
 - [ ] Validar profissionalmente taxas e tributos antes da operação comercial
-- [ ] Armazenamento privado e primeiro ADMIN remoto autorizado
+- [x] Armazenamento privado local e processamento seguro de imagens
+- [x] Aplicar `0003` com backup e validar o S3Mock privado local
+- [ ] Configurar bucket privado remoto somente após autorização específica
+- [ ] Primeiro ADMIN remoto autorizado
 - [x] Fundação local da autenticação de clientes com Better Auth
 - [x] Migration de autenticação aplicada no development
 - [ ] Domínio Resend validado e e-mail testado no development
-- [ ] Carrinho, favoritos, pedidos e avaliações
+- [x] Carrinho e favoritos locais com revalidação pública
+- [ ] Pedidos, checkout e avaliações
 - [ ] Mercado Pago e webhooks autenticados
 - [ ] Melhor Envio e fluxo logístico
 - [ ] Autorização do Instagram e deploy público

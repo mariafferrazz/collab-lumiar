@@ -1,13 +1,8 @@
 import Link from "next/link";
 
 import { CollabLogo } from "@/components/brand/collab-logo";
-import {
-  CartIcon,
-  HeartIcon,
-  MenuIcon,
-  SearchIcon,
-  UserIcon,
-} from "@/components/ui/icons";
+import { CommerceHeaderLink } from "@/components/commerce/commerce-header-link";
+import { MenuIcon, SearchIcon, UserIcon } from "@/components/ui/icons";
 
 const navigation = [
   { href: "/", label: "Início" },
@@ -15,17 +10,6 @@ const navigation = [
   { href: "/categorias", label: "Categorias" },
   { href: "/artistas", label: "Artistas" },
   { href: "/sobre", label: "Sobre a Collab" },
-];
-
-const iconNavigation = [
-  {
-    href: "/produtos#catalogo",
-    label: "Pesquisar produtos",
-    icon: SearchIcon,
-  },
-  { href: "/favoritos", label: "Favoritos", icon: HeartIcon },
-  { href: "/carrinho", label: "Carrinho", icon: CartIcon },
-  { href: "/minha-conta", label: "Minha conta", icon: UserIcon },
 ];
 
 export function SiteHeader() {
@@ -57,20 +41,30 @@ export function SiteHeader() {
 
         <nav className="hidden sm:block" aria-label="Atalhos da loja">
           <ul className="flex items-center gap-1">
-            {iconNavigation.map((item) => {
-              const Icon = item.icon;
-              return (
-                <li key={item.href}>
-                  <Link
-                    className="icon-link"
-                    href={item.href}
-                    aria-label={item.label}
-                  >
-                    <Icon className="size-[1.15rem]" />
-                  </Link>
-                </li>
-              );
-            })}
+            <li>
+              <Link
+                className="icon-link"
+                href="/produtos#catalogo"
+                aria-label="Pesquisar produtos"
+              >
+                <SearchIcon className="size-[1.15rem]" />
+              </Link>
+            </li>
+            <li>
+              <CommerceHeaderLink kind="favorites" />
+            </li>
+            <li>
+              <CommerceHeaderLink kind="cart" />
+            </li>
+            <li>
+              <Link
+                className="icon-link"
+                href="/minha-conta"
+                aria-label="Minha conta"
+              >
+                <UserIcon className="size-[1.15rem]" />
+              </Link>
+            </li>
           </ul>
         </nav>
 
@@ -94,19 +88,22 @@ export function SiteHeader() {
                 ))}
               </ul>
               <div className="mt-4 grid grid-cols-4 gap-2 border-t border-ink/10 pt-4">
-                {iconNavigation.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      className="flex flex-col items-center gap-1.5 rounded-xl p-2 text-[0.65rem] font-semibold text-ink/70 hover:bg-sand/70 hover:text-brand"
-                      href={item.href}
-                    >
-                      <Icon className="size-5" />
-                      {item.label.split(" ")[0]}
-                    </Link>
-                  );
-                })}
+                <Link
+                  className="flex flex-col items-center gap-1.5 rounded-xl p-2 text-[0.65rem] font-semibold text-ink/70 hover:bg-sand/70 hover:text-brand"
+                  href="/produtos#catalogo"
+                >
+                  <SearchIcon className="size-5" />
+                  Buscar
+                </Link>
+                <CommerceHeaderLink kind="favorites" mobile />
+                <CommerceHeaderLink kind="cart" mobile />
+                <Link
+                  className="flex flex-col items-center gap-1.5 rounded-xl p-2 text-[0.65rem] font-semibold text-ink/70 hover:bg-sand/70 hover:text-brand"
+                  href="/minha-conta"
+                >
+                  <UserIcon className="size-5" />
+                  Conta
+                </Link>
               </div>
             </nav>
           </div>

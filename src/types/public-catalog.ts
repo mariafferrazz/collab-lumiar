@@ -36,6 +36,10 @@ export type PublicProductSummary = {
   categories: Array<Pick<PublicCategory, "id" | "slug" | "name">>;
   image: PublicCatalogImage;
   availableQuantity: number | null;
+  defaultVariation: {
+    id: string;
+    availableQuantity: number;
+  } | null;
   source: PublicCatalogSource;
 };
 

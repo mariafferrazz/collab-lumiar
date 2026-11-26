@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
 
-import { EmptyState } from "@/components/ui/empty-state";
+import { CartView } from "@/components/commerce/cart-view";
 
 export const metadata: Metadata = {
   title: "Carrinho",
-  description: "Estrutura visual demonstrativa do futuro carrinho da COLLAB.",
+  description: "Revise produtos, variações e quantidades salvas no carrinho.",
 };
 
 export default function CartPage() {
   return (
-    <EmptyState
-      eyebrow="Carrinho"
-      title="Suas escolhas vão se encontrar aqui."
-      description="A estrutura visual está pronta, mas adicionar itens, calcular totais e finalizar compras ainda não estão disponíveis."
-      note="Carrinho, estoque, frete e checkout serão implementados em etapas futuras. Nenhuma compra pode ser concluída agora."
-    />
+    <main id="conteudo" className="page-shell py-12 sm:py-20">
+      <p className="eyebrow">Carrinho</p>
+      <h1 className="mt-4 font-display text-5xl text-ink sm:text-7xl">
+        Suas escolhas
+      </h1>
+      <p className="mb-10 mt-4 max-w-2xl text-base leading-7 text-ink/65">
+        Preços, estoque e publicação são confirmados no catálogo antes de cada
+        subtotal. Adicionar uma peça não reserva estoque.
+      </p>
+      <CartView />
+    </main>
   );
 }

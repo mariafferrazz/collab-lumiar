@@ -8,6 +8,7 @@ import {
 } from "@/data/catalog";
 import { isSafePublicImageReference } from "@/lib/catalog/source-config";
 import type { Product } from "@/types/catalog";
+import type { PublicCommerceProduct } from "@/types/commerce";
 import type {
   PaginatedResult,
   PublicArtist,
@@ -97,8 +98,26 @@ function demoProductSummary(product: Product): PublicProductSummary {
     categories: [{ id: category.id, slug: category.slug, name: category.name }],
     image: demoImage(product.image),
     availableQuantity: null,
+    defaultVariation: product.variations[0]
+      ? {
+          id: `demo-variation-${product.slug}-0`,
+          availableQuantity: 0,
+        }
+      : null,
     source: "demo",
   };
+}
+
+function demoProductVariations(product: Product) {
+  return product.variations.map((label, index) => ({
+    id: `demo-variation-${product.slug}-${index}`,
+    label,
+    color: null,
+    size: null,
+    availableQuantity: 0,
+    priceInCents: product.priceInCents,
+    isDefault: index === 0,
+  }));
 }
 
 function compareDemoProducts(
@@ -167,17 +186,21 @@ export function getDemoProductBySlug(slug: string): PublicProductDetail | null {
     productionTechnique: "Processo artesanal demonstrativo",
     characteristics: { Dimensões: product.dimensions },
     images: product.gallery.map(demoImage),
-    variations: product.variations.map((label, index) => ({
-      id: `demo-variation-${product.slug}-${index}`,
-      label,
-      color: null,
-      size: null,
-      availableQuantity: 0,
-      priceInCents: product.priceInCents,
-      isDefault: index === 0,
-    })),
+    variations: demoProductVariations(product),
     logistics: null,
   };
+}
+
+export function getDemoCommerceProductsByIds(
+  productIds: string[],
+): PublicCommerceProduct[] {
+  const requested = new Set(productIds);
+  return demoProducts
+    .filter((product) => requested.has(`demo-product-${product.slug}`))
+    .map((product) => ({
+      product: demoProductSummary(product),
+      variations: demoProductVariations(product),
+    }));
 }
 
 export function listDemoCategories(): PublicCategory[] {

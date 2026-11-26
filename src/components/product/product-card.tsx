@@ -1,7 +1,10 @@
 import Link from "next/link";
 
 import { CatalogImage } from "@/components/catalog/catalog-image";
-import { CartIcon, HeartIcon } from "@/components/ui/icons";
+import {
+  FavoriteButton,
+  ProductCardCartButton,
+} from "@/components/commerce/product-commerce-actions";
 import { formatPrice } from "@/lib/format";
 import type { PublicProductSummary } from "@/types/public-catalog";
 
@@ -27,15 +30,11 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
         <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-3 py-1 text-[0.65rem] font-bold uppercase tracking-[0.12em] text-brand backdrop-blur">
           {category?.name ?? "COLLAB"}
         </span>
-        <button
-          type="button"
-          disabled
-          title="Favoritos disponíveis em uma etapa futura"
-          className="absolute right-3 top-3 grid size-10 cursor-not-allowed place-items-center rounded-full bg-surface/90 text-brand/50 backdrop-blur"
-          aria-label={`Salvar ${product.name} nos favoritos — indisponível nesta etapa`}
-        >
-          <HeartIcon className="size-[1.1rem]" />
-        </button>
+        <FavoriteButton
+          productId={product.id}
+          productName={product.name}
+          className="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-surface/90 text-brand backdrop-blur hover:bg-brand hover:text-cream disabled:opacity-50"
+        />
       </div>
 
       <div className="px-2 pt-4">
@@ -59,15 +58,12 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
               {product.shortDescription}
             </p>
           </div>
-          <button
-            type="button"
-            disabled
-            title="Carrinho disponível em uma etapa futura"
-            className="grid size-10 shrink-0 cursor-not-allowed place-items-center rounded-full border border-brand/20 text-brand/45"
-            aria-label={`Adicionar ${product.name} ao carrinho — indisponível nesta etapa`}
-          >
-            <CartIcon className="size-[1.05rem]" />
-          </button>
+          <ProductCardCartButton
+            productId={product.id}
+            productName={product.name}
+            productSlug={product.slug}
+            defaultVariation={product.defaultVariation}
+          />
         </div>
         <p className="mt-3 text-base font-bold text-brand">
           {formatPrice(product.priceInCents)}

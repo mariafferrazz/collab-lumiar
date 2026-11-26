@@ -1,4 +1,14 @@
-import { and, asc, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type * as schema from "@/db/schema";
@@ -6,7 +16,14 @@ import { artists } from "@/db/schema/artists";
 import { categories, productCategories, products } from "@/db/schema/catalog";
 import { productVariations } from "@/db/schema/inventory";
 import { shippingProfiles } from "@/db/schema/logistics";
-import { productImages } from "@/db/schema/media";
+import {
+  artistImages,
+  mediaAssets,
+  mediaVariants,
+  productImages,
+  productMediaLinks,
+} from "@/db/schema/media";
+import type { PublicCommerceProduct } from "@/types/commerce";
 import type {
   AdminProductPreview,
   PaginatedResult,
@@ -16,9 +33,75 @@ import type {
   PublicProductDetail,
   PublicProductSearchInput,
   PublicProductSummary,
+  PublicProductVariation,
 } from "@/types/public-catalog";
 
 type CatalogDatabase = PostgresJsDatabase<typeof schema>;
+
+async function mediaSchemaReady(database: CatalogDatabase): Promise<boolean> {
+  const rows = await database.execute<{ ready: boolean }>(
+    sql`SELECT to_regclass('public.media_assets') IS NOT NULL AS ready`,
+  );
+  return rows[0]?.ready === true;
+}
+
+async function readPrimaryProductMedia(
+  database: CatalogDatabase,
+  productIds: string[],
+) {
+  if (!productIds.length || !(await mediaSchemaReady(database))) {
+    return new Map<string, { assetId: string; alt: string }>();
+  }
+  const rows = await database
+    .select({
+      productId: productImages.productId,
+      assetId: mediaAssets.id,
+      alt: productImages.altText,
+    })
+    .from(productImages)
+    .innerJoin(
+      productMediaLinks,
+      eq(productMediaLinks.productImageId, productImages.id),
+    )
+    .innerJoin(mediaAssets, eq(mediaAssets.id, productMediaLinks.mediaAssetId))
+    .innerJoin(mediaVariants, eq(mediaVariants.mediaAssetId, mediaAssets.id))
+    .where(
+      and(
+        inArray(productImages.productId, productIds),
+        eq(productImages.isPrimary, true),
+        eq(mediaAssets.status, "ready"),
+        eq(mediaVariants.kind, "card"),
+      ),
+    );
+  return new Map(rows.map((row) => [row.productId, row]));
+}
+
+async function readArtistProfileMedia(
+  database: CatalogDatabase,
+  artistIds: string[],
+) {
+  if (!artistIds.length || !(await mediaSchemaReady(database))) {
+    return new Map<string, { assetId: string; alt: string }>();
+  }
+  const rows = await database
+    .select({
+      artistId: artistImages.artistId,
+      assetId: mediaAssets.id,
+      alt: artistImages.altText,
+    })
+    .from(artistImages)
+    .innerJoin(mediaAssets, eq(mediaAssets.id, artistImages.mediaAssetId))
+    .innerJoin(mediaVariants, eq(mediaVariants.mediaAssetId, mediaAssets.id))
+    .where(
+      and(
+        inArray(artistImages.artistId, artistIds),
+        eq(artistImages.role, "profile"),
+        eq(mediaAssets.status, "ready"),
+        eq(mediaVariants.kind, "artist_profile"),
+      ),
+    );
+  return new Map(rows.map((row) => [row.artistId, row]));
+}
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -88,6 +171,20 @@ function publicProductSelection() {
       limit 1
     )`,
     availableQuantity: availableProductQuantity,
+    defaultVariation: sql<{
+      id: string;
+      availableQuantity: number;
+    } | null>`(
+      select json_build_object(
+        'id', default_variation."id",
+        'availableQuantity', default_variation."available_quantity"
+      )
+      from "product_variations" default_variation
+      where default_variation."product_id" = "products"."id"
+        and default_variation."is_active" = true
+        and default_variation."is_default" = true
+      limit 1
+    )`,
     categoryRows: sql<Array<{ id: string; slug: string; name: string }>>`
       coalesce((
         select json_agg(
@@ -131,7 +228,11 @@ function shortDescription(description: string | null): string {
     : normalized;
 }
 
-function mapPublicProductRow(row: PublicProductRow): PublicProductSummary {
+function mapPublicProductRow(
+  row: PublicProductRow,
+  media?: { assetId: string; alt: string },
+  access: "public" | "admin" = "public",
+): PublicProductSummary {
   if (row.priceInCents === null) {
     throw new Error("Produto público sem preço validado.");
   }
@@ -148,10 +249,14 @@ function mapPublicProductRow(row: PublicProductRow): PublicProductSummary {
     },
     categories: row.categoryRows,
     image: {
-      src: null,
-      alt: row.primaryImageAlt ?? `Imagem de ${row.name} ainda não disponível`,
+      src: media ? `/media/${access}/${media.assetId}/card` : null,
+      alt:
+        media?.alt ??
+        row.primaryImageAlt ??
+        `Imagem de ${row.name} ainda não disponível`,
     },
     availableQuantity: row.availableQuantity,
+    defaultVariation: row.defaultVariation,
     source: "persisted-local",
   };
 }
@@ -238,8 +343,12 @@ export async function searchPersistedPublishedProducts(
       .where(and(...conditions)),
   ]);
   const total = totalRows[0]?.total ?? 0;
+  const primaryMedia = await readPrimaryProductMedia(
+    database,
+    rows.map(({ id }) => id),
+  );
   return {
-    rows: rows.map(mapPublicProductRow),
+    rows: rows.map((row) => mapPublicProductRow(row, primaryMedia.get(row.id))),
     page: input.page,
     pageSize: input.pageSize,
     total,
@@ -265,10 +374,114 @@ export async function listPersistedPublishedProducts(
   return result.rows;
 }
 
+const validatedVariationPrice = sql<number | null>`(
+  select pricing."final_merchandise_price_in_cents"
+  from "product_financial_costs" costs
+  inner join "product_pricing_scenarios" pricing
+    on pricing."cost_id" = costs."id"
+  where costs."variation_id" = "product_variations"."id"
+    and pricing."status" = 'validated'
+    and pricing."is_default" = true
+    and pricing."final_merchandise_price_in_cents"
+      = "product_variations"."specific_price_in_cents"
+  limit 1
+)`;
+
+async function readActiveVariationRows(
+  database: CatalogDatabase,
+  productIds: string[],
+) {
+  if (!productIds.length) return [];
+  return database
+    .select({
+      productId: productVariations.productId,
+      id: productVariations.id,
+      sku: productVariations.sku,
+      color: productVariations.color,
+      size: productVariations.size,
+      availableQuantity: productVariations.availableQuantity,
+      specificPriceInCents: productVariations.specificPriceInCents,
+      validatedPriceInCents: validatedVariationPrice,
+      isDefault: productVariations.isDefault,
+    })
+    .from(productVariations)
+    .where(
+      and(
+        inArray(productVariations.productId, productIds),
+        eq(productVariations.isActive, true),
+      ),
+    )
+    .orderBy(
+      asc(productVariations.productId),
+      desc(productVariations.isDefault),
+      asc(productVariations.sku),
+    );
+}
+
+type PublicVariationRow = Awaited<
+  ReturnType<typeof readActiveVariationRows>
+>[number];
+
+function mapPublicVariation(
+  variation: PublicVariationRow,
+  fallbackPriceInCents: number,
+): PublicProductVariation {
+  return {
+    id: variation.id,
+    label:
+      [variation.color, variation.size].filter(Boolean).join(" · ") ||
+      variation.sku,
+    color: variation.color,
+    size: variation.size,
+    availableQuantity: variation.availableQuantity,
+    priceInCents:
+      variation.specificPriceInCents === null
+        ? fallbackPriceInCents
+        : variation.validatedPriceInCents,
+    isDefault: variation.isDefault,
+  };
+}
+
+export async function getPersistedPublicCommerceProductsByIds(
+  database: CatalogDatabase,
+  productIds: string[],
+): Promise<PublicCommerceProduct[]> {
+  const validIds = [
+    ...new Set(productIds.filter((id) => UUID_PATTERN.test(id)).slice(0, 50)),
+  ];
+  if (!validIds.length) return [];
+  const rows = await database
+    .select(publicProductSelection())
+    .from(products)
+    .innerJoin(artists, eq(products.artistId, artists.id))
+    .where(and(validPublishedProduct, inArray(products.id, validIds)));
+  const rowIds = rows.map(({ id }) => id);
+  const [primaryMedia, variationRows] = await Promise.all([
+    readPrimaryProductMedia(database, rowIds),
+    readActiveVariationRows(database, rowIds),
+  ]);
+  const variationsByProduct = new Map<string, PublicVariationRow[]>();
+  for (const variation of variationRows) {
+    const current = variationsByProduct.get(variation.productId) ?? [];
+    current.push(variation);
+    variationsByProduct.set(variation.productId, current);
+  }
+  return rows.map((row) => {
+    const product = mapPublicProductRow(row, primaryMedia.get(row.id));
+    return {
+      product,
+      variations: (variationsByProduct.get(row.id) ?? []).map((variation) =>
+        mapPublicVariation(variation, product.priceInCents),
+      ),
+    };
+  });
+}
+
 async function readProductRelations(
   database: CatalogDatabase,
   productId: string,
   fallbackPriceInCents: number,
+  access: "public" | "admin" = "public",
 ) {
   const [images, variations, logistics] = await Promise.all([
     database
@@ -279,36 +492,7 @@ async function readProductRelations(
       .from(productImages)
       .where(eq(productImages.productId, productId))
       .orderBy(asc(productImages.displayOrder), asc(productImages.id)),
-    database
-      .select({
-        id: productVariations.id,
-        sku: productVariations.sku,
-        color: productVariations.color,
-        size: productVariations.size,
-        availableQuantity: productVariations.availableQuantity,
-        specificPriceInCents: productVariations.specificPriceInCents,
-        validatedPriceInCents: sql<number | null>`(
-          select pricing."final_merchandise_price_in_cents"
-          from "product_financial_costs" costs
-          inner join "product_pricing_scenarios" pricing
-            on pricing."cost_id" = costs."id"
-          where costs."variation_id" = "product_variations"."id"
-            and pricing."status" = 'validated'
-            and pricing."is_default" = true
-            and pricing."final_merchandise_price_in_cents"
-              = "product_variations"."specific_price_in_cents"
-          limit 1
-        )`,
-        isDefault: productVariations.isDefault,
-      })
-      .from(productVariations)
-      .where(
-        and(
-          eq(productVariations.productId, productId),
-          eq(productVariations.isActive, true),
-        ),
-      )
-      .orderBy(desc(productVariations.isDefault), asc(productVariations.sku)),
+    readActiveVariationRows(database, [productId]),
     database
       .select({
         itemWeightGrams: shippingProfiles.itemWeightGrams,
@@ -324,28 +508,50 @@ async function readProductRelations(
       .limit(1),
   ]);
 
+  const processedImages = (await mediaSchemaReady(database))
+    ? await database
+        .select({
+          assetId: mediaAssets.id,
+          alt: productImages.altText,
+        })
+        .from(productImages)
+        .innerJoin(
+          productMediaLinks,
+          eq(productMediaLinks.productImageId, productImages.id),
+        )
+        .innerJoin(
+          mediaAssets,
+          eq(mediaAssets.id, productMediaLinks.mediaAssetId),
+        )
+        .innerJoin(
+          mediaVariants,
+          eq(mediaVariants.mediaAssetId, mediaAssets.id),
+        )
+        .where(
+          and(
+            eq(productImages.productId, productId),
+            eq(mediaAssets.status, "ready"),
+            eq(mediaVariants.kind, "gallery"),
+          ),
+        )
+        .orderBy(asc(productImages.displayOrder))
+    : [];
   return {
-    images: images.map(({ alt }) => ({ src: null, alt })),
+    images: processedImages.length
+      ? processedImages.map(({ assetId, alt }) => ({
+          src: `/media/${access}/${assetId}/gallery`,
+          alt,
+        }))
+      : images.map(({ alt }) => ({ src: null, alt })),
     hasPrimaryImage: images.some(({ isPrimary }) => isPrimary),
     hasInvalidVariationPricing: variations.some(
       (variation) =>
         variation.specificPriceInCents !== null &&
         variation.validatedPriceInCents === null,
     ),
-    variations: variations.map((variation) => ({
-      id: variation.id,
-      label:
-        [variation.color, variation.size].filter(Boolean).join(" · ") ||
-        variation.sku,
-      color: variation.color,
-      size: variation.size,
-      availableQuantity: variation.availableQuantity,
-      priceInCents:
-        variation.specificPriceInCents === null
-          ? fallbackPriceInCents
-          : variation.validatedPriceInCents,
-      isDefault: variation.isDefault,
-    })),
+    variations: variations.map((variation) =>
+      mapPublicVariation(variation, fallbackPriceInCents),
+    ),
     logistics: logistics[0] ?? null,
   };
 }
@@ -367,7 +573,8 @@ export async function getPersistedPublishedProductBySlug(
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  const summary = mapPublicProductRow(row);
+  const primaryMedia = await readPrimaryProductMedia(database, [row.id]);
+  const summary = mapPublicProductRow(row, primaryMedia.get(row.id));
   const {
     hasPrimaryImage: _hasPrimaryImage,
     hasInvalidVariationPricing: _hasInvalidVariationPricing,
@@ -421,21 +628,24 @@ const publicProductCountForArtist = sql<number>`(
     )
 )`;
 
-function mapArtistRow(row: {
-  id: string;
-  name: string;
-  biography: string;
-  instagramHandle: string | null;
-  productCount: number;
-}): PublicArtist {
+function mapArtistRow(
+  row: {
+    id: string;
+    name: string;
+    biography: string;
+    instagramHandle: string | null;
+    productCount: number;
+  },
+  media?: { assetId: string; alt: string },
+): PublicArtist {
   return {
     id: row.id,
     pathSegment: row.id,
     name: row.name,
     biography: row.biography,
     image: {
-      src: null,
-      alt: `Fotografia de ${row.name} ainda não disponível`,
+      src: media ? `/media/public/${media.assetId}/artist_profile` : null,
+      alt: media?.alt ?? `Fotografia de ${row.name} ainda não disponível`,
     },
     instagramUrl: instagramUrl(row.instagramHandle),
     productCount: row.productCount,
@@ -470,8 +680,12 @@ export async function searchPersistedActiveArtists(
       .where(and(...conditions)),
   ]);
   const total = totalRows[0]?.total ?? 0;
+  const artistMedia = await readArtistProfileMedia(
+    database,
+    rows.map(({ id }) => id),
+  );
   return {
-    rows: rows.map(mapArtistRow),
+    rows: rows.map((row) => mapArtistRow(row, artistMedia.get(row.id))),
     page: input.page,
     pageSize: input.pageSize,
     total,
@@ -495,7 +709,9 @@ export async function getPersistedActiveArtistBySegment(
     .from(artists)
     .where(and(eq(artists.id, segment), eq(artists.isActive, true)))
     .limit(1);
-  return rows[0] ? mapArtistRow(rows[0]) : null;
+  if (!rows[0]) return null;
+  const artistMedia = await readArtistProfileMedia(database, [rows[0].id]);
+  return mapArtistRow(rows[0], artistMedia.get(rows[0].id));
 }
 
 export async function listPersistedVisibleCategories(
@@ -613,6 +829,7 @@ export async function getPersistedProductPreviewById(
       database,
       row.id,
       row.validatedPriceInCents ?? 0,
+      "admin",
     );
   const blockers: string[] = [];
   if (!row.artistActive) blockers.push("O artista está inativo.");
@@ -634,6 +851,10 @@ export async function getPersistedProductPreviewById(
     blockers.push("Uma variação possui preço específico ainda não validado.");
   }
 
+  const [previewPrimaryMedia, defaultVariation] = [
+    await readPrimaryProductMedia(database, [row.id]),
+    relations.variations.find((variation) => variation.isDefault),
+  ];
   return {
     id: row.id,
     slug: row.slug,
@@ -651,10 +872,21 @@ export async function getPersistedProductPreviewById(
     },
     categories: row.categoryRows,
     image: {
-      src: null,
-      alt: row.primaryImageAlt ?? `Imagem de ${row.name} ainda não disponível`,
+      src: previewPrimaryMedia.get(row.id)
+        ? `/media/admin/${previewPrimaryMedia.get(row.id)?.assetId}/card`
+        : null,
+      alt:
+        previewPrimaryMedia.get(row.id)?.alt ??
+        row.primaryImageAlt ??
+        `Imagem de ${row.name} ainda não disponível`,
     },
     availableQuantity: row.availableQuantity,
+    defaultVariation: defaultVariation
+      ? {
+          id: defaultVariation.id,
+          availableQuantity: defaultVariation.availableQuantity,
+        }
+      : null,
     source: "persisted-local",
     publicationStatus: row.publicationStatus,
     publicationBlockers: blockers,

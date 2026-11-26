@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 import { CatalogImage } from "@/components/catalog/catalog-image";
+import { ProductPurchaseControls } from "@/components/commerce/product-purchase-controls";
 import { ProductGrid } from "@/components/product/product-grid";
-import { HeartIcon } from "@/components/ui/icons";
 import { formatPrice } from "@/lib/format";
 import type {
   AdminProductPreview,
@@ -158,55 +158,13 @@ export function ProductDetailView({
               </div>
             ) : null}
 
-            <div className="mt-8 grid gap-5 border-y border-ink/15 py-7 sm:grid-cols-2">
-              <label className="grid gap-2 text-sm font-bold text-ink">
-                Variação
-                <select
-                  disabled
-                  className="h-12 cursor-not-allowed rounded-xl border border-ink/15 bg-paper px-3 font-normal text-ink/65 opacity-80"
-                >
-                  {product.variations.length ? (
-                    product.variations.map((variation) => (
-                      <option key={variation.id}>
-                        {variation.label}
-                        {!isDemo ? ` · ${variation.availableQuantity} un.` : ""}
-                      </option>
-                    ))
-                  ) : (
-                    <option>Nenhuma variação disponível</option>
-                  )}
-                </select>
-              </label>
-              <label className="grid gap-2 text-sm font-bold text-ink">
-                Quantidade
-                <input
-                  type="number"
-                  min="1"
-                  defaultValue="1"
-                  disabled
-                  className="h-12 cursor-not-allowed rounded-xl border border-ink/15 bg-paper px-3 font-normal text-ink/65 opacity-80"
-                />
-              </label>
-            </div>
-
             {!preview ? (
-              <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
-                <button
-                  type="button"
-                  disabled
-                  className="button-primary cursor-not-allowed opacity-55"
-                >
-                  Adicionar ao carrinho · em breve
-                </button>
-                <button
-                  type="button"
-                  disabled
-                  className="button-secondary cursor-not-allowed opacity-55"
-                >
-                  <HeartIcon className="size-4" />
-                  Salvar
-                </button>
-              </div>
+              <ProductPurchaseControls
+                productId={product.id}
+                productName={product.name}
+                productPriceInCents={product.priceInCents}
+                variations={product.variations}
+              />
             ) : null}
 
             <div className="mt-8 rounded-2xl bg-sand/60 p-5">

@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { drizzle } from "drizzle-orm/postgres-js";
-import postgres, { type Sql } from "postgres";
+import postgres, { type Sql, type TransactionSql } from "postgres";
 
 import * as schema from "@/db/schema";
 import {
@@ -99,6 +99,43 @@ async function assertIsolationMarker(sql: Sql) {
   `;
 
   assert.equal(rows[0]?.marker, "COLLAB_ISOLATED_TEST_DATABASE");
+}
+
+async function attachReadyProductMedia(
+  sql: Sql | TransactionSql,
+  input: { productId: string; productImageId: string; actorUserId: string },
+) {
+  const assetId = randomUUID();
+  const checksum = createHash("sha256").update(assetId).digest("hex");
+  await sql`
+    INSERT INTO media_assets (
+      id, product_id, status, original_object_key, original_content_type,
+      original_size_bytes, original_width, original_height, original_sha256,
+      idempotency_key, created_by_user_id
+    ) VALUES (
+      ${assetId}, ${input.productId}, 'ready',
+      ${`private/product/${input.productId}/${assetId}/original`},
+      'image/png', 128, 640, 480, ${checksum}, ${randomUUID()},
+      ${input.actorUserId}
+    )
+  `;
+  for (const kind of ["admin_thumbnail", "card", "gallery", "large"]) {
+    await sql`
+      INSERT INTO media_variants (
+        media_asset_id, kind, object_key, content_type,
+        size_bytes, width, height, sha256
+      ) VALUES (
+        ${assetId}, ${kind},
+        ${`private/product/${input.productId}/${assetId}/${kind}.webp`},
+        'image/webp', 96, 320, 240, ${checksum}
+      )
+    `;
+  }
+  await sql`
+    INSERT INTO product_media_links (product_image_id, media_asset_id)
+    VALUES (${input.productImageId}, ${assetId})
+  `;
+  return assetId;
 }
 
 async function resetIsolatedDatabase(sql: Sql) {
@@ -234,6 +271,7 @@ test(
           "0000_collab_catalog",
           "0001_collab_auth",
           "0002_collab_financial_pricing",
+          "0003_collab_media_storage",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -241,6 +279,7 @@ test(
           "0000_collab_catalog",
           "0001_collab_auth",
           "0002_collab_financial_pricing",
+          "0003_collab_media_storage",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -255,6 +294,7 @@ test(
           tables.map((row) => row.tablename),
           [
             "account",
+            "artist_images",
             "artists",
             "categories",
             "collab_schema_migrations",
@@ -262,9 +302,12 @@ test(
             "financial_audit_events",
             "financial_charge_rules",
             "financial_pricing_policies",
+            "media_assets",
+            "media_variants",
             "product_categories",
             "product_financial_costs",
             "product_images",
+            "product_media_links",
             "product_pricing_scenarios",
             "product_variations",
             "products",
@@ -286,15 +329,18 @@ test(
           functions.map((row) => row.proname),
           [
             "collab_assert_product_financially_publishable",
+            "collab_assert_product_media_publishable",
             "collab_assert_product_publishable",
             "collab_prevent_category_cycle",
             "collab_protect_approved_financial_configuration",
             "collab_protect_financial_history",
             "collab_protect_validated_cost",
             "collab_set_updated_at",
+            "collab_validate_artist_media_ownership",
             "collab_validate_pricing_scenario",
             "collab_validate_product_dependencies",
             "collab_validate_product_financial_dependencies",
+            "collab_validate_product_media_dependencies",
           ],
         );
 
@@ -307,7 +353,7 @@ test(
             AND NOT pg_trigger.tgisinternal
           ORDER BY pg_trigger.tgname
         `;
-        assert.equal(triggers.length, 26);
+        assert.equal(triggers.length, 34);
 
         const indexes = await sql<{ indexname: string }[]>`
           SELECT indexname
@@ -534,6 +580,7 @@ test(
 
         await sql.begin(async (transaction) => {
           const financialActorId = randomUUID();
+          const primaryImageId = randomUUID();
           const policyId = randomUUID();
           const paymentRuleId = randomUUID();
           const taxRuleId = randomUUID();
@@ -575,9 +622,10 @@ test(
           `;
           await transaction`
             INSERT INTO product_images (
-              product_id, file_path, alt_text, display_order, is_primary
+              id, product_id, file_path, alt_text, display_order, is_primary
             )
             VALUES (
+              ${primaryImageId},
               ${publishedProductId},
               '/integration/primary.webp',
               'Imagem principal de integração',
@@ -589,6 +637,11 @@ test(
             INSERT INTO "user" (id, name, email, email_verified, role)
             VALUES (${financialActorId}, 'Admin Financeiro Isolado', ${`finance-${financialActorId}@example.com`}, true, 'ADMIN')
           `;
+          await attachReadyProductMedia(transaction, {
+            productId: publishedProductId,
+            productImageId: primaryImageId,
+            actorUserId: financialActorId,
+          });
           await transaction`
             INSERT INTO financial_pricing_policies (
               id, code, version, status, effective_from, source,
@@ -676,6 +729,48 @@ test(
             VALUES (${draftProductId}, 'COLLAB-INTEGRATION-001', 1)
           `,
           "23505",
+        );
+
+        const actorRows = await sql<{ id: string }[]>`
+          SELECT id FROM "user" WHERE role = 'ADMIN' ORDER BY created_at LIMIT 1
+        `;
+        const actorId = actorRows[0]?.id;
+        assert.ok(actorId);
+        const crossAssetId = randomUUID();
+        const crossImageId = randomUUID();
+        const checksum = createHash("sha256")
+          .update(crossAssetId)
+          .digest("hex");
+        await expectPostgresCode(
+          sql.begin(async (transaction) => {
+            await transaction`
+              INSERT INTO media_assets (
+                id, product_id, status, original_object_key,
+                original_content_type, original_size_bytes, original_width,
+                original_height, original_sha256, idempotency_key,
+                created_by_user_id
+              ) VALUES (
+                ${crossAssetId}, ${draftProductId}, 'ready',
+                ${`private/product/${draftProductId}/${crossAssetId}/original`},
+                'image/png', 128, 640, 480, ${checksum}, ${randomUUID()},
+                ${actorId}
+              )
+            `;
+            await transaction`
+              INSERT INTO product_images (
+                id, product_id, file_path, alt_text, display_order, is_primary
+              ) VALUES (
+                ${crossImageId}, ${publishedProductId},
+                ${`private/product/${draftProductId}/${crossAssetId}/gallery.webp`},
+                'Tentativa de vínculo cruzado', 2, false
+              )
+            `;
+            await transaction`
+              INSERT INTO product_media_links (product_image_id, media_asset_id)
+              VALUES (${crossImageId}, ${crossAssetId})
+            `;
+          }),
+          "23514",
         );
         await expectPostgresCode(
           sql`
@@ -1476,7 +1571,7 @@ test(
             isDefault: true,
           });
           assert.ok(variation);
-          await addProductImageMetadata(database, {
+          const productImage = await addProductImageMetadata(database, {
             productId: product.id,
             filePath: `catalog/${product.id}/vaso.webp`,
             altText: "Vaso de integração sobre fundo neutro",
@@ -1509,6 +1604,11 @@ test(
             INSERT INTO "user" (id, name, email, email_verified, role)
             VALUES (${financialActorId}, 'Admin Financeiro Teste', ${`finance-admin-${financialActorId}@example.com`}, true, 'ADMIN')
           `;
+          await attachReadyProductMedia(sql, {
+            productId: product.id,
+            productImageId: productImage.id,
+            actorUserId: financialActorId,
+          });
           const policy = await createFinancialPolicy(
             database,
             {
@@ -1701,12 +1801,17 @@ test(
             isActive: true,
             isDefault: true,
           });
-          await addProductImageMetadata(database, {
+          const secondProductImage = await addProductImageMetadata(database, {
             productId: secondProduct.id,
             filePath: `catalog/${secondProduct.id}/azulejo.webp`,
             altText: "Azulejo de integração sobre fundo neutro",
             displayOrder: 0,
             isPrimary: true,
+          });
+          await attachReadyProductMedia(sql, {
+            productId: secondProduct.id,
+            productImageId: secondProductImage.id,
+            actorUserId: financialActorId,
           });
           const secondFinancial = await saveProductFinancialPricing(
             database,
@@ -1806,7 +1911,11 @@ test(
           assert.equal(publicDetail?.priceInCents, published?.product.priceInCents);
           assert.equal(publicDetail?.availableQuantity, 3);
           assert.equal(publicDetail?.variations.length, 1);
-          assert.ok(publicDetail?.images.every((image) => image.src === null));
+          assert.ok(
+            publicDetail?.images.every((image) =>
+              image.src?.match(/^\/media\/public\/[0-9a-f-]{36}\/gallery$/u),
+            ),
+          );
           assert.equal("artistCostInCents" in (publicDetail ?? {}), false);
           assert.equal(
             await getPersistedPublishedProductBySlug(database, "inexistente"),
