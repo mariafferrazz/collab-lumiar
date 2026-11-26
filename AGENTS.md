@@ -80,6 +80,21 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   explicitamente selecionada. Nunca exponha custos, participações, regras de
   encargos ou auditoria, nunca misture fixtures com registros persistidos e nunca
   use fallback demonstrativo silencioso diante de falha do banco.
+- Armazenamento de mídia deve permanecer privado e server-only. Nunca envie
+  credenciais S3 ao navegador, aceite chaves de objeto fornecidas pelo cliente
+  ou exponha rascunhos por URL pública. Valide extensão, MIME, magic bytes,
+  decodificação, tamanho e dimensões; remova metadados antes de publicar.
+- Uploads exigem autorização `ADMIN`, origem confiável, limites explícitos,
+  idempotência e associação ao recurso. A entrega pública deve revalidar produto
+  publicado ou artista ativo; falhas parciais devem ficar auditáveis e nunca
+  transformar um objeto incompleto em mídia pública.
+- Não aplique `0003_collab_media_storage` automaticamente no banco local ou
+  remoto. Exija backup, preflight e autorização específicos; preserve o volume
+  PostgreSQL reconciliado e o volume de mídia em qualquer rotina normal.
+- O runner de mídia deve manter alvos distintos para ensaio descartável e banco
+  persistente. Nunca reutilize a autorização `REHEARSE_COLLAB_LOCAL_MEDIA` para
+  aplicação real, pule a evidência restaurada ou amplie o manifesto aceito além
+  de `0000–0003` sem uma nova revisão e migration.
 - `persisted-local` aceita exclusivamente o PostgreSQL local identificado em
   `127.0.0.1:55432`. Prévia de rascunho exige `ADMIN`, execução por requisição,
   `noindex` e ausência de cache público ou mutações.

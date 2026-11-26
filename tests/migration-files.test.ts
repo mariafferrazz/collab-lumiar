@@ -10,6 +10,7 @@ const migrationsDirectory = path.join(projectRoot, "drizzle");
 const catalogMigrationFile = "0000_collab_catalog.sql";
 const authMigrationFile = "0001_collab_auth.sql";
 const financialMigrationFile = "0002_collab_financial_pricing.sql";
+const mediaMigrationFile = "0003_collab_media_storage.sql";
 
 interface MigrationManifest {
   formatVersion: number;
@@ -25,11 +26,12 @@ async function readMigration(file = catalogMigrationFile) {
 }
 
 test("mantém checksums e ordem das migrations no manifesto", async () => {
-  const [catalogSql, authSql, financialSql, manifestContents] =
+  const [catalogSql, authSql, financialSql, mediaSql, manifestContents] =
     await Promise.all([
       readFile(path.join(migrationsDirectory, catalogMigrationFile)),
       readFile(path.join(migrationsDirectory, authMigrationFile)),
       readFile(path.join(migrationsDirectory, financialMigrationFile)),
+      readFile(path.join(migrationsDirectory, mediaMigrationFile)),
       readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
     ]);
   const manifest = JSON.parse(manifestContents) as MigrationManifest;
@@ -41,6 +43,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
       { id: "0000_collab_catalog", file: catalogMigrationFile },
       { id: "0001_collab_auth", file: authMigrationFile },
       { id: "0002_collab_financial_pricing", file: financialMigrationFile },
+      { id: "0003_collab_media_storage", file: mediaMigrationFile },
     ],
   );
   assert.equal(
@@ -58,6 +61,10 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
   assert.equal(
     manifest.migrations[2]?.sha256,
     createHash("sha256").update(financialSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[3]?.sha256,
+    createHash("sha256").update(mediaSql).digest("hex"),
   );
 });
 
@@ -149,6 +156,33 @@ test("migration financeira preserva o acordo e exige histórico auditável", asy
   assert.doesNotMatch(sql, /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|DROP)\b/gimu);
   assert.doesNotMatch(sql, /postgres(?:ql)?:\/\//iu);
   assert.doesNotMatch(sql, /ACCESS_TOKEN|DATABASE_URL|PASSWORD/iu);
+});
+
+test("migration de mídia é aditiva, privada e protege publicação", async () => {
+  const sql = await readMigration(mediaMigrationFile);
+  const tableNames = [...sql.matchAll(/^CREATE TABLE "([^"]+)"/gmu)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(tableNames, [
+    "media_assets",
+    "media_variants",
+    "product_media_links",
+    "artist_images",
+  ]);
+  assert.match(sql, /CREATE TYPE "media_asset_status"/u);
+  assert.match(sql, /media_assets_exactly_one_owner/u);
+  assert.match(sql, /media_assets_actor_idempotency_unique/u);
+  assert.match(sql, /collab_assert_product_media_publishable/u);
+  assert.match(sql, /published product requires a ready primary media asset/u);
+  assert.match(sql, /DEFERRABLE INITIALLY DEFERRED/gu);
+  assert.doesNotMatch(
+    sql,
+    /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER)\b/gimu,
+  );
+  assert.doesNotMatch(
+    sql,
+    /ACCESS_TOKEN|DATABASE_URL|PASSWORD|SECRET_ACCESS/iu,
+  );
 });
 
 test("preflight aceita somente marcador development com URL de loopback", () => {

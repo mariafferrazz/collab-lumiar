@@ -39,3 +39,29 @@ export type FinancialIncidenceBase =
   (typeof financialIncidenceBase.enumValues)[number];
 export type FinancialApplicationScope =
   (typeof financialApplicationScope.enumValues)[number];
+
+export const mediaAssetStatus = pgEnum("media_asset_status", [
+  "pending",
+  "ready",
+  "failed",
+  "delete_pending",
+  "orphaned",
+]);
+
+export const mediaVariantKind = pgEnum("media_variant_kind", [
+  "admin_thumbnail",
+  "card",
+  "gallery",
+  "large",
+  "artist_profile",
+  "presentation",
+]);
+
+export const artistImageRole = pgEnum("artist_image_role", [
+  "profile",
+  "presentation",
+]);
+
+export type MediaAssetStatus = (typeof mediaAssetStatus.enumValues)[number];
+export type MediaVariantKind = (typeof mediaVariantKind.enumValues)[number];
+export type ArtistImageRole = (typeof artistImageRole.enumValues)[number];

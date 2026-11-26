@@ -10,13 +10,15 @@ não envia e-mails e não publica a loja.
 - banco `collab_local_admin`, publicado somente em `127.0.0.1:55432`;
 - volume Docker ativo `collab-local-admin-reconciled-data`;
 - volume original `collab-local-admin-data` preservado somente para rollback;
+- armazenamento S3 local em `127.0.0.1:59000`, com volume separado
+  `collab-local-media-data`;
 - configuração privada em
   `%LOCALAPPDATA%\COLLAB\local-admin\local.env`, fora do Git e do OneDrive;
 - uma única conta `ADMIN`, criada interativamente pelo Better Auth;
 - artistas, categorias, produtos e demais registros cadastrados manualmente.
 
-O banco descartável dos testes de integração é separado e continua sendo
-removido ao final dos testes.
+O banco e o armazenamento descartáveis dos testes de integração são separados e
+continuam sendo removidos ao final dos testes.
 
 ## Primeira utilização
 
@@ -33,10 +35,12 @@ No terminal aberto na pasta do projeto, execute:
 npm run local:setup
 ```
 
-O comando cria a configuração privada se ela ainda não existir, inicia somente
-o Compose `collab-local-admin`, confere PostgreSQL 18 e aplica, em transação, as
-migrations íntegras `0000`, `0001` e `0002`. Repetir o comando é seguro: o ledger
-impede reaplicação.
+O comando cria ou complementa a configuração privada sem sobrescrever valores,
+inicia os Composes `collab-local-admin` e `collab-local-media`, confere
+PostgreSQL 18 e S3 por loopback e aplica, em transação, somente as migrations
+aprovadas `0000`, `0001` e `0002`. A `0003` já foi aplicada separadamente ao
+banco local pelo runner protegido. Repetir o comando é seguro: o ledger impede
+reaplicação, e o fluxo normal reconhece a `0003` sem tentar aplicá-la.
 
 ### 3. Criar a administradora local
 
@@ -114,8 +118,9 @@ toda ação administrativa revalida a sessão no servidor.
 1. Crie manualmente um artista com nome claramente demonstrativo.
 2. Crie uma categoria de teste.
 3. Em **Produtos**, escolha **Novo produto** e mantenha-o como rascunho.
-4. Cadastre variação, estoque, metadados de imagem e logística na página do
-   produto. O upload real de imagem ainda não está configurado.
+4. Cadastre variação, estoque e logística na página do produto. O gerenciador de
+   imagens está habilitado no ambiente local após a aplicação autorizada da
+   `0003`; use somente arquivos de teste cuja utilização esteja autorizada.
 5. Use **Ver prévia privada** para revisar o rascunho e suas pendências.
 6. Informe o custo do artista e selecione apenas políticas e encargos que você
    cadastrou conscientemente no Financeiro.
@@ -249,6 +254,7 @@ proprietária.
 ## Como o isolamento é garantido
 
 - endpoint fixo `127.0.0.1:55432`, banco e usuário com nomes locais exclusivos;
+- endpoint S3 fixo `127.0.0.1:59000`, bucket privado e volume independente;
 - marcador interno `COLLAB_LOCAL_DEVELOPMENT_DATABASE`;
 - PostgreSQL principal obrigatoriamente na versão 18;
 - manifesto SHA-256, transação, advisory lock e ledger de migrations;
@@ -261,3 +267,6 @@ proprietária.
 
 Se qualquer host, porta, identidade, versão ou marcador divergir, a preparação
 falha antes de gravar dados.
+
+Detalhes de formatos, variantes, falhas e preparação futura estão em
+[Armazenamento e gerenciamento de imagens](media-storage.md).

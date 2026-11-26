@@ -21,8 +21,15 @@ interface LocalDatabaseIdentity {
 export interface LocalAdminMigrationReport {
   applied: string[];
   skipped: string[];
+  pendingAuthorization: string[];
   serverVersion: string;
 }
+
+const LOCAL_ADMIN_APPROVED_MIGRATIONS = new Set([
+  "0000_collab_catalog",
+  "0001_collab_auth",
+  "0002_collab_financial_pricing",
+]);
 
 export class LocalAdminMigrationError extends Error {
   constructor(
@@ -106,6 +113,15 @@ export async function runLocalAdminMigrations(
     migrations = await loadVerifiedMigrations(
       path.resolve(process.cwd(), "drizzle"),
     );
+    const approvedBaseline = migrations.filter(({ id }) =>
+      LOCAL_ADMIN_APPROVED_MIGRATIONS.has(id),
+    );
+    if (approvedBaseline.length !== LOCAL_ADMIN_APPROVED_MIGRATIONS.size) {
+      return fail(
+        "BASELINE_INVALID",
+        "O baseline local aprovado 0000–0002 está incompleto.",
+      );
+    }
   } catch (error) {
     return fail(
       "MANIFEST_INVALID",
@@ -129,12 +145,14 @@ export async function runLocalAdminMigrations(
         databaseUrl,
       );
       const report = await executeVerifiedMigrations(transaction, migrations, {
+        allowedMigrationIds: LOCAL_ADMIN_APPROVED_MIGRATIONS,
         raise: fail,
       });
 
       return {
         applied: report.applied,
         skipped: report.skipped,
+        pendingAuthorization: report.pending,
         serverVersion: identity.server_version,
       };
     });

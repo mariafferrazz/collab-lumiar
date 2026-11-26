@@ -15,6 +15,11 @@ preservados. A `0002` foi validada em PostgreSQL 18 descartável e aplicada de
 forma controlada somente na Railway `development`, depois de backup,
 restauração, preflight e autorização explícita.
 
+O gerenciador de imagens usa a migration aditiva
+`0003_collab_media_storage`. Ela foi validada somente em PostgreSQL 18
+descartável e permanece pendente de backup e autorização no banco local
+persistente. Enquanto isso, o painel exibe um aviso e não envia arquivos.
+
 ## Rotas
 
 | Rota                            | Responsabilidade                                        |
@@ -96,16 +101,15 @@ ajustes, reservas e baixa por venda são pendências futuras.
 
 ### Imagens
 
-`CatalogImageStorage` define o contrato de armazenamento. O adaptador atual é
-deliberadamente indisponível: ele nunca simula upload bem-sucedido. A interface
-permite revisar galeria, imagem principal, ordem, texto alternativo e remover o
-vínculo de metadados com confirmação.
+Depois da aplicação autorizada da `0003`, o detalhe do produto permite upload
+múltiplo, miniaturas, capa, ordem, texto alternativo e remoção com retenção. O
+detalhe do artista separa foto de perfil e apresentação. Todas as operações
+revalidam `ADMIN`; rascunhos usam proxy privado e a vitrine recebe apenas mídia
+de produtos publicados ou artistas ativos. URLs arbitrárias, travessia de
+diretórios, binários no PostgreSQL e filesystem efêmero não são aceitos.
 
-Caminhos aceitos seguem o padrão interno
-`catalog/<uuid-do-produto>/<arquivo>.{avif,jpg,jpeg,png,webp}`. URLs arbitrárias,
-travessia de diretórios, Supabase Storage, binários no PostgreSQL e filesystem
-efêmero não são aceitos. A visualização e o upload real dependem de um provedor
-privado autorizado e de política de acesso assinada.
+Consulte [Armazenamento de imagens](media-storage.md) para formatos, limites,
+variantes, falhas e preparação futura do bucket privado.
 
 ### Logística
 
@@ -164,8 +168,10 @@ a Railway.
 
 - o `ADMIN` de pré-visualização existe somente no banco local e não representa
   uma conta de produção;
-- upload e pré-visualização real dependem de armazenamento ainda não escolhido;
-- imagens persistidas exibem estado neutro até existir armazenamento autorizado;
+- a migration `0003` está aplicada somente ao banco local persistente; a
+  validação visual do upload pela proprietária ainda está pendente;
+- o S3Mock local é apenas desenvolvimento; o bucket remoto privado ainda depende
+  de autorização e configuração da plataforma;
 - ajustes de estoque não possuem ledger próprio;
 - não existem pedidos, pagamentos, reservas, repasses ou métricas de vendas;
 - Resend real, Mercado Pago e Melhor Envio permanecem desconectados;

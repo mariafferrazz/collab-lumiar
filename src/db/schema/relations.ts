@@ -13,10 +13,17 @@ import {
 } from "@/db/schema/financial";
 import { productVariations } from "@/db/schema/inventory";
 import { shippingProfiles } from "@/db/schema/logistics";
-import { productImages } from "@/db/schema/media";
+import {
+  artistImages,
+  mediaAssets,
+  mediaVariants,
+  productImages,
+  productMediaLinks,
+} from "@/db/schema/media";
 
 export const artistsRelations = relations(artists, ({ many }) => ({
   products: many(products),
+  images: many(artistImages),
 }));
 
 export const userRelations = relations(user, ({ many }) => ({
@@ -99,6 +106,57 @@ export const productImagesRelations = relations(productImages, ({ one }) => ({
   product: one(products, {
     fields: [productImages.productId],
     references: [products.id],
+  }),
+  mediaLink: one(productMediaLinks),
+}));
+
+export const mediaAssetsRelations = relations(mediaAssets, ({ many, one }) => ({
+  product: one(products, {
+    fields: [mediaAssets.productId],
+    references: [products.id],
+  }),
+  artist: one(artists, {
+    fields: [mediaAssets.artistId],
+    references: [artists.id],
+  }),
+  createdBy: one(user, {
+    fields: [mediaAssets.createdByUserId],
+    references: [user.id],
+  }),
+  variants: many(mediaVariants),
+  productLink: one(productMediaLinks),
+  artistLinks: many(artistImages),
+}));
+
+export const mediaVariantsRelations = relations(mediaVariants, ({ one }) => ({
+  asset: one(mediaAssets, {
+    fields: [mediaVariants.mediaAssetId],
+    references: [mediaAssets.id],
+  }),
+}));
+
+export const productMediaLinksRelations = relations(
+  productMediaLinks,
+  ({ one }) => ({
+    image: one(productImages, {
+      fields: [productMediaLinks.productImageId],
+      references: [productImages.id],
+    }),
+    asset: one(mediaAssets, {
+      fields: [productMediaLinks.mediaAssetId],
+      references: [mediaAssets.id],
+    }),
+  }),
+);
+
+export const artistImagesRelations = relations(artistImages, ({ one }) => ({
+  artist: one(artists, {
+    fields: [artistImages.artistId],
+    references: [artists.id],
+  }),
+  asset: one(mediaAssets, {
+    fields: [artistImages.mediaAssetId],
+    references: [mediaAssets.id],
   }),
 }));
 

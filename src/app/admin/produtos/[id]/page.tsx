@@ -4,8 +4,6 @@ import { notFound } from "next/navigation";
 
 import {
   createVariationAction,
-  removeImageMetadataAction,
-  requestImageUploadAction,
   saveProductFinancialPricingAction,
   setProductStatusAction,
   updateVariationAction,
@@ -20,6 +18,7 @@ import {
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
 import { ProductFinancialPricingForm } from "@/components/admin/financial-forms";
+import { MediaManager } from "@/components/admin/media-manager";
 import {
   ShippingProfileForm,
   VariationForm,
@@ -29,6 +28,7 @@ import { formatPrice } from "@/lib/format";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
+import { listAdminProductMedia } from "@/lib/server/media/repository";
 
 export const metadata: Metadata = {
   title: "Detalhes do produto — Administração",
@@ -40,13 +40,15 @@ export default async function ProductDetailPage({
   await requireAdminSession();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [detail, policies, rules, pricing, scenarios] = await Promise.all([
-    adminCatalog.product(id),
-    financialService.policies(),
-    financialService.rules(),
-    financialService.productPricing(id),
-    financialService.productScenarios(id),
-  ]);
+  const [detail, policies, rules, pricing, scenarios, media] =
+    await Promise.all([
+      adminCatalog.product(id),
+      financialService.policies(),
+      financialService.rules(),
+      financialService.productPricing(id),
+      financialService.productScenarios(id),
+      listAdminProductMedia(id),
+    ]);
   if (!detail) notFound();
   const { product } = detail;
   const approvedPolicies = policies.filter(
@@ -324,48 +326,16 @@ export default async function ProductDetailPage({
       <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">
         <h2 className="font-display text-3xl text-brand">Imagens</h2>
         <p className="mt-3 text-sm leading-6 text-muted">
-          A galeria e os metadados existentes podem ser revisados. Upload real
-          permanece bloqueado até existir armazenamento privado autorizado; URLs
-          arbitrárias e filesystem efêmero não são aceitos.
+          Galeria privada com processamento no servidor. Somente imagens de
+          produtos publicados podem ser entregues pelo proxy público.
         </p>
-        {detail.images.length ? (
-          <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-            {detail.images.map((image) => (
-              <li
-                className="rounded-xl border border-brand/10 bg-background p-4 text-sm"
-                key={image.id}
-              >
-                <strong>
-                  {image.isPrimary ? "Principal · " : ""}ordem{" "}
-                  {image.displayOrder}
-                </strong>
-                <p className="mt-2 text-muted">{image.altText}</p>
-                <code className="mt-2 block break-all text-xs text-muted">
-                  {image.filePath}
-                </code>
-                <div className="mt-4">
-                  <AdminMutationForm
-                    action={removeImageMetadataAction}
-                    confirmMessage="Remover o vínculo desta imagem? O objeto no armazenamento não será apagado automaticamente."
-                    fields={{ id: image.id }}
-                    label="Remover vínculo"
-                    tone="danger"
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <AdminEmptyState
-            description="Nenhuma fotografia vinculada. A publicação permanecerá bloqueada."
-            title="Galeria vazia"
-          />
-        )}
         <div className="mt-5">
-          <AdminMutationForm
-            action={requestImageUploadAction}
-            fields={{ productId: id }}
-            label="Preparar upload"
+          <MediaManager
+            items={media.items}
+            schemaReady={media.schemaReady}
+            subjectName={product.name}
+            target="product"
+            targetId={id}
           />
         </div>
       </section>

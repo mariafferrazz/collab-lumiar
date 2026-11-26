@@ -1,0 +1,23 @@
+name: collab-media-test
+
+services:
+  s3mock-test:
+    image: adobe/s3mock:5.2.3
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: collab-media-test
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_HTTPS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${COLLAB_TEST_MEDIA_PORT:?test port required}:9090"
+    volumes:
+      - collab-media-test-data:/s3mockroot
+    labels:
+      com.collab.environment: isolated-test
+      com.collab.purpose: media-integration
+
+volumes:
+  collab-media-test-data:
+    name: ${COLLAB_TEST_MEDIA_VOLUME:?test volume required}
+    labels:
+      com.collab.environment: isolated-test
+      com.collab.purpose: media-integration

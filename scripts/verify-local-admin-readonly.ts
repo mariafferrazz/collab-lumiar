@@ -77,10 +77,21 @@ async function main() {
       return { identity, ledger, admin: admins[0], counts: counts[0] };
     });
 
-    const expectedLedger = migrations.map(({ id, sha256 }) => ({
-      migration_id: id,
-      checksum_sha256: sha256,
-    }));
+    const minimumBaselineLength = 3;
+    if (
+      report.ledger.length < minimumBaselineLength ||
+      report.ledger.length > migrations.length
+    ) {
+      throw new Error(
+        "O ledger local possui quantidade inesperada de migrations.",
+      );
+    }
+    const expectedLedger = migrations
+      .slice(0, report.ledger.length)
+      .map(({ id, sha256 }) => ({
+        migration_id: id,
+        checksum_sha256: sha256,
+      }));
     if (JSON.stringify(report.ledger) !== JSON.stringify(expectedLedger)) {
       throw new Error("O ledger local diverge das migrations canônicas.");
     }
@@ -102,6 +113,12 @@ async function main() {
         .map(({ migration_id }) => migration_id)
         .join(", ")}.`,
     );
+    const pending = migrations.slice(report.ledger.length).map(({ id }) => id);
+    if (pending.length) {
+      console.log(
+        `[local-admin:verify] Pendente de backup e autorização, sem aplicação automática: ${pending.join(", ")}.`,
+      );
+    }
     console.log(
       "[local-admin:verify] Uma conta ADMIN verificada, desbloqueada e com credential íntegra.",
     );

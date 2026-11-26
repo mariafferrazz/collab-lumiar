@@ -19,11 +19,13 @@ interface LedgerRow {
 export interface MigrationExecutionReport {
   applied: string[];
   skipped: string[];
+  pending: string[];
   ledgerTable: typeof LEDGER_TABLE;
 }
 
 export interface MigrationExecutionOptions {
   onLockAcquired?: (context: { backendPid: number }) => Promise<void> | void;
+  allowedMigrationIds?: ReadonlySet<string>;
   raise: (code: string, message: string, cause?: unknown) => never;
 }
 
@@ -86,6 +88,7 @@ export async function executeVerifiedMigrations(
 
   const applied: string[] = [];
   const skipped: string[] = [];
+  const pending: string[] = [];
   const ledgerById = new Map(
     ledgerRows.map((row) => [row.migration_id, row.checksum_sha256]),
   );
@@ -102,6 +105,14 @@ export async function executeVerifiedMigrations(
       }
 
       skipped.push(migration.id);
+      continue;
+    }
+
+    if (
+      options.allowedMigrationIds &&
+      !options.allowedMigrationIds.has(migration.id)
+    ) {
+      pending.push(migration.id);
       continue;
     }
 
@@ -130,5 +141,5 @@ export async function executeVerifiedMigrations(
     applied.push(migration.id);
   }
 
-  return { applied, skipped, ledgerTable: LEDGER_TABLE };
+  return { applied, skipped, pending, ledgerTable: LEDGER_TABLE };
 }

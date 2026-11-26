@@ -26,6 +26,24 @@ continuam fora do projeto e do OneDrive; nomes, caminhos e hashes operacionais
 não são versionados. Qualquer migration futura exige novo backup, nova evidência
 e nova autorização explícita.
 
+A migration `0003_collab_media_storage` foi preparada depois desse marco. Ela é
+aditiva, está íntegra no manifesto e passou pela suíte PostgreSQL 18 descartável.
+Em 25 de novembro de 2026, um backup custom do banco local reconciliado foi
+inventariado, restaurado em PostgreSQL 18.7 descartável e comparado. A `0003`
+foi aplicada no clone pelo runner protegido, repetida de forma idempotente e
+ensaiada com fixtures sintéticas. Após nova autorização, foi aplicada uma única
+vez ao banco local persistente; o backup posterior foi restaurado e teve ledger,
+autenticação, contagens e inventário canônico confirmados. Ela permanece ausente
+do ledger remoto. `local:setup` continua limitado à aplicação automática do
+baseline `0000–0002` e apenas reconhece a `0003` quando já registrada.
+
+O runner `db:migrate:local-media` separa os alvos `local-media-rehearsal` e
+`local-media-persistent`. O alvo persistente recusa endpoint remoto, porta ou
+banco diferente, marcador incorreto, fingerprint divergente, evidência fora do
+diretório privado, backup expirado, ledger inesperado e autorização vinculada ao
+checksum incorreto. O preflight somente leitura é
+`db:migrations:plan:local-media`.
+
 ## Revisão financeira anterior à aplicação
 
 A `0002` mantém cinco tabelas, cinco enums, índices, FKs, checks, seis funções e
@@ -165,6 +183,7 @@ O ledger não é o histórico interno do Drizzle Kit. Não use `drizzle-kit push
 - publicação adiada até o commit, estados e exclusões protegidas;
 - SKU, estoque, variação padrão e disputa concorrente;
 - imagem principal, ordem e associação;
+- ativo de mídia `ready`, variantes públicas, idempotência e vínculo de galeria;
 - pesos, dimensões, fragilidade, volumes separados e perfil efetivo;
 - preenchimento de `created_at` e trigger de `updated_at`.
 

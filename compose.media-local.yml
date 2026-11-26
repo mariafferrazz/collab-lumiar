@@ -1,0 +1,23 @@
+name: collab-local-media
+
+services:
+  s3mock-local-media:
+    image: adobe/s3mock:5.2.3
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: collab-local-media
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_HTTPS_ENABLED: "false"
+    ports:
+      - "127.0.0.1:59000:9090"
+    volumes:
+      - collab-local-media-data:/s3mockroot
+    labels:
+      com.collab.environment: local-development
+      com.collab.purpose: private-media-preview
+
+volumes:
+  collab-local-media-data:
+    name: ${COLLAB_LOCAL_MEDIA_VOLUME_NAME:-collab-local-media-data}
+    labels:
+      com.collab.environment: local-development
+      com.collab.purpose: private-media-preview

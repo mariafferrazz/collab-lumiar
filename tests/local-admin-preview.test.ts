@@ -26,6 +26,14 @@ const safeConfiguration = {
   BETTER_AUTH_URL: LOCAL_ADMIN_AUTH_URL,
   AUTH_PUBLIC_SIGNUP_ENABLED: "false",
   AUTH_EMAIL_PROVIDER: "disabled",
+  MEDIA_STORAGE_MODE: "local-s3",
+  MEDIA_S3_ENDPOINT: "http://127.0.0.1:59000",
+  MEDIA_S3_REGION: "us-east-1",
+  MEDIA_S3_BUCKET: "collab-local-media",
+  MEDIA_S3_ACCESS_KEY_ID: "local-test-access-key-placeholder",
+  MEDIA_S3_SECRET_ACCESS_KEY:
+    "local-test-secret-key-placeholder-more-than-32-characters",
+  MEDIA_S3_FORCE_PATH_STYLE: "true",
 };
 
 test("aceita somente o banco persistente de administração em loopback", () => {
@@ -71,10 +79,13 @@ test("rejeita Railway, porta diferente e cadastro público local", () => {
 });
 
 test("Compose local usa volume persistente e publica somente em loopback", async () => {
-  const compose = await readFile(
-    path.join(process.cwd(), "compose.postgres-local-admin.yml"),
-    "utf8",
-  );
+  const [compose, mediaCompose] = await Promise.all([
+    readFile(
+      path.join(process.cwd(), "compose.postgres-local-admin.yml"),
+      "utf8",
+    ),
+    readFile(path.join(process.cwd(), "compose.media-local.yml"), "utf8"),
+  ]);
   assert.match(compose, /127\.0\.0\.1:55432:5432/u);
   assert.match(compose, /collab-local-admin-data:\/var\/lib\/postgresql/u);
   assert.match(
@@ -84,6 +95,10 @@ test("Compose local usa volume persistente e publica somente em loopback", async
   assert.match(compose, /com\.collab\.environment: local-development/u);
   assert.doesNotMatch(compose, /tmpfs/u);
   assert.doesNotMatch(compose, /railway/iu);
+  assert.match(mediaCompose, /adobe\/s3mock:5\.2\.3/u);
+  assert.match(mediaCompose, /127\.0\.0\.1:59000:9090/u);
+  assert.match(mediaCompose, /collab-local-media-data:\/s3mockroot/u);
+  assert.doesNotMatch(mediaCompose, /0\.0\.0\.0|railway/iu);
 });
 
 test("provisionamento local não cria rota web nem credencial fixa", async () => {
@@ -125,4 +140,25 @@ test("ciclo local supervisiona uma única instância sem encerramento amplo", as
   assert.match(packageJson, /"local:recover"/u);
   assert.match(packageJson, /node scripts\/build-isolated\.mjs/u);
   assert.match(buildRunner, /\.next-performance-build/u);
+});
+
+test("runner local reconhece migrations autorizadas sem aplicá-las automaticamente", async () => {
+  const [runner, executor] = await Promise.all([
+    readFile(
+      path.join(
+        process.cwd(),
+        "scripts",
+        "lib",
+        "local-admin-migration-runner.ts",
+      ),
+      "utf8",
+    ),
+    readFile(
+      path.join(process.cwd(), "scripts", "lib", "migration-executor.ts"),
+      "utf8",
+    ),
+  ]);
+  assert.match(runner, /allowedMigrationIds: LOCAL_ADMIN_APPROVED_MIGRATIONS/u);
+  assert.match(executor, /options\.allowedMigrationIds/u);
+  assert.match(executor, /pending\.push\(migration\.id\)/u);
 });

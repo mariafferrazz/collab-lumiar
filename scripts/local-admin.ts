@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import { HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 
 import {
   resolveDockerExecutable,
@@ -39,6 +40,8 @@ const composeFile = path.resolve(
   "compose.postgres-local-admin.yml",
 );
 const composeProject = "collab-local-admin";
+const mediaComposeFile = path.resolve(projectRoot, "compose.media-local.yml");
+const mediaComposeProject = "collab-local-media";
 const dockerExecutable = resolveDockerExecutable();
 
 function fail(message: string): never {
@@ -70,6 +73,62 @@ function dockerCompose(
       encoding: stdio === "pipe" ? "utf8" : undefined,
     },
   );
+}
+
+function dockerMediaCompose(
+  environmentPath: string,
+  environment: NodeJS.ProcessEnv,
+  arguments_: string[],
+  stdio: "inherit" | "pipe" = "inherit",
+) {
+  return spawnSync(
+    dockerExecutable,
+    [
+      "compose",
+      "--env-file",
+      environmentPath,
+      "-f",
+      mediaComposeFile,
+      "-p",
+      mediaComposeProject,
+      ...arguments_,
+    ],
+    {
+      cwd: projectRoot,
+      env: withDockerBinaryPath(environment, dockerExecutable),
+      stdio,
+      encoding: stdio === "pipe" ? "utf8" : undefined,
+    },
+  );
+}
+
+async function waitForLocalMedia(environment: NodeJS.ProcessEnv) {
+  const client = new S3Client({
+    endpoint: environment.MEDIA_S3_ENDPOINT,
+    region: environment.MEDIA_S3_REGION,
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: environment.MEDIA_S3_ACCESS_KEY_ID ?? "",
+      secretAccessKey: environment.MEDIA_S3_SECRET_ACCESS_KEY ?? "",
+    },
+    maxAttempts: 1,
+  });
+  try {
+    for (const delayMs of [0, 250, 500, 1000, 1500, 2500, 4000]) {
+      if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      try {
+        await client.send(
+          new HeadBucketCommand({ Bucket: environment.MEDIA_S3_BUCKET }),
+        );
+        return;
+      } catch {
+        // O emulador pode estar executando antes de aceitar requisições S3.
+      }
+    }
+  } finally {
+    client.destroy();
+  }
+  fail("O armazenamento S3 local não ficou pronto em loopback.");
 }
 
 function assertDockerAvailable(environment: NodeJS.ProcessEnv) {
@@ -187,6 +246,18 @@ async function setupLocalEnvironment() {
     fail("O PostgreSQL local não ficou saudável.");
   }
 
+  const mediaStart = dockerMediaCompose(configuration.path, environment, [
+    "up",
+    "--detach",
+    "--wait",
+    "--wait-timeout",
+    "60",
+  ]);
+  if (mediaStart.status !== 0) {
+    fail("O armazenamento S3 local não iniciou.");
+  }
+  await waitForLocalMedia(environment);
+
   const readiness = await waitForPostgresSql(
     configuration.environment.DATABASE_URL,
   );
@@ -194,6 +265,9 @@ async function setupLocalEnvironment() {
   console.log(
     `[local-admin] PostgreSQL ${readiness.version} local pronto; ` +
       `configuração ${configuration.created ? "criada" : "preservada"} fora do Git.`,
+  );
+  console.log(
+    "[local-admin] Armazenamento privado S3 local pronto em 127.0.0.1; volume persistente separado.",
   );
 
   return { environment };
@@ -340,6 +414,15 @@ async function stopLocalDatabase() {
     configuration.environment,
   );
   assertDockerAvailable(environment);
+  const mediaStop = dockerMediaCompose(configuration.path, environment, [
+    "down",
+    "--remove-orphans",
+    "--timeout",
+    "5",
+  ]);
+  if (mediaStop.status !== 0) {
+    fail("Não foi possível encerrar o armazenamento local.");
+  }
   const stop = dockerCompose(configuration.path, environment, [
     "down",
     "--remove-orphans",
@@ -348,7 +431,7 @@ async function stopLocalDatabase() {
   ]);
   if (stop.status !== 0) fail("Não foi possível encerrar o banco local.");
   console.log(
-    "[local-admin] Banco local encerrado; dados persistentes preservados.",
+    "[local-admin] Banco e armazenamento locais encerrados; volumes persistentes preservados.",
   );
 }
 
@@ -395,6 +478,15 @@ async function showStatus() {
     "inherit",
   );
   if (status.status !== 0) fail("Não foi possível consultar o ambiente local.");
+  const mediaStatus = dockerMediaCompose(
+    configuration.path,
+    environment,
+    ["ps"],
+    "inherit",
+  );
+  if (mediaStatus.status !== 0) {
+    fail("Não foi possível consultar o armazenamento local.");
+  }
 }
 
 async function recoverLocalServer() {

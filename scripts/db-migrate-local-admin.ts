@@ -8,10 +8,14 @@ async function main() {
   const { environment } = await readLocalAdminEnvironment();
   const report = await runLocalAdminMigrations(environment);
   const applied = report.applied.length ? report.applied.join(", ") : "nenhuma";
+  const pending = report.pendingAuthorization.length
+    ? report.pendingAuthorization.join(", ")
+    : "nenhuma";
 
   console.log(
     `[local-admin:migrate] PostgreSQL ${report.serverVersion}; ` +
-      `aplicadas: ${applied}; já registradas: ${report.skipped.length}.`,
+      `aplicadas: ${applied}; já registradas: ${report.skipped.length}; ` +
+      `pendentes de backup e autorização: ${pending}.`,
   );
 }
 

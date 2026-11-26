@@ -10,6 +10,8 @@ export const LOCAL_ADMIN_ENVIRONMENT = "local";
 export const LOCAL_ADMIN_MIGRATION_TARGET = "local-admin-postgres";
 export const LOCAL_ADMIN_AUTH_URL = "http://localhost:3000";
 export const LOCAL_ADMIN_CATALOG_SOURCE = "persisted-local";
+export const LOCAL_MEDIA_ENDPOINT = "http://127.0.0.1:59000";
+export const LOCAL_MEDIA_BUCKET = "collab-local-media";
 
 const PRIVATE_EXTERNAL_VARIABLES = [
   "COLLAB_DEVELOPMENT_DATABASE_URL",
@@ -97,7 +99,41 @@ function createEnvironmentValues(): Record<string, string> {
     AUTH_PUBLIC_SIGNUP_ENABLED: "false",
     AUTH_EMAIL_PROVIDER: "disabled",
     CATALOG_DATA_SOURCE: LOCAL_ADMIN_CATALOG_SOURCE,
+    ...createLocalMediaEnvironmentValues(),
   };
+}
+
+function createLocalMediaEnvironmentValues(): Record<string, string> {
+  return {
+    MEDIA_STORAGE_MODE: "local-s3",
+    MEDIA_S3_ENDPOINT: LOCAL_MEDIA_ENDPOINT,
+    MEDIA_S3_REGION: "us-east-1",
+    MEDIA_S3_BUCKET: LOCAL_MEDIA_BUCKET,
+    MEDIA_S3_ACCESS_KEY_ID: randomBytes(24).toString("base64url"),
+    MEDIA_S3_SECRET_ACCESS_KEY: randomBytes(48).toString("base64url"),
+    MEDIA_S3_FORCE_PATH_STYLE: "true",
+    COLLAB_LOCAL_MEDIA_VOLUME_NAME: "collab-local-media-data",
+  };
+}
+
+async function upgradeLocalMediaEnvironment(
+  environmentPath: string,
+  environment: Record<string, string>,
+): Promise<Record<string, string>> {
+  const requiredKeys = Object.keys(createLocalMediaEnvironmentValues());
+  if (requiredKeys.every((key) => environment[key])) return environment;
+
+  const mediaValues = createLocalMediaEnvironmentValues();
+  const upgraded = { ...environment };
+  for (const key of requiredKeys) {
+    upgraded[key] ||= mediaValues[key] ?? "";
+  }
+  await writeFile(environmentPath, serializeEnvironment(upgraded), {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+  await chmod(environmentPath, 0o600).catch(() => undefined);
+  return upgraded;
 }
 
 export async function ensureLocalAdminEnvironment(): Promise<{
@@ -108,8 +144,10 @@ export async function ensureLocalAdminEnvironment(): Promise<{
   const environmentPath = resolveLocalAdminEnvironmentPath();
 
   try {
-    const environment = parseEnvironment(
-      await readFile(environmentPath, "utf8"),
+    let environment = parseEnvironment(await readFile(environmentPath, "utf8"));
+    environment = await upgradeLocalMediaEnvironment(
+      environmentPath,
+      environment,
     );
     assertLocalAdminEnvironment(environment);
     return { path: environmentPath, created: false, environment };
@@ -140,7 +178,11 @@ export async function readLocalAdminEnvironment(): Promise<{
   environment: Record<string, string>;
 }> {
   const environmentPath = resolveLocalAdminEnvironmentPath();
-  const environment = parseEnvironment(await readFile(environmentPath, "utf8"));
+  let environment = parseEnvironment(await readFile(environmentPath, "utf8"));
+  environment = await upgradeLocalMediaEnvironment(
+    environmentPath,
+    environment,
+  );
   assertLocalAdminEnvironment(environment);
   return { path: environmentPath, environment };
 }
@@ -193,6 +235,19 @@ export function assertLocalAdminEnvironment(
 
   if (!environment.COLLAB_LOCAL_DB_PASSWORD) {
     return fail("A senha aleatória do PostgreSQL local está ausente.");
+  }
+
+  if (
+    environment.MEDIA_STORAGE_MODE !== "local-s3" ||
+    environment.MEDIA_S3_ENDPOINT !== LOCAL_MEDIA_ENDPOINT ||
+    environment.MEDIA_S3_BUCKET !== LOCAL_MEDIA_BUCKET ||
+    environment.MEDIA_S3_FORCE_PATH_STYLE !== "true" ||
+    (environment.MEDIA_S3_ACCESS_KEY_ID?.length ?? 0) < 24 ||
+    (environment.MEDIA_S3_SECRET_ACCESS_KEY?.length ?? 0) < 32
+  ) {
+    return fail(
+      "O armazenamento local precisa usar somente o S3 privado em loopback.",
+    );
   }
 
   return databaseUrl;

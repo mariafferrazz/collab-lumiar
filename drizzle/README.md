@@ -1,8 +1,9 @@
 # Migrations da COLLAB
 
 Esta pasta contém SQL versionado e imutável para revisão antes de alterações no
-PostgreSQL. As migrations `0000_collab_catalog` e `0001_collab_auth` já foram
-aplicadas exclusivamente em development pelo runner controlado.
+PostgreSQL. As migrations `0000_collab_catalog`, `0001_collab_auth` e
+`0002_collab_financial_pricing` já foram aplicadas exclusivamente em
+development pelo runner controlado.
 
 ## Estado atual
 
@@ -12,8 +13,12 @@ aplicadas exclusivamente em development pelo runner controlado.
   índices e a FK UUID de endereços;
 - `0002_collab_financial_pricing.sql` prepara políticas, encargos, custos,
   cenários e auditoria financeira; foi revisada antes da aplicação, validada em
-  PostgreSQL 18 descartável e em clone de backup restaurado, e ainda não foi
-  aplicada remotamente;
+  PostgreSQL 18 descartável e em clone de backup restaurado e aplicada somente
+  em Railway development;
+- `0003_collab_media_storage.sql` prepara ativos privados, variantes, vínculos,
+  idempotência e proteção de publicação; foi validada em PostgreSQL 18
+  descartável e aplicada pelo runner protegido somente ao banco local persistente,
+  com backup anterior e posterior restaurados; permanece ausente da Railway;
 - `manifest.json` fixa ID, ordem e SHA-256 do arquivo SQL;
 - não existem dados pessoais, seeds, URLs ou credenciais;
 - não existe journal/snapshot do Drizzle Kit; o runner próprio mantém o ledger;

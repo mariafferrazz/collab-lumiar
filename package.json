@@ -10,10 +10,12 @@
     "typecheck": "node scripts/typecheck-isolated.mjs",
     "test": "tsx --test tests/**/*.test.ts",
     "test:integration:db": "node scripts/db-integration-test.mjs",
+    "test:integration:media": "node scripts/media-integration-test.mjs",
     "local:setup": "tsx scripts/local-admin.ts setup",
     "local:start": "tsx scripts/local-admin.ts start",
     "local:stop": "tsx scripts/local-admin.ts stop",
     "local:status": "tsx scripts/local-admin.ts status",
+    "local:media:check": "tsx scripts/run-local-media-storage-check.ts",
     "local:recover": "tsx scripts/local-admin.ts recover",
     "local:verify": "tsx scripts/verify-local-admin-readonly.ts",
     "local:reset": "tsx scripts/local-admin.ts reset",
@@ -27,9 +29,12 @@
     "db:migrations:plan": "node scripts/db-migration-plan.mjs",
     "db:migrations:plan:development": "tsx --env-file=.env.local scripts/db-development-preflight.ts",
     "db:migrate:test": "tsx scripts/db-migrate.ts",
+    "db:migrations:plan:local-media": "tsx scripts/db-migrate-local-media.ts --plan",
+    "db:migrate:local-media": "tsx scripts/db-migrate-local-media.ts",
     "db:migrate:development": "tsx --env-file=.env.local scripts/db-migrate-development.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1177.0",
     "@better-auth/drizzle-adapter": "^1.7.25",
     "better-auth": "^1.7.25",
     "drizzle-orm": "0.45.4",
@@ -37,7 +42,9 @@
     "postgres": "4.1.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "resend": "^6.38.1"
+    "resend": "^6.38.1",
+    "server-only": "^0.0.1",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

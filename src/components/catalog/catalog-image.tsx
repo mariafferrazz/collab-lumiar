@@ -25,6 +25,7 @@ export function CatalogImage({
         sizes={sizes}
         className={className}
         style={image.position ? { objectPosition: image.position } : undefined}
+        unoptimized={image.src.startsWith("/media/")}
       />
     );
   }

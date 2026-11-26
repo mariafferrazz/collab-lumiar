@@ -35,7 +35,15 @@ WITH catalog_objects AS (
     'constraint',
     n.nspname,
     c.relname || '.' || con.conname,
-    pg_get_constraintdef(con.oid, true)
+    replace(
+      replace(
+        pg_get_constraintdef(con.oid, true),
+        '::character varying::text',
+        '::character varying'
+      ),
+      ']::text[]',
+      ']'
+    )
   FROM pg_constraint con
   JOIN pg_namespace n ON n.oid = con.connamespace
   JOIN pg_class c ON c.oid = con.conrelid
@@ -103,7 +111,7 @@ WITH catalog_objects AS (
   FROM collab_schema_migrations
 )
 SELECT jsonb_build_object(
-  'formatVersion', 1,
+  'formatVersion', 2,
   'objects', (
     SELECT jsonb_agg(
       jsonb_build_object(

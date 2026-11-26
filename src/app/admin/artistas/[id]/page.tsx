@@ -8,9 +8,11 @@ import {
   AdminPageHeader,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { MediaManager } from "@/components/admin/media-manager";
 import { isUuid } from "@/lib/admin/validation";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
+import { listAdminArtistMedia } from "@/lib/server/media/repository";
 
 export const metadata: Metadata = {
   title: "Detalhes do artista — Administração",
@@ -22,7 +24,10 @@ export default async function ArtistDetailPage({
   await requireAdminSession();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const detail = await adminCatalog.artist(id);
+  const [detail, media] = await Promise.all([
+    adminCatalog.artist(id),
+    listAdminArtistMedia(id),
+  ]);
   if (!detail) notFound();
 
   return (
@@ -71,6 +76,22 @@ export default async function ArtistDetailPage({
           <p className="mt-2 font-display text-3xl text-brand">
             {detail.products.length}
           </p>
+        </div>
+      </section>
+      <section className="rounded-2xl border border-brand/12 bg-surface p-6">
+        <h2 className="font-display text-3xl text-brand">Imagens do artista</h2>
+        <p className="mt-3 text-sm leading-6 text-muted">
+          A foto de perfil e a imagem de apresentação permanecem privadas até
+          que o artista esteja ativo e a mídia esteja processada.
+        </p>
+        <div className="mt-5">
+          <MediaManager
+            items={media.items}
+            schemaReady={media.schemaReady}
+            subjectName={detail.artist.artisticName}
+            target="artist"
+            targetId={id}
+          />
         </div>
       </section>
       <section>
