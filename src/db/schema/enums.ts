@@ -65,3 +65,34 @@ export const artistImageRole = pgEnum("artist_image_role", [
 export type MediaAssetStatus = (typeof mediaAssetStatus.enumValues)[number];
 export type MediaVariantKind = (typeof mediaVariantKind.enumValues)[number];
 export type ArtistImageRole = (typeof artistImageRole.enumValues)[number];
+
+export const orderStatus = pgEnum("order_status", [
+  "initiated",
+  "awaiting_payment",
+  "paid",
+  "cancelled",
+  "expired",
+  "preparing_shipment",
+  "shipped",
+  "delivered",
+]);
+
+export const stockReservationStatus = pgEnum("stock_reservation_status", [
+  "active",
+  "consumed",
+  "released",
+  "expired",
+]);
+
+export const orderIdempotencyOperation = pgEnum("order_idempotency_operation", [
+  "create_order",
+  "cancel_order",
+  "expire_order",
+  "confirm_payment",
+]);
+
+export type OrderStatus = (typeof orderStatus.enumValues)[number];
+export type StockReservationStatus =
+  (typeof stockReservationStatus.enumValues)[number];
+export type OrderIdempotencyOperation =
+  (typeof orderIdempotencyOperation.enumValues)[number];

@@ -96,9 +96,10 @@ function isPrivateAddress(address: string | null): boolean {
 async function loadMigrations(directory: string): Promise<VerifiedMigration[]> {
   let migrations: VerifiedMigration[];
   try {
-    migrations = (await loadVerifiedMigrations(
+    const verified = (await loadVerifiedMigrations(
       directory,
     )) as VerifiedMigration[];
+    migrations = verified.slice(0, EXPECTED_MIGRATIONS.length);
   } catch (error) {
     return runnerError(
       "MANIFEST_INVALID",

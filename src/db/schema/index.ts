@@ -7,4 +7,5 @@ export * from "@/db/schema/financial";
 export * from "@/db/schema/inventory";
 export * from "@/db/schema/logistics";
 export * from "@/db/schema/media";
+export * from "@/db/schema/orders";
 export * from "@/db/schema/relations";

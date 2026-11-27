@@ -20,6 +20,11 @@
       "id": "0003_collab_media_storage",
       "file": "0003_collab_media_storage.sql",
       "sha256": "76b1a178e0695e3c400f2e93d451be09a1988717293b57b9840ca1140081fe21"
+    },
+    {
+      "id": "0004_collab_orders",
+      "file": "0004_collab_orders.sql",
+      "sha256": "564f128fafc3776f986ee4fac25a6fc9088280e04c63186a21c42e906fac00ef"
     }
   ]
 }

@@ -179,11 +179,18 @@ async function DashboardContent() {
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-cream/60">
             Próxima etapa
           </p>
-          <h2 className="mt-3 font-display text-3xl">Pedidos e resultados</h2>
+          <h2 className="mt-3 font-display text-3xl">Pedidos</h2>
           <p className="mt-4 text-sm leading-6 text-cream/75">
-            Disponível em uma próxima etapa. Não há pedidos, vendas,
-            faturamento, lucro ou conversões calculados neste painel.
+            O núcleo transacional está preparado sem ativar compras ou
+            pagamentos públicos. A consulta permanece vazia até existirem
+            pedidos reais.
           </p>
+          <Link
+            className="mt-5 inline-flex font-bold text-cream underline underline-offset-4"
+            href="/admin/pedidos"
+          >
+            Consultar pedidos
+          </Link>
         </aside>
       </div>
     </div>

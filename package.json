@@ -31,6 +31,9 @@
     "db:migrate:test": "tsx scripts/db-migrate.ts",
     "db:migrations:plan:local-media": "tsx scripts/db-migrate-local-media.ts --plan",
     "db:migrate:local-media": "tsx scripts/db-migrate-local-media.ts",
+    "db:migrations:plan:local-orders": "tsx scripts/db-migrate-local-orders.ts --plan",
+    "db:migrate:local-orders": "tsx scripts/db-migrate-local-orders.ts",
+    "db:validate:local-orders": "tsx scripts/validate-local-orders-rehearsal.ts",
     "db:migrate:development": "tsx --env-file=.env.local scripts/db-migrate-development.ts"
   },
   "dependencies": {

@@ -9,6 +9,7 @@ const adminNavigation = [
   { href: "/admin/categorias", label: "Categorias" },
   { href: "/admin/produtos", label: "Produtos" },
   { href: "/admin/estoque", label: "Estoque" },
+  { href: "/admin/pedidos", label: "Pedidos" },
   { href: "/admin/financeiro", label: "Financeiro" },
 ];
 
