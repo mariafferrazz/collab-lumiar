@@ -45,3 +45,12 @@ export function readAuthRoles(value: string | null | undefined): AuthRole[] {
 export function hasAdminRole(value: string | null | undefined): boolean {
   return readAuthRoles(value).includes(AUTH_ROLES.admin);
 }
+
+export function hasCustomerAccountRole(
+  value: string | null | undefined,
+): boolean {
+  const roles = readAuthRoles(value);
+  return (
+    roles.includes(AUTH_ROLES.customer) || roles.includes(AUTH_ROLES.admin)
+  );
+}

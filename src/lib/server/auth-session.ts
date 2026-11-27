@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
-import { hasAdminRole } from "@/lib/auth/permissions";
+import { hasAdminRole, hasCustomerAccountRole } from "@/lib/auth/permissions";
 import { normalizeInternalRedirect } from "@/lib/auth/validation";
 import { auth } from "@/lib/server/auth";
 
@@ -28,6 +28,16 @@ export async function requireAdminSession() {
 
   if (!hasAdminRole(session.user.role)) {
     redirect("/minha-conta?acesso=negado");
+  }
+
+  return session;
+}
+
+export async function requireCustomerAccountSession() {
+  const session = await requireSession("/minha-conta");
+
+  if (!hasCustomerAccountRole(session.user.role)) {
+    redirect("/?acesso=negado");
   }
 
   return session;
