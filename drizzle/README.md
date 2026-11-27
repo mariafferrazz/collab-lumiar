@@ -19,6 +19,13 @@ development pelo runner controlado.
   idempotência e proteção de publicação; foi validada em PostgreSQL 18
   descartável e aplicada pelo runner protegido somente ao banco local persistente,
   com backup anterior e posterior restaurados; permanece ausente da Railway;
+- `0004_collab_orders.sql` prepara pedidos, snapshots, reservas de estoque,
+  histórico e idempotência; foi aplicada somente ao PostgreSQL local após backup
+  restaurado e ensaio descartável pelo runner separado `local-orders`;
+- `0005_collab_mercado_pago.sql` prepara tentativas, webhooks e histórico de
+  estados de pagamento; foi aplicada somente ao PostgreSQL local após backup,
+  restauração e ensaio pelo runner separado `local-payments`, mantendo o checkout
+  público desativado;
 - `manifest.json` fixa ID, ordem e SHA-256 do arquivo SQL;
 - não existem dados pessoais, seeds, URLs ou credenciais;
 - não existe journal/snapshot do Drizzle Kit; o runner próprio mantém o ledger;

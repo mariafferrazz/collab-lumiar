@@ -20,6 +20,18 @@ import {
   productImages,
   productMediaLinks,
 } from "@/db/schema/media";
+import {
+  orderIdempotencyKeys,
+  orderItems,
+  orderStatusHistory,
+  orders,
+  stockReservations,
+} from "@/db/schema/orders";
+import {
+  paymentAttempts,
+  paymentStatusEvents,
+  paymentWebhookEvents,
+} from "@/db/schema/payments";
 
 export const artistsRelations = relations(artists, ({ many }) => ({
   products: many(products),
@@ -30,7 +42,127 @@ export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
   addresses: many(customerAddresses),
+  orders: many(orders),
+  orderIdempotencyKeys: many(orderIdempotencyKeys),
 }));
+
+export const ordersRelations = relations(orders, ({ many, one }) => ({
+  customer: one(user, {
+    fields: [orders.customerUserId],
+    references: [user.id],
+  }),
+  address: one(customerAddresses, {
+    fields: [orders.addressId],
+    references: [customerAddresses.id],
+  }),
+  items: many(orderItems),
+  reservations: many(stockReservations),
+  statusHistory: many(orderStatusHistory),
+  idempotencyKeys: many(orderIdempotencyKeys),
+  paymentAttempts: many(paymentAttempts),
+}));
+
+export const paymentAttemptsRelations = relations(
+  paymentAttempts,
+  ({ many, one }) => ({
+    order: one(orders, {
+      fields: [paymentAttempts.orderId],
+      references: [orders.id],
+    }),
+    webhookEvents: many(paymentWebhookEvents),
+    statusEvents: many(paymentStatusEvents),
+  }),
+);
+
+export const paymentWebhookEventsRelations = relations(
+  paymentWebhookEvents,
+  ({ many, one }) => ({
+    attempt: one(paymentAttempts, {
+      fields: [paymentWebhookEvents.paymentAttemptId],
+      references: [paymentAttempts.id],
+    }),
+    statusEvents: many(paymentStatusEvents),
+  }),
+);
+
+export const paymentStatusEventsRelations = relations(
+  paymentStatusEvents,
+  ({ one }) => ({
+    attempt: one(paymentAttempts, {
+      fields: [paymentStatusEvents.paymentAttemptId],
+      references: [paymentAttempts.id],
+    }),
+    webhookEvent: one(paymentWebhookEvents, {
+      fields: [paymentStatusEvents.webhookEventId],
+      references: [paymentWebhookEvents.id],
+    }),
+  }),
+);
+
+export const orderItemsRelations = relations(orderItems, ({ one }) => ({
+  order: one(orders, {
+    fields: [orderItems.orderId],
+    references: [orders.id],
+  }),
+  product: one(products, {
+    fields: [orderItems.productId],
+    references: [products.id],
+  }),
+  variation: one(productVariations, {
+    fields: [orderItems.variationId],
+    references: [productVariations.id],
+  }),
+  artist: one(artists, {
+    fields: [orderItems.artistId],
+    references: [artists.id],
+  }),
+  pricingScenario: one(productPricingScenarios, {
+    fields: [orderItems.pricingScenarioId],
+    references: [productPricingScenarios.id],
+  }),
+}));
+
+export const stockReservationsRelations = relations(
+  stockReservations,
+  ({ one }) => ({
+    order: one(orders, {
+      fields: [stockReservations.orderId],
+      references: [orders.id],
+    }),
+    item: one(orderItems, {
+      fields: [stockReservations.orderItemId],
+      references: [orderItems.id],
+    }),
+    variation: one(productVariations, {
+      fields: [stockReservations.variationId],
+      references: [productVariations.id],
+    }),
+  }),
+);
+
+export const orderStatusHistoryRelations = relations(
+  orderStatusHistory,
+  ({ one }) => ({
+    order: one(orders, {
+      fields: [orderStatusHistory.orderId],
+      references: [orders.id],
+    }),
+  }),
+);
+
+export const orderIdempotencyKeysRelations = relations(
+  orderIdempotencyKeys,
+  ({ one }) => ({
+    customer: one(user, {
+      fields: [orderIdempotencyKeys.customerUserId],
+      references: [user.id],
+    }),
+    order: one(orders, {
+      fields: [orderIdempotencyKeys.orderId],
+      references: [orders.id],
+    }),
+  }),
+);
 
 export const sessionRelations = relations(session, ({ one }) => ({
   user: one(user, {

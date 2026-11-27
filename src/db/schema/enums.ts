@@ -96,3 +96,34 @@ export type StockReservationStatus =
   (typeof stockReservationStatus.enumValues)[number];
 export type OrderIdempotencyOperation =
   (typeof orderIdempotencyOperation.enumValues)[number];
+
+export const paymentAttemptStatus = pgEnum("payment_attempt_status", [
+  "creating_preference",
+  "preference_created",
+  "pending",
+  "approved",
+  "rejected",
+  "cancelled",
+  "refunded",
+  "disputed",
+  "failed",
+  "reconciliation_required",
+]);
+
+export const paymentWebhookProcessingStatus = pgEnum(
+  "payment_webhook_processing_status",
+  ["received", "processed", "ignored", "failed", "reconciliation_required"],
+);
+
+export const paymentStatusSource = pgEnum("payment_status_source", [
+  "preference",
+  "webhook",
+  "reconciliation",
+]);
+
+export type PaymentAttemptStatus =
+  (typeof paymentAttemptStatus.enumValues)[number];
+export type PaymentWebhookProcessingStatus =
+  (typeof paymentWebhookProcessingStatus.enumValues)[number];
+export type PaymentStatusSource =
+  (typeof paymentStatusSource.enumValues)[number];

@@ -36,11 +36,29 @@ import {
   searchPersistedPublishedProducts,
 } from "@/lib/catalog/public-catalog-repository";
 import {
+  createCustomerAddress,
+  deleteCustomerAddress,
+  listCustomerAddresses,
+  listDeliveryAddressOptions,
+  setDefaultCustomerAddress,
+  updateCustomerAddress,
+  updateCustomerProfile,
+} from "@/lib/customer-account/repository";
+import { CustomerAccountOperationError } from "@/lib/customer-account/types";
+import {
   createFinancialChargeRule,
   createFinancialPolicy,
   saveProductFinancialPricing,
   validateProductPricingScenario,
 } from "@/lib/financial/repository";
+import {
+  cancelCustomerOrder,
+  confirmOrderPayment,
+  createOrderReservation,
+  expireOrderReservation,
+  getCustomerOrder,
+} from "@/lib/orders/repository";
+import { OrderOperationError } from "@/lib/orders/types";
 import {
   MigrationRunnerError,
   runMigrations,
@@ -272,6 +290,8 @@ test(
           "0001_collab_auth",
           "0002_collab_financial_pricing",
           "0003_collab_media_storage",
+          "0004_collab_orders",
+          "0005_collab_mercado_pago",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -280,6 +300,8 @@ test(
           "0001_collab_auth",
           "0002_collab_financial_pricing",
           "0003_collab_media_storage",
+          "0004_collab_orders",
+          "0005_collab_mercado_pago",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -304,6 +326,13 @@ test(
             "financial_pricing_policies",
             "media_assets",
             "media_variants",
+            "order_idempotency_keys",
+            "order_items",
+            "order_status_history",
+            "orders",
+            "payment_attempts",
+            "payment_status_events",
+            "payment_webhook_events",
             "product_categories",
             "product_financial_costs",
             "product_images",
@@ -313,6 +342,7 @@ test(
             "products",
             "session",
             "shipping_profiles",
+            "stock_reservations",
             "user",
             "verification",
           ],
@@ -332,15 +362,25 @@ test(
             "collab_assert_product_media_publishable",
             "collab_assert_product_publishable",
             "collab_prevent_category_cycle",
+            "collab_prevent_order_append_only_mutation",
+            "collab_prevent_payment_event_mutation",
             "collab_protect_approved_financial_configuration",
             "collab_protect_financial_history",
+            "collab_protect_order_item_snapshot",
             "collab_protect_validated_cost",
+            "collab_record_order_status",
             "collab_set_updated_at",
             "collab_validate_artist_media_ownership",
+            "collab_validate_order_item_snapshot",
+            "collab_validate_order_transition",
+            "collab_validate_payment_attempt_mutation",
+            "collab_validate_payment_webhook_mutation",
             "collab_validate_pricing_scenario",
             "collab_validate_product_dependencies",
             "collab_validate_product_financial_dependencies",
             "collab_validate_product_media_dependencies",
+            "collab_validate_stock_reservation",
+            "collab_validate_stock_reservation_transition",
           ],
         );
 
@@ -353,7 +393,7 @@ test(
             AND NOT pg_trigger.tgisinternal
           ORDER BY pg_trigger.tgname
         `;
-        assert.equal(triggers.length, 34);
+        assert.equal(triggers.length, 49);
 
         const indexes = await sql<{ indexname: string }[]>`
           SELECT indexname
@@ -364,6 +404,10 @@ test(
         assert.ok(indexNames.has("product_variations_default_product_unique"));
         assert.ok(indexNames.has("product_images_primary_product_unique"));
         assert.ok(indexNames.has("customer_addresses_default_user_unique"));
+        assert.ok(indexNames.has("order_idempotency_keys_scope_unique"));
+        assert.ok(indexNames.has("orders_payment_reference_unique"));
+        assert.ok(indexNames.has("payment_attempts_idempotency_unique"));
+        assert.ok(indexNames.has("payment_attempts_provider_payment_unique"));
 
         const constraints = await sql<{ type: string; total: number }[]>`
           SELECT contype AS type, count(*)::integer AS total
@@ -375,9 +419,9 @@ test(
         const constraintTotals = new Map(
           constraints.map((row) => [row.type, row.total]),
         );
-        assert.ok((constraintTotals.get("p") ?? 0) >= 18);
-        assert.ok((constraintTotals.get("f") ?? 0) >= 21);
-        assert.ok((constraintTotals.get("c") ?? 0) >= 39);
+        assert.ok((constraintTotals.get("p") ?? 0) >= 21);
+        assert.ok((constraintTotals.get("f") ?? 0) >= 25);
+        assert.ok((constraintTotals.get("c") ?? 0) >= 48);
 
         const columnTypes = await sql<
           { table_name: string; column_name: string; data_type: string }[]
@@ -409,6 +453,144 @@ test(
             data_type: "numeric",
           },
         ]);
+      });
+
+      await t.test("protege tentativas, webhooks e histórico de pagamento", async () => {
+        const customerId = randomUUID();
+        const orderId = randomUUID();
+        const attemptId = randomUUID();
+        const idempotencyKey = randomUUID();
+        const webhookId = randomUUID();
+        await sql`
+          INSERT INTO "user" (id, name, email, email_verified, role)
+          VALUES (
+            ${customerId},
+            'Cliente Pagamento',
+            ${`pagamento-${customerId}@example.invalid`},
+            true,
+            'CUSTOMER'
+          )
+        `;
+        await sql`
+          INSERT INTO orders (
+            id, customer_user_id, status, recipient_name, postal_code,
+            street, number, neighborhood, city, state_code, country_code,
+            merchandise_subtotal_in_cents, shipping_amount_in_cents,
+            total_amount_in_cents, reservation_expires_at
+          ) VALUES (
+            ${orderId}, ${customerId}, 'awaiting_payment', 'Cliente Pagamento',
+            '28680000', 'Rua de Teste', '1', 'Centro', 'Nova Friburgo', 'RJ',
+            'BR', 14000, 1000, 15000, now() + interval '15 minutes'
+          )
+        `;
+        await sql`
+          INSERT INTO payment_attempts (
+            id, order_id, idempotency_key, request_sha256, environment,
+            amount_in_cents, expires_at
+          ) VALUES (
+            ${attemptId}, ${orderId}, ${idempotencyKey}, ${"a".repeat(64)},
+            'test', 15000, now() + interval '15 minutes'
+          )
+        `;
+        await expectPostgresCode(
+          sql`
+            INSERT INTO payment_attempts (
+              order_id, idempotency_key, request_sha256, environment,
+              amount_in_cents, expires_at
+            ) VALUES (
+              ${orderId}, ${idempotencyKey}, ${"b".repeat(64)}, 'test',
+              15000, now() + interval '15 minutes'
+            )
+          `,
+          "23505",
+        );
+        await expectPostgresCode(
+          sql`UPDATE payment_attempts SET amount_in_cents = 1 WHERE id = ${attemptId}`,
+          "23514",
+        );
+        await sql`
+          INSERT INTO payment_webhook_events (
+            id, provider_event_id, provider_resource_id, request_id,
+            event_type, action, live_mode, signature_sha256, payload_sha256
+          ) VALUES (
+            ${webhookId}, 'event-1', 'payment-1', 'request-1', 'payment',
+            'payment.updated', false, ${"c".repeat(64)}, ${"d".repeat(64)}
+          )
+        `;
+        await expectPostgresCode(
+          sql`
+            UPDATE payment_webhook_events
+            SET provider_resource_id = 'payment-2'
+            WHERE id = ${webhookId}
+          `,
+          "23514",
+        );
+        const statusEvent = await sql<{ id: string }[]>`
+          INSERT INTO payment_status_events (
+            payment_attempt_id, webhook_event_id, source, provider_status,
+            normalized_status, amount_in_cents, currency, payload_sha256,
+            observed_at
+          ) VALUES (
+            ${attemptId}, ${webhookId}, 'webhook', 'pending', 'pending',
+            15000, 'BRL', ${"e".repeat(64)}, now()
+          )
+          RETURNING id
+        `;
+        await expectPostgresCode(
+          sql`
+            UPDATE payment_status_events
+            SET provider_status = 'approved'
+            WHERE id = ${statusEvent[0]?.id ?? randomUUID()}
+          `,
+          "23514",
+        );
+
+        const concurrentOrderId = randomUUID();
+        await sql`
+          INSERT INTO orders (
+            id, customer_user_id, status, recipient_name, postal_code,
+            street, number, neighborhood, city, state_code, country_code,
+            merchandise_subtotal_in_cents, shipping_amount_in_cents,
+            total_amount_in_cents, reservation_expires_at
+          ) VALUES (
+            ${concurrentOrderId}, ${customerId}, 'awaiting_payment',
+            'Cliente Pagamento', '28680000', 'Rua de Teste', '2', 'Centro',
+            'Nova Friburgo', 'RJ', 'BR', 14000, 1000, 15000,
+            now() + interval '15 minutes'
+          )
+        `;
+        const concurrent = await Promise.allSettled([
+          sql`
+            INSERT INTO payment_attempts (
+              order_id, idempotency_key, request_sha256, environment,
+              amount_in_cents, expires_at
+            ) VALUES (
+              ${concurrentOrderId}, ${randomUUID()}, ${"f".repeat(64)},
+              'test', 15000, now() + interval '15 minutes'
+            )
+          `,
+          sql`
+            INSERT INTO payment_attempts (
+              order_id, idempotency_key, request_sha256, environment,
+              amount_in_cents, expires_at
+            ) VALUES (
+              ${concurrentOrderId}, ${randomUUID()}, ${"1".repeat(64)},
+              'test', 15000, now() + interval '15 minutes'
+            )
+          `,
+        ]);
+        assert.equal(
+          concurrent.filter(({ status }) => status === "fulfilled").length,
+          1,
+        );
+        assert.equal(
+          concurrent.filter(
+            (result) =>
+              result.status === "rejected" &&
+              readErrorCode(result.reason) === "23505",
+          ).length,
+          1,
+        );
       });
 
       await t.test("protege hierarquias de categorias, inclusive concorrentes", async () => {
@@ -1477,6 +1659,152 @@ test(
       );
 
       await t.test(
+        "protege perfil e endereços por proprietário em operações concorrentes",
+        async () => {
+          await resetIsolatedDatabase(sql);
+          await runMigrations(runnerOptions());
+
+          const database = drizzle({ client: sql, schema });
+          const customerId = randomUUID();
+          const otherCustomerId = randomUUID();
+          const customerEmail = `account-${customerId}@example.com`;
+          await sql`
+            INSERT INTO "user" (id, name, email, email_verified, role)
+            VALUES
+              (${customerId}, 'Cliente Endereço', ${customerEmail}, true, 'CUSTOMER'),
+              (${otherCustomerId}, 'Outro Cliente', ${`account-${otherCustomerId}@example.com`}, true, 'CUSTOMER')
+          `;
+
+          const homeInput = {
+            label: "Casa",
+            recipientName: "Cliente Endereço",
+            postalCode: "28616000",
+            street: "Rua Principal",
+            number: "10",
+            complement: null,
+            neighborhood: "Centro",
+            city: "Lumiar",
+            stateCode: "RJ",
+            isDefault: false,
+          };
+          const home = await createCustomerAddress(
+            database,
+            customerId,
+            homeInput,
+          );
+          assert.equal(home.isDefault, true);
+
+          await assert.rejects(
+            updateCustomerAddress(
+              database,
+              otherCustomerId,
+              home.id,
+              homeInput,
+            ),
+            (error) =>
+              error instanceof CustomerAccountOperationError &&
+              error.code === "NOT_FOUND",
+          );
+          await assert.rejects(
+            deleteCustomerAddress(database, otherCustomerId, home.id),
+            (error) =>
+              error instanceof CustomerAccountOperationError &&
+              error.code === "NOT_FOUND",
+          );
+
+          const [work, studio] = await Promise.all([
+            createCustomerAddress(database, customerId, {
+              ...homeInput,
+              label: "Trabalho",
+              number: "20",
+              isDefault: true,
+            }),
+            createCustomerAddress(database, customerId, {
+              ...homeInput,
+              label: "Ateliê",
+              number: "30",
+              isDefault: true,
+            }),
+          ]);
+          const afterConcurrentCreates = await listCustomerAddresses(
+            database,
+            customerId,
+          );
+          assert.equal(afterConcurrentCreates.length, 3);
+          assert.equal(
+            afterConcurrentCreates.filter((address) => address.isDefault).length,
+            1,
+          );
+
+          await setDefaultCustomerAddress(database, customerId, home.id);
+          await deleteCustomerAddress(database, customerId, home.id);
+          const afterDefaultDeletion = await listCustomerAddresses(
+            database,
+            customerId,
+          );
+          assert.equal(afterDefaultDeletion.length, 2);
+          assert.equal(
+            afterDefaultDeletion.filter((address) => address.isDefault).length,
+            1,
+          );
+
+          const duplicateInput = {
+            ...homeInput,
+            label: "Recepção",
+            number: "40",
+          };
+          const duplicates = await Promise.allSettled([
+            createCustomerAddress(database, customerId, duplicateInput),
+            createCustomerAddress(database, customerId, duplicateInput),
+          ]);
+          assert.deepEqual(
+            duplicates.map((result) => result.status).sort(),
+            ["fulfilled", "rejected"],
+          );
+          assert.ok(
+            duplicates.some(
+              (result) =>
+                result.status === "rejected" &&
+                result.reason instanceof CustomerAccountOperationError &&
+                result.reason.code === "DUPLICATE",
+            ),
+          );
+
+          await updateCustomerAddress(database, customerId, work.id, {
+            ...homeInput,
+            label: "Escritório",
+            number: "21",
+            isDefault: true,
+          });
+          const deliveryOptions = await listDeliveryAddressOptions(
+            database,
+            customerId,
+          );
+          assert.equal(deliveryOptions.every((address) => address.deliveryReady), true);
+          assert.equal(
+            deliveryOptions.filter((address) => address.isDefault).length,
+            1,
+          );
+          assert.equal(deliveryOptions.some((address) => address.id === studio.id), true);
+
+          const profile = await updateCustomerProfile(database, customerId, {
+            name: "Cliente Atualizada",
+          });
+          assert.equal(profile.name, "Cliente Atualizada");
+          const protectedFields = await sql<
+            { email: string; email_verified: boolean; role: string }[]
+          >`
+            SELECT email, email_verified, role FROM "user" WHERE id = ${customerId}
+          `;
+          assert.deepEqual(protectedFields[0], {
+            email: customerEmail,
+            email_verified: true,
+            role: "CUSTOMER",
+          });
+        },
+      );
+
+      await t.test(
         "executa CRUD administrativo com integridade e autorização em banco isolado",
         async () => {
           await resetIsolatedDatabase(sql);
@@ -2048,6 +2376,385 @@ test(
             ipAddress: adminIpAddress,
           });
           assert.equal(adminResponse.status, 200);
+        },
+      );
+
+      await t.test(
+        "reserva estoque e protege pedidos, snapshots e concorrência",
+        async () => {
+          await resetIsolatedDatabase(sql);
+          await runMigrations(runnerOptions());
+          const database = drizzle({ client: sql, schema });
+          const customerId = randomUUID();
+          const otherCustomerId = randomUUID();
+          const adminId = randomUUID();
+          await sql`
+            INSERT INTO "user" (id, name, email, email_verified, role)
+            VALUES
+              (${customerId}, 'Cliente Pedido', ${`order-${customerId}@example.com`}, true, 'CUSTOMER'),
+              (${otherCustomerId}, 'Outro Cliente', ${`order-${otherCustomerId}@example.com`}, true, 'CUSTOMER'),
+              (${adminId}, 'Admin Pedido', ${`order-${adminId}@example.com`}, true, 'ADMIN')
+          `;
+          const addressId = randomUUID();
+          const otherAddressId = randomUUID();
+          await sql`
+            INSERT INTO customer_addresses (
+              id, user_id, label, recipient_name, postal_code, street,
+              number, neighborhood, city, state_code, is_default
+            ) VALUES
+              (${addressId}, ${customerId}, 'Casa', 'Cliente Pedido', '28616000', 'Rua Original', '10', 'Centro', 'Lumiar', 'RJ', true),
+              (${otherAddressId}, ${otherCustomerId}, 'Casa', 'Outro Cliente', '28616000', 'Rua Vizinha', '20', 'Centro', 'Lumiar', 'RJ', true)
+          `;
+
+          const artist = await createArtist(database, {
+            artisticName: "Artista Pedido Isolado",
+            biography: "Fixture sintética exclusiva do banco descartável.",
+            photoPath: null,
+            instagramHandle: null,
+            isActive: true,
+          });
+          const category = await createCategory(database, {
+            name: "Pedidos Isolados",
+            slug: "pedidos-isolados",
+            description: null,
+            parentId: null,
+            displayOrder: 0,
+          });
+          const product = await createProduct(database, {
+            name: "Peça para Pedido Isolado",
+            slug: "peca-pedido-isolado",
+            description: "Produto sintético usado somente no PostgreSQL descartável.",
+            artistId: artist.id,
+            categoryIds: [category.id],
+            material: "Cerâmica",
+            productionTechnique: "Modelagem manual",
+            priceInCents: 0,
+            publicationStatus: "draft",
+          });
+          const variation = await createVariation(database, {
+            productId: product.id,
+            sku: "ORDER-ISOLATED-01",
+            color: "Vinho",
+            size: "Único",
+            availableQuantity: 3,
+            specificPriceInCents: null,
+            isActive: true,
+            isDefault: true,
+          });
+          const image = await addProductImageMetadata(database, {
+            productId: product.id,
+            filePath: `catalog/${product.id}/order.webp`,
+            altText: "Peça sintética para teste isolado de pedido",
+            displayOrder: 0,
+            isPrimary: true,
+          });
+          await attachReadyProductMedia(sql, {
+            productId: product.id,
+            productImageId: image.id,
+            actorUserId: adminId,
+          });
+          const policy = await createFinancialPolicy(
+            database,
+            {
+              code: "ORDER_TEST_POLICY",
+              version: 1,
+              effectiveFrom: new Date(Date.now() - 86_400_000),
+              effectiveUntil: null,
+              source: "Política sintética para pedido isolado",
+              approve: true,
+            },
+            adminId,
+          );
+          const paymentRule = await createFinancialChargeRule(
+            database,
+            {
+              kind: "payment_fee",
+              name: "Taxa sintética de pedido",
+              paymentMethod: "pix",
+              percentageBasisPoints: 500,
+              fixedAmountInCents: 0,
+              incidenceBase: "final_merchandise",
+              applicationScope: "per_item",
+              effectiveFrom: new Date(Date.now() - 86_400_000),
+              effectiveUntil: null,
+              source: "Regra sintética para pedido isolado",
+              approve: true,
+            },
+            adminId,
+          );
+          const taxRule = await createFinancialChargeRule(
+            database,
+            {
+              kind: "tax",
+              name: "Tributo sintético zero",
+              paymentMethod: null,
+              percentageBasisPoints: 0,
+              fixedAmountInCents: 0,
+              incidenceBase: "commercial_base",
+              applicationScope: "per_item",
+              effectiveFrom: new Date(Date.now() - 86_400_000),
+              effectiveUntil: null,
+              source: "Regra sintética para pedido isolado",
+              approve: true,
+            },
+            adminId,
+          );
+          const financial = await saveProductFinancialPricing(
+            database,
+            {
+              productId: product.id,
+              variationId: null,
+              artistCostInCents: 10_000,
+              policyId: policy.id,
+              paymentMethod: "pix",
+              paymentFeeRuleId: paymentRule.id,
+              taxRuleId: taxRule.id,
+              isDefault: true,
+            },
+            adminId,
+          );
+          assert.ok(financial.scenario);
+          await validateProductPricingScenario(
+            database,
+            financial.scenario.id,
+            adminId,
+          );
+          await setProductPublicationStatus(database, product.id, "published");
+          const published = await getProductDetail(database, product.id);
+          const unitPrice = published?.product.priceInCents ?? 0;
+          assert.ok(unitPrice > 0);
+
+          const request = {
+            addressId,
+            idempotencyKey: randomUUID(),
+            items: [{ productId: product.id, variationId: variation.id, quantity: 1 }],
+          };
+          await sql`UPDATE products SET publication_status = 'archived' WHERE id = ${product.id}`;
+          await assert.rejects(
+            createOrderReservation(database, customerId, request),
+            (error) =>
+              error instanceof OrderOperationError &&
+              error.code === "PRODUCT_UNAVAILABLE",
+          );
+          await sql`
+            UPDATE products
+            SET publication_status = 'published', published_at = now()
+            WHERE id = ${product.id}
+          `;
+          await assert.rejects(
+            createOrderReservation(database, customerId, {
+              ...request,
+              idempotencyKey: randomUUID(),
+              items: [{
+                productId: product.id,
+                variationId: "ffffffff-ffff-4fff-afff-ffffffffffff",
+                quantity: 1,
+              }],
+            }),
+            (error) =>
+              error instanceof OrderOperationError &&
+              error.code === "INVALID_VARIATION",
+          );
+          await assert.rejects(
+            createOrderReservation(database, customerId, {
+              ...request,
+              idempotencyKey: randomUUID(),
+              items: [{ productId: product.id, variationId: variation.id, quantity: 4 }],
+            }),
+            (error) =>
+              error instanceof OrderOperationError &&
+              error.code === "STOCK_UNAVAILABLE",
+          );
+
+          const stockBeforeRollback = await sql<{ available_quantity: number }[]>`
+            SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
+          `;
+          await assert.rejects(
+            createOrderReservation(database, customerId, {
+              addressId,
+              idempotencyKey: randomUUID(),
+              items: [
+                { productId: product.id, variationId: variation.id, quantity: 1 },
+                {
+                  productId: product.id,
+                  variationId: "ffffffff-ffff-4fff-afff-ffffffffffff",
+                  quantity: 1,
+                },
+              ],
+            }),
+          );
+          const stockAfterRollback = await sql<{ available_quantity: number }[]>`
+            SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
+          `;
+          assert.equal(
+            stockAfterRollback[0]?.available_quantity,
+            stockBeforeRollback[0]?.available_quantity,
+          );
+
+          const created = await createOrderReservation(
+            database,
+            customerId,
+            request,
+          );
+          assert.equal(created.idempotent, false);
+          const replayed = await createOrderReservation(
+            database,
+            customerId,
+            request,
+          );
+          assert.deepEqual(replayed, { orderId: created.orderId, idempotent: true });
+          const stockAfterReplay = await sql<{ available_quantity: number }[]>`
+            SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
+          `;
+          assert.equal(stockAfterReplay[0]?.available_quantity, 2);
+          const detail = await getCustomerOrder(database, customerId, created.orderId);
+          assert.equal(detail?.items[0]?.unitPriceInCents, unitPrice);
+          assert.equal(detail?.items[0]?.subtotalInCents, unitPrice);
+          assert.equal(detail?.street, "Rua Original");
+          assert.equal(
+            await getCustomerOrder(database, otherCustomerId, created.orderId),
+            null,
+          );
+          await sql`
+            UPDATE customer_addresses SET street = 'Rua Alterada' WHERE id = ${addressId}
+          `;
+          assert.equal(
+            (await getCustomerOrder(database, customerId, created.orderId))?.street,
+            "Rua Original",
+          );
+          await assert.rejects(
+            cancelCustomerOrder(database, otherCustomerId, created.orderId),
+            (error) =>
+              error instanceof OrderOperationError && error.code === "NOT_FOUND",
+          );
+          await assert.rejects(
+            confirmOrderPayment(database, created.orderId, {
+              provider: "mercado_pago",
+              providerPaymentId: "synthetic-unverified",
+              providerVerified: false,
+              amountInCents: unitPrice,
+              idempotencyKey: randomUUID(),
+              verifiedAt: new Date(),
+            }),
+            (error) =>
+              error instanceof OrderOperationError &&
+              error.code === "PAYMENT_UNVERIFIED",
+          );
+          await expectPostgresCode(
+            sql`
+              UPDATE orders
+              SET status = 'shipped'
+              WHERE id = ${created.orderId}
+            `,
+            "23514",
+          );
+          await expectPostgresCode(
+            sql`
+              UPDATE orders
+              SET status = 'paid', shipping_amount_in_cents = 0,
+                  total_amount_in_cents = merchandise_subtotal_in_cents,
+                  payment_provider = 'visual-return',
+                  payment_reference = 'untrusted', paid_at = now()
+              WHERE id = ${created.orderId}
+            `,
+            "23514",
+          );
+
+          const wrongPriceOrderId = randomUUID();
+          await sql`
+            INSERT INTO orders (
+              id, customer_user_id, address_id, status, recipient_name,
+              postal_code, street, number, neighborhood, city, state_code,
+              merchandise_subtotal_in_cents
+            ) VALUES (
+              ${wrongPriceOrderId}, ${customerId}, ${addressId}, 'initiated',
+              'Cliente Pedido', '28616000', 'Rua Original', '10', 'Centro',
+              'Lumiar', 'RJ', 1
+            )
+          `;
+          await expectPostgresCode(
+            sql`
+              INSERT INTO order_items (
+                order_id, product_id, variation_id, artist_id,
+                pricing_scenario_id, product_name, artist_name, sku,
+                variation_snapshot, financial_policy_code,
+                financial_policy_version, financial_calculation_version,
+                quantity, unit_price_in_cents, subtotal_in_cents
+              ) VALUES (
+                ${wrongPriceOrderId}, ${product.id}, ${variation.id}, ${artist.id},
+                ${financial.scenario.id}, ${product.name}, ${artist.artisticName},
+                ${variation.sku},
+                ${JSON.stringify({ color: "Vinho", size: "Único", characteristics: {} })}::jsonb,
+                ${policy.code}, ${policy.version},
+                ${financial.scenario.calculationVersion}, 1, 1, 1
+              )
+            `,
+            "23514",
+          );
+
+          await cancelCustomerOrder(database, customerId, created.orderId);
+          await cancelCustomerOrder(database, customerId, created.orderId);
+          const stockAfterCancel = await sql<{ available_quantity: number }[]>`
+            SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
+          `;
+          assert.equal(stockAfterCancel[0]?.available_quantity, 3);
+          const cancelledDetail = await getCustomerOrder(
+            database,
+            customerId,
+            created.orderId,
+          );
+          assert.deepEqual(
+            cancelledDetail?.history.map((event) => event.nextStatus),
+            ["awaiting_payment", "cancelled"],
+          );
+
+          const expirationNow = new Date();
+          const expiring = await createOrderReservation(
+            database,
+            customerId,
+            { ...request, idempotencyKey: randomUUID() },
+            { now: expirationNow, reservationMinutes: 1 },
+          );
+          const afterExpiry = new Date(expirationNow.getTime() + 120_000);
+          await expireOrderReservation(database, expiring.orderId, afterExpiry);
+          await expireOrderReservation(database, expiring.orderId, afterExpiry);
+          const stockAfterExpiry = await sql<{ available_quantity: number }[]>`
+            SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
+          `;
+          assert.equal(stockAfterExpiry[0]?.available_quantity, 3);
+
+          await sql`
+            UPDATE product_variations SET available_quantity = 1 WHERE id = ${variation.id}
+          `;
+          const concurrent = await Promise.allSettled([
+            createOrderReservation(database, customerId, {
+              ...request,
+              idempotencyKey: randomUUID(),
+            }),
+            createOrderReservation(database, otherCustomerId, {
+              addressId: otherAddressId,
+              idempotencyKey: randomUUID(),
+              items: request.items,
+            }),
+          ]);
+          assert.deepEqual(
+            concurrent.map((result) => result.status).sort(),
+            ["fulfilled", "rejected"],
+          );
+          assert.ok(
+            concurrent.some(
+              (result) =>
+                result.status === "rejected" &&
+                result.reason instanceof OrderOperationError &&
+                new Set(["STOCK_UNAVAILABLE", "CONFLICT"]).has(
+                  result.reason.code,
+                ),
+            ),
+          );
+          const finalStock = await sql<{ available_quantity: number }[]>`
+            SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
+          `;
+          assert.equal(finalStock[0]?.available_quantity, 0);
         },
       );
 

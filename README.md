@@ -10,8 +10,8 @@ Lumiar, Nova Friburgo (RJ), desenvolvido com Next.js, TypeScript e PostgreSQL.
 > **Status:** código publicado como portfólio; aplicação comercial ainda não
 > implantada. A vitrine usa fixtures identificadas no modo `demo` e o catálogo
 > persistido apenas no ambiente local isolado. O painel possui autenticação real,
-> mas não está disponível em produção. Não há catálogo definitivo, pedidos,
-> pagamentos ou contratação de frete.
+> mas não está disponível em produção. Não há catálogo definitivo, criação
+> pública de pedidos, pagamentos ou contratação de frete.
 
 ## Navegação
 
@@ -81,6 +81,12 @@ fluxo centralizado para descoberta e compra.
   PostgreSQL local após backup, restauração e ensaio descartável;
 - carrinho e favoritos persistidos no navegador, com revalidação em lote de
   publicação, variação, preço público e estoque no servidor;
+- área privada do cliente com perfil editável, endereços protegidos por
+  proprietário, endereço principal consistente e navegação para pedidos;
+- núcleo transacional de pedidos preparado em migration aditiva, com snapshots,
+  reservas atômicas de estoque, idempotência, histórico e autorização por
+  proprietário; a `0004` foi aplicada somente ao PostgreSQL local após backup,
+  restauração e ensaio descartável;
 - GitHub Actions, Gitleaks, Dependabot e política de segurança.
 
 ### Preparado, mas sem serviço real conectado
@@ -98,7 +104,8 @@ fluxo centralizado para descoberta e compra.
 - primeiro administrador em ambiente remoto autorizado;
 - domínio remetente, SPF/DKIM e envio transacional real;
 - inventário autorizado de artistas, produtos e fotografias;
-- pedidos, avaliações e histórico de compra;
+- ativação futura do fluxo público de pedidos, que permanece desabilitado;
+- avaliações e histórico de compra real;
 - pagamentos, webhooks, validação profissional de taxas e tributos;
 - cotação e contratação real de frete;
 - deploy público e operação em produção.
@@ -202,9 +209,12 @@ migration permanece ausente dos bancos remotos. Consulte
 - **Better Auth + Resend:** servidor, cliente, rota, sessões, páginas, schema
   UUID, adaptador e templates preparados; cadastro público e envio real seguem
   desabilitados até domínio, credenciais e segurança serem validados.
-- **Mercado Pago:** planejado; nenhum pagamento é processado atualmente.
-- **Melhor Envio:** planejado; o banco já contém os campos físicos necessários,
-  mas não há cotação ou contratação ativa.
+- **Mercado Pago:** adaptador Checkout Pro, preferência, consulta e webhook
+  autenticado preparados; a migration `0005` foi aplicada somente ao PostgreSQL
+  local, enquanto o checkout público permanece desativado e nenhuma cobrança
+  real é executada.
+- **Melhor Envio:** cotação server-only preparada sobre os perfis logísticos;
+  credenciais e contratação real permanecem desativadas.
 
 ## Organização principal
 
@@ -341,8 +351,8 @@ parte da rotina normal de desenvolvimento.
 - [x] Migration de autenticação aplicada no development
 - [ ] Domínio Resend validado e e-mail testado no development
 - [x] Carrinho e favoritos locais com revalidação pública
-- [ ] Pedidos, checkout e avaliações
-- [ ] Mercado Pago e webhooks autenticados
+- [x] Pedidos e checkout preparados localmente, com ativação pública pendente
+- [x] Mercado Pago e webhooks autenticados preparados, sem cobranças habilitadas
 - [ ] Melhor Envio e fluxo logístico
 - [ ] Autorização do Instagram e deploy público
 

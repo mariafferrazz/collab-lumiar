@@ -34,6 +34,9 @@
     "db:migrations:plan:local-orders": "tsx scripts/db-migrate-local-orders.ts --plan",
     "db:migrate:local-orders": "tsx scripts/db-migrate-local-orders.ts",
     "db:validate:local-orders": "tsx scripts/validate-local-orders-rehearsal.ts",
+    "db:migrations:plan:local-payments": "tsx scripts/db-migrate-local-payments.ts --plan",
+    "db:migrate:local-payments": "tsx scripts/db-migrate-local-payments.ts",
+    "db:validate:local-payments": "tsx scripts/validate-local-payments-rehearsal.ts",
     "db:migrate:development": "tsx --env-file=.env.local scripts/db-migrate-development.ts"
   },
   "dependencies": {

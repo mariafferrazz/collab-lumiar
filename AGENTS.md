@@ -95,6 +95,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   persistente. Nunca reutilize a autorização `REHEARSE_COLLAB_LOCAL_MEDIA` para
   aplicação real, pule a evidência restaurada ou amplie o manifesto aceito além
   de `0000–0003` sem uma nova revisão e migration.
+- Não aplique `0004_collab_orders` automaticamente. Use somente o runner
+  `local-orders`, separado do runner de mídia, após backup restaurado, ensaio
+  descartável e autorização específica vinculada ao checksum da `0004`.
+- Não aplique `0005_collab_mercado_pago` automaticamente. Use somente o runner
+  `local-payments`, separado dos runners anteriores, após backup restaurado,
+  ensaio descartável e autorização específica vinculada ao checksum da `0005`.
 - `persisted-local` aceita exclusivamente o PostgreSQL local identificado em
   `127.0.0.1:55432`. Prévia de rascunho exige `ADMIN`, execução por requisição,
   `noindex` e ausência de cache público ou mutações.

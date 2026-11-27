@@ -11,6 +11,8 @@ const catalogMigrationFile = "0000_collab_catalog.sql";
 const authMigrationFile = "0001_collab_auth.sql";
 const financialMigrationFile = "0002_collab_financial_pricing.sql";
 const mediaMigrationFile = "0003_collab_media_storage.sql";
+const ordersMigrationFile = "0004_collab_orders.sql";
+const paymentsMigrationFile = "0005_collab_mercado_pago.sql";
 
 interface MigrationManifest {
   formatVersion: number;
@@ -26,14 +28,23 @@ async function readMigration(file = catalogMigrationFile) {
 }
 
 test("mantém checksums e ordem das migrations no manifesto", async () => {
-  const [catalogSql, authSql, financialSql, mediaSql, manifestContents] =
-    await Promise.all([
-      readFile(path.join(migrationsDirectory, catalogMigrationFile)),
-      readFile(path.join(migrationsDirectory, authMigrationFile)),
-      readFile(path.join(migrationsDirectory, financialMigrationFile)),
-      readFile(path.join(migrationsDirectory, mediaMigrationFile)),
-      readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
-    ]);
+  const [
+    catalogSql,
+    authSql,
+    financialSql,
+    mediaSql,
+    ordersSql,
+    paymentsSql,
+    manifestContents,
+  ] = await Promise.all([
+    readFile(path.join(migrationsDirectory, catalogMigrationFile)),
+    readFile(path.join(migrationsDirectory, authMigrationFile)),
+    readFile(path.join(migrationsDirectory, financialMigrationFile)),
+    readFile(path.join(migrationsDirectory, mediaMigrationFile)),
+    readFile(path.join(migrationsDirectory, ordersMigrationFile)),
+    readFile(path.join(migrationsDirectory, paymentsMigrationFile)),
+    readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
+  ]);
   const manifest = JSON.parse(manifestContents) as MigrationManifest;
 
   assert.equal(manifest.formatVersion, 1);
@@ -44,6 +55,8 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
       { id: "0001_collab_auth", file: authMigrationFile },
       { id: "0002_collab_financial_pricing", file: financialMigrationFile },
       { id: "0003_collab_media_storage", file: mediaMigrationFile },
+      { id: "0004_collab_orders", file: ordersMigrationFile },
+      { id: "0005_collab_mercado_pago", file: paymentsMigrationFile },
     ],
   );
   assert.equal(
@@ -65,6 +78,14 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
   assert.equal(
     manifest.migrations[3]?.sha256,
     createHash("sha256").update(mediaSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[4]?.sha256,
+    createHash("sha256").update(ordersSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[5]?.sha256,
+    createHash("sha256").update(paymentsSql).digest("hex"),
   );
 });
 
@@ -182,6 +203,55 @@ test("migration de mídia é aditiva, privada e protege publicação", async () 
   assert.doesNotMatch(
     sql,
     /ACCESS_TOKEN|DATABASE_URL|PASSWORD|SECRET_ACCESS/iu,
+  );
+});
+
+test("migration de pedidos protege estoque, histórico e pagamento", async () => {
+  const sql = await readMigration(ordersMigrationFile);
+  const tableNames = [...sql.matchAll(/^CREATE TABLE "([^"]+)"/gmu)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(tableNames, [
+    "orders",
+    "order_items",
+    "stock_reservations",
+    "order_status_history",
+    "order_idempotency_keys",
+  ]);
+  assert.match(sql, /invalid order status transition/u);
+  assert.match(sql, /paid status requires verified server-side confirmation/u);
+  assert.match(sql, /order item snapshots are append-only/u);
+  assert.match(sql, /stock reservation must match its order item/u);
+  assert.match(sql, /order_idempotency_keys_scope_unique/u);
+  assert.doesNotMatch(
+    sql,
+    /^(?:INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER)\b/gimu,
+  );
+  assert.doesNotMatch(
+    sql,
+    /ACCESS_TOKEN|DATABASE_URL|PASSWORD|WEBHOOK_SECRET/iu,
+  );
+});
+
+test("migration do Mercado Pago é aditiva, idempotente e auditável", async () => {
+  const sql = await readMigration(paymentsMigrationFile);
+  const tableNames = [...sql.matchAll(/^CREATE TABLE "([^"]+)"/gmu)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(tableNames, [
+    "payment_attempts",
+    "payment_webhook_events",
+    "payment_status_events",
+  ]);
+  assert.match(sql, /payment_attempts_idempotency_unique/u);
+  assert.match(sql, /payment_attempts_provider_payment_unique/u);
+  assert.match(sql, /payment_webhook_events_provider_event_unique/u);
+  assert.match(sql, /payment status events are append-only/u);
+  assert.match(sql, /payment webhook identity cannot change/u);
+  assert.doesNotMatch(sql, /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|DROP)\b/gimu);
+  assert.doesNotMatch(
+    sql,
+    /ACCESS_TOKEN|WEBHOOK_SECRET|DATABASE_URL|PASSWORD/iu,
   );
 });
 

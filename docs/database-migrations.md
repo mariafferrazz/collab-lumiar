@@ -44,6 +44,24 @@ diretório privado, backup expirado, ledger inesperado e autorização vinculada
 checksum incorreto. O preflight somente leitura é
 `db:migrations:plan:local-media`.
 
+A migration `0004_collab_orders` foi aplicada ao PostgreSQL local em 26 de
+novembro de 2026. Antes disso, um backup custom do ledger `0000–0003` foi restaurado e
+comparado em PostgreSQL 18.7 descartável; o ensaio da `0004` validou snapshots,
+reservas, idempotência, cancelamento, expiração e concorrência de estoque. O
+runner separado `db:migrate:local-orders` aceita somente `0000–0004`, exige
+evidência privada restaurada com menos de 24 horas e distingue os alvos
+`local-orders-rehearsal` e `local-orders-persistent`. O preflight somente leitura
+é `db:migrations:plan:local-orders`; a migration nunca é executada por
+`local:setup`.
+
+A migration `0005_collab_mercado_pago` foi aplicada exclusivamente ao
+PostgreSQL local em 26 de novembro de 2026. O backup anterior foi restaurado e a
+migration ensaiada com constraints, idempotência e eventos de webhook
+sintéticos; o backup posterior também foi restaurado e comparado. O runner
+separado `db:migrate:local-payments` aceita somente `0000–0005`, exige evidência
+privada válida, alvo explícito, fingerprint, advisory lock, transação e
+autorização vinculada ao checksum. O checkout permanece desabilitado.
+
 ## Revisão financeira anterior à aplicação
 
 A `0002` mantém cinco tabelas, cinco enums, índices, FKs, checks, seis funções e
