@@ -5,9 +5,14 @@ import { useState } from "react";
 
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { useCommerceValidation } from "@/components/commerce/use-commerce-validation";
+import { ShippingQuoteCalculator } from "@/components/shipping/shipping-quote-calculator";
 import { formatPrice } from "@/lib/format";
 
-export function CartView() {
+export function CartView({
+  defaultPostalCode,
+}: {
+  defaultPostalCode?: string;
+}) {
   const {
     cart,
     hydrated,
@@ -208,9 +213,20 @@ export function CartView() {
           </strong>
         </div>
         <p className="mt-4 text-xs leading-5 text-ink/55">
-          O subtotal inclui somente mercadorias revalidadas. Frete, taxas e
-          total final serão calculados no checkout futuro.
+          O subtotal inclui somente mercadorias revalidadas. O frete é separado
+          das mercadorias e será confirmado novamente no checkout futuro.
         </p>
+        <ShippingQuoteCalculator
+          compact
+          defaultPostalCode={defaultPostalCode}
+          items={data.cart
+            .filter((line) => line.status === "available")
+            .map(({ productId, variationId, quantity }) => ({
+              productId,
+              variationId,
+              quantity,
+            }))}
+        />
         <button
           type="button"
           className="button-primary mt-6 w-full"

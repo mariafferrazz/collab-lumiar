@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useCommerce } from "@/components/commerce/commerce-provider";
 import { FavoriteButton } from "@/components/commerce/product-commerce-actions";
+import { ShippingQuoteCalculator } from "@/components/shipping/shipping-quote-calculator";
 import { formatPrice } from "@/lib/format";
 import type { PublicProductVariation } from "@/types/public-catalog";
 
@@ -131,6 +132,11 @@ export function ProductPurchaseControls({
       >
         {storageError ?? message}
       </p>
+      {variation && available > 0 && unitPrice !== null ? (
+        <ShippingQuoteCalculator
+          items={[{ productId, variationId: variation.id, quantity }]}
+        />
+      ) : null}
     </div>
   );
 }
