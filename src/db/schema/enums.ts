@@ -127,3 +127,57 @@ export type PaymentWebhookProcessingStatus =
   (typeof paymentWebhookProcessingStatus.enumValues)[number];
 export type PaymentStatusSource =
   (typeof paymentStatusSource.enumValues)[number];
+
+export const financialReconciliationStatus = pgEnum(
+  "financial_reconciliation_status",
+  ["pending", "reconciled", "review_required", "blocked", "reversed"],
+);
+
+export const financialOperationalEventKind = pgEnum(
+  "financial_operational_event_kind",
+  [
+    "payment_approved",
+    "funds_received",
+    "funds_available",
+    "payment_fee",
+    "tax",
+    "refund",
+    "chargeback",
+    "cancellation",
+    "adjustment",
+    "reconciliation",
+    "payout",
+  ],
+);
+
+export const financialOperationalEventSource = pgEnum(
+  "financial_operational_event_source",
+  ["provider_webhook", "provider_query", "admin"],
+);
+
+export const financialBeneficiaryKind = pgEnum("financial_beneficiary_kind", [
+  "artist",
+  "owner",
+  "organizer",
+]);
+
+export const financialPayableStatus = pgEnum("financial_payable_status", [
+  "forecast",
+  "pending_reconciliation",
+  "eligible",
+  "partially_paid",
+  "paid",
+  "blocked",
+  "reversed",
+]);
+
+export type FinancialReconciliationStatus =
+  (typeof financialReconciliationStatus.enumValues)[number];
+export type FinancialOperationalEventKind =
+  (typeof financialOperationalEventKind.enumValues)[number];
+export type FinancialOperationalEventSource =
+  (typeof financialOperationalEventSource.enumValues)[number];
+export type FinancialBeneficiaryKind =
+  (typeof financialBeneficiaryKind.enumValues)[number];
+export type FinancialPayableStatus =
+  (typeof financialPayableStatus.enumValues)[number];

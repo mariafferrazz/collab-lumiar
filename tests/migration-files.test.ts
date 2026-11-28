@@ -13,6 +13,8 @@ const financialMigrationFile = "0002_collab_financial_pricing.sql";
 const mediaMigrationFile = "0003_collab_media_storage.sql";
 const ordersMigrationFile = "0004_collab_orders.sql";
 const paymentsMigrationFile = "0005_collab_mercado_pago.sql";
+const operationalFinancialMigrationFile =
+  "0006_collab_financial_operations.sql";
 
 interface MigrationManifest {
   formatVersion: number;
@@ -35,6 +37,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     mediaSql,
     ordersSql,
     paymentsSql,
+    operationalFinancialSql,
     manifestContents,
   ] = await Promise.all([
     readFile(path.join(migrationsDirectory, catalogMigrationFile)),
@@ -43,6 +46,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     readFile(path.join(migrationsDirectory, mediaMigrationFile)),
     readFile(path.join(migrationsDirectory, ordersMigrationFile)),
     readFile(path.join(migrationsDirectory, paymentsMigrationFile)),
+    readFile(path.join(migrationsDirectory, operationalFinancialMigrationFile)),
     readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
   ]);
   const manifest = JSON.parse(manifestContents) as MigrationManifest;
@@ -57,6 +61,10 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
       { id: "0003_collab_media_storage", file: mediaMigrationFile },
       { id: "0004_collab_orders", file: ordersMigrationFile },
       { id: "0005_collab_mercado_pago", file: paymentsMigrationFile },
+      {
+        id: "0006_collab_financial_operations",
+        file: operationalFinancialMigrationFile,
+      },
     ],
   );
   assert.equal(
@@ -86,6 +94,10 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
   assert.equal(
     manifest.migrations[5]?.sha256,
     createHash("sha256").update(paymentsSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[6]?.sha256,
+    createHash("sha256").update(operationalFinancialSql).digest("hex"),
   );
 });
 
@@ -248,6 +260,29 @@ test("migration do Mercado Pago é aditiva, idempotente e auditável", async () 
   assert.match(sql, /payment_webhook_events_provider_event_unique/u);
   assert.match(sql, /payment status events are append-only/u);
   assert.match(sql, /payment webhook identity cannot change/u);
+  assert.doesNotMatch(sql, /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|DROP)\b/gimu);
+  assert.doesNotMatch(
+    sql,
+    /ACCESS_TOKEN|WEBHOOK_SECRET|DATABASE_URL|PASSWORD/iu,
+  );
+});
+
+test("migration financeira operacional é aditiva e protege repasses", async () => {
+  const sql = await readMigration(operationalFinancialMigrationFile);
+  const tableNames = [...sql.matchAll(/^CREATE TABLE "([^"]+)"/gmu)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(tableNames, [
+    "financial_order_snapshots",
+    "financial_operational_events",
+    "financial_payables",
+    "financial_payouts",
+  ]);
+  assert.match(sql, /financial snapshots cannot be deleted/u);
+  assert.match(sql, /financial events are append-only/u);
+  assert.match(sql, /financial payout exceeds payable amount/u);
+  assert.match(sql, /financial_payables_artist_unique/u);
+  assert.match(sql, /collab_validate_financial_payout/u);
   assert.doesNotMatch(sql, /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|DROP)\b/gimu);
   assert.doesNotMatch(
     sql,

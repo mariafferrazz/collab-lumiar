@@ -37,6 +37,10 @@
     "db:migrations:plan:local-payments": "tsx scripts/db-migrate-local-payments.ts --plan",
     "db:migrate:local-payments": "tsx scripts/db-migrate-local-payments.ts",
     "db:validate:local-payments": "tsx scripts/validate-local-payments-rehearsal.ts",
+    "db:prepare:local-financial-operations": "tsx scripts/prepare-local-financial-operations.ts",
+    "db:backup:post-local-financial-operations": "tsx scripts/prepare-local-financial-operations.ts --post",
+    "db:migrations:plan:local-financial-operations": "tsx scripts/db-migrate-local-financial-operations.ts --plan",
+    "db:migrate:local-financial-operations": "tsx scripts/db-migrate-local-financial-operations.ts",
     "db:migrate:development": "tsx --env-file=.env.local scripts/db-migrate-development.ts"
   },
   "dependencies": {

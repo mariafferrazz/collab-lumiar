@@ -30,6 +30,11 @@
       "id": "0005_collab_mercado_pago",
       "file": "0005_collab_mercado_pago.sql",
       "sha256": "ed480a8bf06c8ed0cf12ffc24d98bc46e4bdebcc2b0482a7f7e9f99fb3917173"
+    },
+    {
+      "id": "0006_collab_financial_operations",
+      "file": "0006_collab_financial_operations.sql",
+      "sha256": "5d47295a14bf09c7e8851540668ca704a1d3db67183d1f57783f29119202ed3b"
     }
   ]
 }

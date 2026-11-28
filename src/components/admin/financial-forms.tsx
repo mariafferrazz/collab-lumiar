@@ -141,6 +141,109 @@ export function FinancialChargeRuleForm({ action }: { action: FormAction }) {
   );
 }
 
+export function FinancialReconciliationForm({
+  action,
+  snapshotId,
+  idempotencyKey,
+}: {
+  action: FormAction;
+  snapshotId: string;
+  idempotencyKey: string;
+}) {
+  const now = new Date();
+  const localDateTime = new Date(
+    now.getTime() - now.getTimezoneOffset() * 60_000,
+  )
+    .toISOString()
+    .slice(0, 16);
+  return (
+    <AdminActionForm action={action} submitLabel="Confirmar conciliação">
+      <input name="snapshotId" type="hidden" value={snapshotId} />
+      <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <AdminTextField
+          inputMode="decimal"
+          label="Taxa efetiva (R$) *"
+          name="actualPaymentFee"
+          placeholder="0,00"
+          required
+        />
+        <AdminTextField
+          hint="Informe zero somente quando confirmado."
+          inputMode="decimal"
+          label="Tributo efetivo (R$) *"
+          name="actualTax"
+          placeholder="0,00"
+          required
+        />
+        <AdminTextField
+          inputMode="decimal"
+          label="Líquido recebido e disponível (R$) *"
+          name="netReceived"
+          required
+        />
+        <AdminTextField
+          defaultValue={localDateTime}
+          label="Confirmação *"
+          name="confirmedAt"
+          required
+          type="datetime-local"
+        />
+      </div>
+      <AdminTextField
+        hint="Identificador verificável do extrato ou conciliação; não inclua credenciais."
+        label="Referência *"
+        maxLength={200}
+        name="reference"
+        required
+      />
+    </AdminActionForm>
+  );
+}
+
+export function FinancialPayoutForm({
+  action,
+  payableId,
+  idempotencyKey,
+  maximumInCents,
+}: {
+  action: FormAction;
+  payableId: string;
+  idempotencyKey: string;
+  maximumInCents: number;
+}) {
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <AdminActionForm action={action} submitLabel="Registrar repasse">
+      <input name="payableId" type="hidden" value={payableId} />
+      <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <AdminTextField
+          defaultValue={formatPriceInput(maximumInCents)}
+          inputMode="decimal"
+          label="Valor pago (R$) *"
+          name="amount"
+          required
+        />
+        <AdminTextField
+          defaultValue={today}
+          label="Data do pagamento *"
+          name="paidAt"
+          required
+          type="date"
+        />
+      </div>
+      <AdminTextField
+        hint="Comprovante ou referência interna. O registro não transfere dinheiro."
+        label="Referência *"
+        maxLength={200}
+        name="reference"
+        required
+      />
+    </AdminActionForm>
+  );
+}
+
 export function ProductFinancialPricingForm({
   action,
   productId,

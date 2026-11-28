@@ -38,6 +38,11 @@ export type VerifiedMercadoPagoPayment = {
   liveMode: boolean;
   paymentMethodId: string | null;
   paymentTypeId: string | null;
+  actualPaymentFeeInCents: number | null;
+  netReceivedInCents: number | null;
+  refundedAmountInCents: number | null;
+  moneyReleaseStatus: string | null;
+  moneyReleaseDate: Date | null;
   observedAt: Date;
   payloadSha256: string;
 };

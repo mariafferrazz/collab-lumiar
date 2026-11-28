@@ -432,10 +432,14 @@ export async function recordVerifiedPaymentWithoutOrderConfirmation(
     payment: VerifiedMercadoPagoPayment;
     status?: PaymentAttemptStatus;
   },
+  options: {
+    afterRecord?: (transaction: PaymentTransaction) => Promise<void>;
+  } = {},
 ): Promise<void> {
-  await database.transaction((transaction) =>
-    recordVerifiedPaymentState(transaction, input),
-  );
+  await database.transaction(async (transaction) => {
+    await recordVerifiedPaymentState(transaction, input);
+    await options.afterRecord?.(transaction);
+  });
 }
 
 export async function failWebhookEvent(

@@ -26,6 +26,10 @@ development pelo runner controlado.
   estados de pagamento; foi aplicada somente ao PostgreSQL local após backup,
   restauração e ensaio pelo runner separado `local-payments`, mantendo o checkout
   público desativado;
+- `0006_collab_financial_operations.sql` prepara snapshots operacionais,
+  conciliação auditável, obrigações e registros manuais de repasse; foi aplicada
+  somente ao PostgreSQL local após backup, restauração e ensaio pelo runner
+  separado `local-financial-operations`;
 - `manifest.json` fixa ID, ordem e SHA-256 do arquivo SQL;
 - não existem dados pessoais, seeds, URLs ou credenciais;
 - não existe journal/snapshot do Drizzle Kit; o runner próprio mantém o ledger;

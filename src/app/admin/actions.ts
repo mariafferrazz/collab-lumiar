@@ -14,6 +14,10 @@ import {
   validateVariationAdminInput,
 } from "@/lib/admin/validation";
 import {
+  validateFinancialPayoutInput,
+  validateFinancialReconciliationInput,
+} from "@/lib/financial/operations-validation";
+import {
   validateFinancialChargeRuleInput,
   validateFinancialPolicyInput,
   validateProductFinancialPricingInput,
@@ -544,6 +548,68 @@ export async function validateProductPricingScenarioAction(
     return {
       status: "success",
       message: "Precificação validada e preço do catálogo sincronizado.",
+    };
+  } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function reconcileFinancialSnapshotAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const session = await requireAdminSession();
+  const result = validateFinancialReconciliationInput({
+    snapshotId: formData.get("snapshotId"),
+    idempotencyKey: formData.get("idempotencyKey"),
+    actualPaymentFee: formData.get("actualPaymentFee"),
+    actualTax: formData.get("actualTax"),
+    netReceived: formData.get("netReceived"),
+    confirmedAt: formData.get("confirmedAt"),
+    reference: formData.get("reference"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    const operation = await financialService.reconcileSnapshot(
+      result.data,
+      session.user.id,
+    );
+    revalidatePath("/admin/financeiro");
+    return {
+      status: "success",
+      message: operation.idempotent
+        ? "A conciliação já havia sido registrada."
+        : "Conciliação registrada com trilha de auditoria.",
+    };
+  } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function recordFinancialPayoutAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const session = await requireAdminSession();
+  const result = validateFinancialPayoutInput({
+    payableId: formData.get("payableId"),
+    idempotencyKey: formData.get("idempotencyKey"),
+    amount: formData.get("amount"),
+    paidAt: formData.get("paidAt"),
+    reference: formData.get("reference"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    const operation = await financialService.recordPayout(
+      result.data,
+      session.user.id,
+    );
+    revalidatePath("/admin/financeiro");
+    return {
+      status: "success",
+      message: operation.idempotent
+        ? "O repasse já havia sido registrado."
+        : "Repasse manual registrado; nenhuma transferência foi iniciada.",
     };
   } catch (error) {
     return operationError(error);

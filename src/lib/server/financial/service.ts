@@ -1,6 +1,11 @@
 import "server-only";
 
 import {
+  getOperationalFinancialDashboard,
+  reconcileFinancialSnapshot,
+  recordFinancialPayout,
+} from "@/lib/financial/operations";
+import {
   createFinancialChargeRule,
   createFinancialPolicy,
   getFinancialDashboard,
@@ -35,4 +40,15 @@ export const financialService = {
   ) => saveProductFinancialPricing(database, input, actor),
   validateScenario: (id: string, actor: string) =>
     validateProductPricingScenario(database, id, actor),
+  operationalDashboard: (
+    filters: Parameters<typeof getOperationalFinancialDashboard>[1],
+  ) => getOperationalFinancialDashboard(database, filters),
+  reconcileSnapshot: (
+    input: Parameters<typeof reconcileFinancialSnapshot>[1],
+    actor: string,
+  ) => reconcileFinancialSnapshot(database, input, actor),
+  recordPayout: (
+    input: Parameters<typeof recordFinancialPayout>[1],
+    actor: string,
+  ) => recordFinancialPayout(database, input, actor),
 };

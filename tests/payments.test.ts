@@ -210,6 +210,37 @@ test("consulta normaliza estados oficiais sem confiar no webhook", async () => {
   }
 });
 
+test("consulta preserva taxa, líquido, reembolso e liberação verificados", async () => {
+  const client = new MercadoPagoClient("test", "private-token", async () =>
+    Response.json({
+      id: 123456,
+      external_reference: orderId,
+      metadata: { collab_payment_attempt_id: idempotencyKey },
+      status: "approved",
+      status_detail: "accredited",
+      transaction_amount: 150,
+      currency_id: "BRL",
+      collector_id: 98765,
+      live_mode: false,
+      fee_details: [{ type: "mercadopago_fee", amount: 3.2 }],
+      transaction_details: { net_received_amount: 146.8 },
+      amount_refunded: 0,
+      money_release_status: "released",
+      money_release_date: "2026-11-27T12:00:00.000Z",
+      date_last_updated: "2026-11-27T12:00:00.000Z",
+    }),
+  );
+  const payment = await client.getPayment("123456");
+  assert.equal(payment.actualPaymentFeeInCents, 320);
+  assert.equal(payment.netReceivedInCents, 14_680);
+  assert.equal(payment.refundedAmountInCents, 0);
+  assert.equal(payment.moneyReleaseStatus, "released");
+  assert.equal(
+    payment.moneyReleaseDate?.toISOString(),
+    "2026-11-27T12:00:00.000Z",
+  );
+});
+
 test("assinatura oficial HMAC é validada com proteção contra replay", () => {
   const now = new Date("2026-11-26T12:00:00.000Z");
   const timestamp = String(now.getTime());
@@ -290,6 +321,11 @@ test("valor, moeda, conta e ambiente divergentes exigem reconciliação", () => 
     liveMode: false,
     paymentMethodId: "pix",
     paymentTypeId: "bank_transfer",
+    actualPaymentFeeInCents: 300,
+    netReceivedInCents: 29_692,
+    refundedAmountInCents: 0,
+    moneyReleaseStatus: "pending",
+    moneyReleaseDate: null,
     observedAt: new Date("2026-11-26T12:00:00.000Z"),
     payloadSha256: "a".repeat(64),
   };

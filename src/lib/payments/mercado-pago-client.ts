@@ -34,6 +34,37 @@ function moneyInCents(value: unknown): number | null {
     : null;
 }
 
+function nonnegativeMoneyInCents(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return null;
+  }
+  const cents = Math.round(value * 100);
+  return Number.isSafeInteger(cents) && Math.abs(cents / 100 - value) < 1e-9
+    ? cents
+    : null;
+}
+
+function optionalDate(value: unknown): Date | null {
+  const text = optionalText(value, 80);
+  if (!text) return null;
+  const result = new Date(text);
+  return Number.isNaN(result.getTime()) ? null : result;
+}
+
+function paymentFeeInCents(value: unknown): number | null {
+  if (!Array.isArray(value)) return null;
+  let total = 0;
+  for (const candidate of value) {
+    if (!candidate || typeof candidate !== "object") return null;
+    const amount = nonnegativeMoneyInCents(
+      (candidate as Record<string, unknown>).amount,
+    );
+    if (amount === null) return null;
+    total += amount;
+  }
+  return Number.isSafeInteger(total) ? total : null;
+}
+
 function checkoutUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
@@ -105,6 +136,11 @@ function parsePayment(rawBody: string): VerifiedMercadoPagoPayment {
     payment.metadata && typeof payment.metadata === "object"
       ? (payment.metadata as Record<string, unknown>)
       : undefined;
+  const transactionDetails =
+    payment.transaction_details &&
+    typeof payment.transaction_details === "object"
+      ? (payment.transaction_details as Record<string, unknown>)
+      : undefined;
   const id = identifier(payment.id);
   const externalReference = identifier(payment.external_reference);
   const status = optionalText(payment.status, 60);
@@ -143,6 +179,13 @@ function parsePayment(rawBody: string): VerifiedMercadoPagoPayment {
     liveMode,
     paymentMethodId: optionalText(payment.payment_method_id, 80),
     paymentTypeId: optionalText(payment.payment_type_id, 80),
+    actualPaymentFeeInCents: paymentFeeInCents(payment.fee_details),
+    netReceivedInCents: nonnegativeMoneyInCents(
+      transactionDetails?.net_received_amount,
+    ),
+    refundedAmountInCents: nonnegativeMoneyInCents(payment.amount_refunded),
+    moneyReleaseStatus: optionalText(payment.money_release_status, 60),
+    moneyReleaseDate: optionalDate(payment.money_release_date),
     observedAt,
     payloadSha256: createHash("sha256").update(rawBody).digest("hex"),
   };

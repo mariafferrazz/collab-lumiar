@@ -1,5 +1,6 @@
 import "server-only";
 
+import { recordOperationalPaymentState } from "@/lib/financial/operations";
 import { OrderOperationError } from "@/lib/orders/types";
 import { isOrderId } from "@/lib/orders/validation";
 import {
@@ -236,6 +237,19 @@ export async function processMercadoPagoWebhook(input: {
   let observedAttempt:
     | Awaited<ReturnType<typeof findPaymentAttemptByReference>>
     | undefined;
+  const recordWithoutConfirmation = async (
+    values: Parameters<typeof recordVerifiedPaymentWithoutOrderConfirmation>[1],
+  ) => {
+    await recordVerifiedPaymentWithoutOrderConfirmation(database, values, {
+      afterRecord: (transaction) =>
+        recordOperationalPaymentState(transaction, {
+          attemptId: values.attemptId,
+          webhookEventId: values.webhookEventId,
+          payment: values.payment,
+          status: values.status,
+        }),
+    });
+  };
   try {
     const payment = await provider.getPayment(input.notification.resourceId);
     observedPayment = payment;
@@ -274,7 +288,7 @@ export async function processMercadoPagoWebhook(input: {
         expectedAmountInCents: attempt.amountInCents,
       })
     ) {
-      await recordVerifiedPaymentWithoutOrderConfirmation(database, {
+      await recordWithoutConfirmation({
         attemptId: attempt.id,
         webhookEventId: event.id,
         payment,
@@ -283,7 +297,7 @@ export async function processMercadoPagoWebhook(input: {
       return { duplicate: false };
     }
     if (payment.normalizedStatus !== "approved") {
-      await recordVerifiedPaymentWithoutOrderConfirmation(database, {
+      await recordWithoutConfirmation({
         attemptId: attempt.id,
         webhookEventId: event.id,
         payment,
@@ -294,7 +308,7 @@ export async function processMercadoPagoWebhook(input: {
       isLatePayment(attempt.expiresAt, payment.observedAt) ||
       attempt.status === "reconciliation_required"
     ) {
-      await recordVerifiedPaymentWithoutOrderConfirmation(database, {
+      await recordWithoutConfirmation({
         attemptId: attempt.id,
         webhookEventId: event.id,
         payment,
@@ -303,7 +317,7 @@ export async function processMercadoPagoWebhook(input: {
       return { duplicate: false };
     }
     if (attempt.status === "approved") {
-      await recordVerifiedPaymentWithoutOrderConfirmation(database, {
+      await recordWithoutConfirmation({
         attemptId: attempt.id,
         webhookEventId: event.id,
         payment,
@@ -321,12 +335,18 @@ export async function processMercadoPagoWebhook(input: {
         verifiedAt: payment.observedAt,
       },
       {
-        afterConfirm: (transaction) =>
-          recordVerifiedPaymentState(transaction, {
+        afterConfirm: async (transaction) => {
+          await recordVerifiedPaymentState(transaction, {
             attemptId: attempt.id,
             webhookEventId: event.id,
             payment,
-          }),
+          });
+          await recordOperationalPaymentState(transaction, {
+            attemptId: attempt.id,
+            webhookEventId: event.id,
+            payment,
+          });
+        },
       },
     );
     return { duplicate: false };
@@ -337,7 +357,7 @@ export async function processMercadoPagoWebhook(input: {
       observedPayment &&
       observedAttempt
     ) {
-      await recordVerifiedPaymentWithoutOrderConfirmation(database, {
+      await recordWithoutConfirmation({
         attemptId: observedAttempt.id,
         webhookEventId: event.id,
         payment: observedPayment,

@@ -292,6 +292,7 @@ test(
           "0003_collab_media_storage",
           "0004_collab_orders",
           "0005_collab_mercado_pago",
+          "0006_collab_financial_operations",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -302,6 +303,7 @@ test(
           "0003_collab_media_storage",
           "0004_collab_orders",
           "0005_collab_mercado_pago",
+          "0006_collab_financial_operations",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -323,6 +325,10 @@ test(
             "customer_addresses",
             "financial_audit_events",
             "financial_charge_rules",
+            "financial_operational_events",
+            "financial_order_snapshots",
+            "financial_payables",
+            "financial_payouts",
             "financial_pricing_policies",
             "media_assets",
             "media_variants",
@@ -362,6 +368,7 @@ test(
             "collab_assert_product_media_publishable",
             "collab_assert_product_publishable",
             "collab_prevent_category_cycle",
+            "collab_prevent_financial_event_mutation",
             "collab_prevent_order_append_only_mutation",
             "collab_prevent_payment_event_mutation",
             "collab_protect_approved_financial_configuration",
@@ -371,6 +378,9 @@ test(
             "collab_record_order_status",
             "collab_set_updated_at",
             "collab_validate_artist_media_ownership",
+            "collab_validate_financial_payable_mutation",
+            "collab_validate_financial_payout",
+            "collab_validate_financial_snapshot_mutation",
             "collab_validate_order_item_snapshot",
             "collab_validate_order_transition",
             "collab_validate_payment_attempt_mutation",
@@ -393,7 +403,7 @@ test(
             AND NOT pg_trigger.tgisinternal
           ORDER BY pg_trigger.tgname
         `;
-        assert.equal(triggers.length, 49);
+        assert.equal(triggers.length, 55);
 
         const indexes = await sql<{ indexname: string }[]>`
           SELECT indexname
@@ -408,6 +418,8 @@ test(
         assert.ok(indexNames.has("orders_payment_reference_unique"));
         assert.ok(indexNames.has("payment_attempts_idempotency_unique"));
         assert.ok(indexNames.has("payment_attempts_provider_payment_unique"));
+        assert.ok(indexNames.has("financial_payables_artist_unique"));
+        assert.ok(indexNames.has("financial_payouts_idempotency_unique"));
 
         const constraints = await sql<{ type: string; total: number }[]>`
           SELECT contype AS type, count(*)::integer AS total
@@ -590,6 +602,106 @@ test(
               readErrorCode(result.reason) === "23505",
           ).length,
           1,
+        );
+      });
+
+      await t.test("protege snapshots, eventos e repasses financeiros", async () => {
+        const actorId = randomUUID();
+        const customerId = randomUUID();
+        const orderId = randomUUID();
+        const attemptId = randomUUID();
+        const snapshotId = randomUUID();
+        const payableId = randomUUID();
+        await sql`
+          INSERT INTO "user" (id, name, email, email_verified, role)
+          VALUES
+            (${actorId}, 'Admin Financeiro', ${`finance-admin-${actorId}@example.invalid`}, true, 'ADMIN'),
+            (${customerId}, 'Cliente Financeiro', ${`finance-customer-${customerId}@example.invalid`}, true, 'CUSTOMER')
+        `;
+        await sql`
+          INSERT INTO orders (
+            id, customer_user_id, status, recipient_name, postal_code,
+            street, number, neighborhood, city, state_code, country_code,
+            merchandise_subtotal_in_cents, shipping_amount_in_cents,
+            total_amount_in_cents, reservation_expires_at
+          ) VALUES (
+            ${orderId}, ${customerId}, 'awaiting_payment', 'Cliente Financeiro',
+            '28680000', 'Rua Financeira', '1', 'Centro', 'Nova Friburgo',
+            'RJ', 'BR', 14000, 1000, 15000, now() + interval '15 minutes'
+          )
+        `;
+        await sql`
+          INSERT INTO payment_attempts (
+            id, order_id, idempotency_key, request_sha256, environment,
+            amount_in_cents, expires_at
+          ) VALUES (
+            ${attemptId}, ${orderId}, ${randomUUID()}, ${"8".repeat(64)},
+            'test', 15000, now() + interval '15 minutes'
+          )
+        `;
+        await sql`
+          INSERT INTO financial_order_snapshots (
+            id, order_id, payment_attempt_id, provider_payment_id,
+            provider_status, merchandise_amount_in_cents,
+            shipping_amount_in_cents, transaction_amount_in_cents,
+            artist_cost_in_cents, commercial_addition_in_cents,
+            owner_share_in_cents, organizer_share_in_cents,
+            rounding_residual_in_cents, expected_payment_fee_in_cents,
+            expected_tax_in_cents, calculation_version, payment_payload_sha256
+          ) VALUES (
+            ${snapshotId}, ${orderId}, ${attemptId}, ${`provider-${snapshotId}`},
+            'approved', 14000, 1000, 15000, 10000, 4000, 2000, 2000, 0,
+            300, 0, 'collab-pricing-v1', ${"9".repeat(64)}
+          )
+        `;
+        await expectPostgresCode(
+          sql`UPDATE financial_order_snapshots SET artist_cost_in_cents = 1 WHERE id = ${snapshotId}`,
+          "23514",
+        );
+        const event = await sql<{ id: string }[]>`
+          INSERT INTO financial_operational_events (
+            snapshot_id, actor_user_id, kind, source, amount_in_cents,
+            idempotency_key, reference, payload_sha256, effective_at
+          ) VALUES (
+            ${snapshotId}, ${actorId}, 'reconciliation', 'admin', 14700,
+            ${`event-${snapshotId}`}, 'extrato-isolado', ${"a".repeat(64)}, now()
+          ) RETURNING id
+        `;
+        await expectPostgresCode(
+          sql`UPDATE financial_operational_events SET amount_in_cents = 1 WHERE id = ${event[0]?.id ?? randomUUID()}`,
+          "23514",
+        );
+        await sql`
+          INSERT INTO financial_payables (
+            id, snapshot_id, beneficiary_kind, amount_in_cents
+          ) VALUES (${payableId}, ${snapshotId}, 'owner', 2000)
+        `;
+        await expectPostgresCode(
+          sql`
+            INSERT INTO financial_payouts (
+              payable_id, actor_user_id, idempotency_key,
+              amount_in_cents, paid_at, reference
+            ) VALUES (${payableId}, ${actorId}, ${randomUUID()}, 1000, now(), 'bloqueado')
+          `,
+          "23514",
+        );
+        await sql`
+          UPDATE financial_payables SET status = 'eligible' WHERE id = ${payableId}
+        `;
+        await sql`
+          INSERT INTO financial_payouts (
+            payable_id, actor_user_id, idempotency_key,
+            amount_in_cents, paid_at, reference
+          ) VALUES (${payableId}, ${actorId}, ${randomUUID()}, 1500, now(), 'repasse-isolado')
+        `;
+        await expectPostgresCode(
+          sql`
+            INSERT INTO financial_payouts (
+              payable_id, actor_user_id, idempotency_key,
+              amount_in_cents, paid_at, reference
+            ) VALUES (${payableId}, ${actorId}, ${randomUUID()}, 501, now(), 'excesso')
+          `,
+          "23514",
         );
       });
 
@@ -1240,24 +1352,24 @@ test(
         );
 
         const beforeUpdate = await sql<
-          { created_at: Date; updated_at: Date }[]
+          { created_at: string; updated_at: string }[]
         >`
           SELECT created_at, updated_at FROM artists WHERE id = ${artistId}
         `;
         assert.equal(
-          beforeUpdate[0]?.created_at.getTime(),
-          beforeUpdate[0]?.updated_at.getTime(),
+          Date.parse(beforeUpdate[0]?.created_at ?? ""),
+          Date.parse(beforeUpdate[0]?.updated_at ?? ""),
         );
         await new Promise((resolve) => setTimeout(resolve, 20));
-        const afterUpdate = await sql<{ updated_at: Date }[]>`
+        const afterUpdate = await sql<{ updated_at: string }[]>`
           UPDATE artists
           SET biography = 'Biografia atualizada'
           WHERE id = ${artistId}
           RETURNING updated_at
         `;
         assert.ok(
-          (afterUpdate[0]?.updated_at.getTime() ?? 0) >
-            (beforeUpdate[0]?.updated_at.getTime() ?? 0),
+          Date.parse(afterUpdate[0]?.updated_at ?? "") >
+            Date.parse(beforeUpdate[0]?.updated_at ?? ""),
         );
       });
 
