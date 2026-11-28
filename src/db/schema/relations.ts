@@ -28,6 +28,10 @@ import {
   productMediaLinks,
 } from "@/db/schema/media";
 import {
+  transactionalEmailAttempts,
+  transactionalEmailOutbox,
+} from "@/db/schema/notifications";
+import {
   orderIdempotencyKeys,
   orderItems,
   orderStatusHistory,
@@ -51,6 +55,7 @@ export const userRelations = relations(user, ({ many }) => ({
   addresses: many(customerAddresses),
   orders: many(orders),
   orderIdempotencyKeys: many(orderIdempotencyKeys),
+  transactionalEmails: many(transactionalEmailOutbox),
 }));
 
 export const ordersRelations = relations(orders, ({ many, one }) => ({
@@ -67,6 +72,7 @@ export const ordersRelations = relations(orders, ({ many, one }) => ({
   statusHistory: many(orderStatusHistory),
   idempotencyKeys: many(orderIdempotencyKeys),
   paymentAttempts: many(paymentAttempts),
+  transactionalEmails: many(transactionalEmailOutbox),
 }));
 
 export const paymentAttemptsRelations = relations(
@@ -103,6 +109,7 @@ export const paymentStatusEventsRelations = relations(
       fields: [paymentStatusEvents.webhookEventId],
       references: [paymentWebhookEvents.id],
     }),
+    transactionalEmail: one(transactionalEmailOutbox),
   }),
 );
 
@@ -153,6 +160,40 @@ export const orderStatusHistoryRelations = relations(
     order: one(orders, {
       fields: [orderStatusHistory.orderId],
       references: [orders.id],
+    }),
+    transactionalEmail: one(transactionalEmailOutbox),
+  }),
+);
+
+export const transactionalEmailOutboxRelations = relations(
+  transactionalEmailOutbox,
+  ({ one, many }) => ({
+    order: one(orders, {
+      fields: [transactionalEmailOutbox.orderId],
+      references: [orders.id],
+    }),
+    customer: one(user, {
+      fields: [transactionalEmailOutbox.customerUserId],
+      references: [user.id],
+    }),
+    orderStatusHistory: one(orderStatusHistory, {
+      fields: [transactionalEmailOutbox.orderStatusHistoryId],
+      references: [orderStatusHistory.id],
+    }),
+    paymentStatusEvent: one(paymentStatusEvents, {
+      fields: [transactionalEmailOutbox.paymentStatusEventId],
+      references: [paymentStatusEvents.id],
+    }),
+    attempts: many(transactionalEmailAttempts),
+  }),
+);
+
+export const transactionalEmailAttemptsRelations = relations(
+  transactionalEmailAttempts,
+  ({ one }) => ({
+    outbox: one(transactionalEmailOutbox, {
+      fields: [transactionalEmailAttempts.outboxId],
+      references: [transactionalEmailOutbox.id],
     }),
   }),
 );

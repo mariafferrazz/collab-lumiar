@@ -16,6 +16,8 @@ const paymentsMigrationFile = "0005_collab_mercado_pago.sql";
 const operationalFinancialMigrationFile =
   "0006_collab_financial_operations.sql";
 const fiscalMigrationFile = "0007_collab_fiscal.sql";
+const notificationsMigrationFile =
+  "0008_collab_transactional_notifications.sql";
 
 interface MigrationManifest {
   formatVersion: number;
@@ -40,6 +42,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     paymentsSql,
     operationalFinancialSql,
     fiscalSql,
+    notificationsSql,
     manifestContents,
   ] = await Promise.all([
     readFile(path.join(migrationsDirectory, catalogMigrationFile)),
@@ -50,6 +53,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     readFile(path.join(migrationsDirectory, paymentsMigrationFile)),
     readFile(path.join(migrationsDirectory, operationalFinancialMigrationFile)),
     readFile(path.join(migrationsDirectory, fiscalMigrationFile)),
+    readFile(path.join(migrationsDirectory, notificationsMigrationFile)),
     readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
   ]);
   const manifest = JSON.parse(manifestContents) as MigrationManifest;
@@ -69,6 +73,10 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
         file: operationalFinancialMigrationFile,
       },
       { id: "0007_collab_fiscal", file: fiscalMigrationFile },
+      {
+        id: "0008_collab_transactional_notifications",
+        file: notificationsMigrationFile,
+      },
     ],
   );
   assert.equal(
@@ -106,6 +114,10 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
   assert.equal(
     manifest.migrations[7]?.sha256,
     createHash("sha256").update(fiscalSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[8]?.sha256,
+    createHash("sha256").update(notificationsSql).digest("hex"),
   );
 });
 
@@ -325,6 +337,33 @@ test("migration fiscal é aditiva, privada e não emite documentos", async () =>
     /ACCESS_TOKEN|CERTIFICATE|PRIVATE_KEY|DATABASE_URL|PASSWORD/iu,
   );
   assert.doesNotMatch(sql, /SEFAZ|DANFE|<\?xml/iu);
+});
+
+test("migration de notificações cria outbox idempotente e auditável", async () => {
+  const sql = await readMigration(notificationsMigrationFile);
+  const tableNames = [...sql.matchAll(/^CREATE TABLE "([^"]+)"/gmu)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(tableNames, [
+    "transactional_email_outbox",
+    "transactional_email_attempts",
+  ]);
+  assert.match(sql, /transactional_email_outbox_order_kind_unique/u);
+  assert.match(sql, /CREATE VIEW public\."collab_transactional_email_events"/u);
+  assert.match(sql, /AFTER INSERT ON "order_status_history"/u);
+  assert.match(
+    sql,
+    /AFTER INSERT ON "payment_status_events"\s+DEFERRABLE INITIALLY DEFERRED/u,
+  );
+  assert.match(sql, /invalid transactional email status transition/u);
+  assert.match(sql, /transactional email attempts are append-only/u);
+  assert.match(sql, /accepted by a provider does not mean delivered/u);
+  assert.doesNotMatch(sql, /RESEND_API_KEY|AUTH_EMAIL_FROM|PASSWORD/iu);
+  const outsideFunctions = sql.replace(/\$\$[\s\S]*?\$\$/gu, "");
+  assert.doesNotMatch(
+    outsideFunctions,
+    /^\s*(?:INSERT|TRUNCATE|DROP|ALTER)\b/gimu,
+  );
 });
 
 test("preflight aceita somente marcador development com URL de loopback", () => {

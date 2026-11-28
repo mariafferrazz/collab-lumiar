@@ -11,6 +11,7 @@
     "test": "tsx --test tests/**/*.test.ts",
     "test:integration:db": "node scripts/db-integration-test.mjs",
     "test:integration:media": "node scripts/media-integration-test.mjs",
+    "notifications:process": "node --conditions=react-server --import tsx scripts/process-transactional-notifications.ts",
     "local:setup": "tsx scripts/local-admin.ts setup",
     "local:start": "tsx scripts/local-admin.ts start",
     "local:stop": "tsx scripts/local-admin.ts stop",
@@ -45,6 +46,7 @@
     "db:backup:post-local-fiscal": "tsx scripts/prepare-local-fiscal.ts --post",
     "db:migrations:plan:local-fiscal": "tsx scripts/db-migrate-local-fiscal.ts --plan",
     "db:migrate:local-fiscal": "tsx scripts/db-migrate-local-fiscal.ts",
+    "db:local:notifications": "tsx scripts/db-local-notifications.ts",
     "db:migrate:development": "tsx --env-file=.env.local scripts/db-migrate-development.ts"
   },
   "dependencies": {

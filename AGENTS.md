@@ -109,6 +109,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   preparada até existir backup restaurado, ensaio descartável, runner separado
   e autorização específica. Nunca use dados fiscais reais em testes ou ative
   emissão sem fornecedor e validação contábil.
+- Não aplique `0008_collab_transactional_notifications` automaticamente. Exija
+  backup, restauração, ensaio descartável, runner separado e autorização
+  específica; aceite do provedor não equivale a entrega e resposta ambígua
+  exige reconciliação, nunca repetição cega.
 - `persisted-local` aceita exclusivamente o PostgreSQL local identificado em
   `127.0.0.1:55432`. Prévia de rascunho exige `ADMIN`, execução por requisição,
   `noindex` e ausência de cache público ou mutações.

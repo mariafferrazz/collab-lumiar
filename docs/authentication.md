@@ -142,6 +142,16 @@ negação administrativa.
 
 Nenhuma suíte usa usuários ou banco da Railway e nenhum e-mail real é enviado.
 
+## Notificações comerciais
+
+Os e-mails de pedidos e pagamentos são separados dos fluxos do Better Auth,
+mas reutilizam a mesma configuração server-only do Resend. A fila idempotente,
+os oito templates e a política de tentativas estão documentados em
+[E-mails transacionais](transactional-notifications.md). A migration
+`0008_collab_transactional_notifications` foi aplicada exclusivamente ao banco
+local. O envio comercial permanece desabilitado enquanto a configuração oficial
+estiver ausente ou desabilitada.
+
 ## Pendências antes de qualquer envio real
 
 - domínio/subdomínio oficial escolhido e autorizado;

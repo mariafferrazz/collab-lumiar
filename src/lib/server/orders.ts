@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  advanceAdminOrderStatus,
   cancelCustomerOrder,
   confirmOrderPayment,
   createOrderReservation,
@@ -64,4 +65,8 @@ export const orderService = {
     confirmation: Parameters<typeof confirmOrderPayment>[2],
     options?: Parameters<typeof confirmOrderPayment>[3],
   ) => confirmOrderPayment(database, orderId, confirmation, options),
+  advanceFulfillment: (
+    orderId: string,
+    nextStatus: Parameters<typeof advanceAdminOrderStatus>[2],
+  ) => advanceAdminOrderStatus(database, orderId, nextStatus),
 };

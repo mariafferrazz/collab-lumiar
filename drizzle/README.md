@@ -34,6 +34,9 @@ development pelo runner controlado.
   classificação opcional de produtos, rascunhos de documentos e eventos
   fiscais auditáveis; foi aplicada somente ao PostgreSQL local com backup e
   restauração validados;
+- `0008_collab_transactional_notifications.sql` instala a fila idempotente e
+  as tentativas append-only. Foi aplicada somente ao PostgreSQL local
+  persistente pelo runner próprio, após backup restaurado e ensaio em clone;
 - `manifest.json` fixa ID, ordem e SHA-256 do arquivo SQL;
 - não existem dados pessoais, seeds, URLs ou credenciais;
 - não existe journal/snapshot do Drizzle Kit; o runner próprio mantém o ledger;

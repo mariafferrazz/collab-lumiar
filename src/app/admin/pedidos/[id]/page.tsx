@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { advanceOrderStatusAction } from "@/app/admin/actions";
+import { AdminMutationForm } from "@/components/admin/admin-form";
 import { AdminBreadcrumbs } from "@/components/admin/admin-ui";
 import {
   OrderDetailView,
@@ -9,11 +11,38 @@ import {
 } from "@/components/orders/order-ui";
 import { isOrderId } from "@/lib/orders/validation";
 import { requireAdminSession } from "@/lib/server/auth-session";
+import { transactionalNotificationService } from "@/lib/server/notifications";
 import { orderService } from "@/lib/server/orders";
 
 export const metadata: Metadata = {
   title: "Detalhes do pedido — Administração",
 };
+
+const notificationKindLabels = {
+  order_awaiting_payment: "Pedido aguardando pagamento",
+  payment_confirmed: "Pagamento confirmado",
+  payment_not_completed: "Pagamento não concluído",
+  order_preparing: "Pedido em preparação",
+  order_shipped: "Pedido enviado",
+  order_delivered: "Pedido entregue",
+  order_cancelled: "Pedido cancelado",
+  refund_confirmed: "Reembolso confirmado",
+} as const;
+
+const notificationStatusLabels = {
+  pending: "Pendente",
+  processing: "Envio em processamento",
+  retry_scheduled: "Nova tentativa agendada",
+  accepted: "Envio solicitado ao provedor",
+  failed: "Falha",
+  reconciliation_required: "Reconciliação necessária",
+} as const;
+
+const nextFulfillmentStatus = {
+  paid: { status: "preparing_shipment", label: "Iniciar preparação" },
+  preparing_shipment: { status: "shipped", label: "Registrar envio" },
+  shipped: { status: "delivered", label: "Registrar entrega" },
+} as const;
 
 async function AdminOrderDetailContent({
   params,
@@ -21,9 +50,16 @@ async function AdminOrderDetailContent({
   await requireAdminSession();
   const { id } = await params;
   if (!isOrderId(id)) notFound();
-  const result = await orderService.adminOrder(id);
+  const [result, notifications] = await Promise.all([
+    orderService.adminOrder(id),
+    transactionalNotificationService.orderStates(id),
+  ]);
   if (!result.available) return <OrdersSchemaPending admin />;
   if (!result.order) notFound();
+  const next =
+    nextFulfillmentStatus[
+      result.order.status as keyof typeof nextFulfillmentStatus
+    ];
   return (
     <div className="grid gap-6">
       <AdminBreadcrumbs
@@ -34,6 +70,58 @@ async function AdminOrderDetailContent({
         ]}
       />
       <OrderDetailView admin order={result.order} />
+      <section className="rounded-2xl border border-brand/15 bg-surface p-6">
+        <h2 className="font-display text-3xl text-brand">Operação do pedido</h2>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          As transições seguem a ordem aprovada e nunca confirmam pagamento sem
+          o webhook verificado do provedor.
+        </p>
+        {next ? (
+          <div className="mt-5">
+            <AdminMutationForm
+              action={advanceOrderStatusAction}
+              confirmMessage="Confirma esta transição operacional do pedido?"
+              fields={{ orderId: id, nextStatus: next.status }}
+              label={next.label}
+              tone="primary"
+            />
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-muted">
+            Nenhuma transição operacional está disponível neste status.
+          </p>
+        )}
+      </section>
+      <section className="rounded-2xl border border-brand/15 bg-surface p-6">
+        <h2 className="font-display text-3xl text-brand">Notificações</h2>
+        {!notifications.available ? (
+          <p className="mt-3 text-sm leading-6 text-muted">
+            A outbox da migration 0008 ainda não foi aplicada neste banco. O
+            pedido continua funcional e nenhum e-mail é enviado.
+          </p>
+        ) : notifications.notifications.length ? (
+          <ul className="mt-4 divide-y divide-border">
+            {notifications.notifications.map((notification) => (
+              <li
+                className="flex flex-wrap justify-between gap-3 py-3 text-sm"
+                key={notification.id}
+              >
+                <strong>{notificationKindLabels[notification.kind]}</strong>
+                <span className="text-muted">
+                  {notificationStatusLabels[notification.status]}
+                  {notification.attemptsCount
+                    ? ` · ${notification.attemptsCount} tentativa(s)`
+                    : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-muted">
+            Nenhuma notificação foi registrada para este pedido.
+          </p>
+        )}
+      </section>
     </div>
   );
 }

@@ -240,3 +240,35 @@ export type FiscalDocumentEventKind =
   (typeof fiscalDocumentEventKind.enumValues)[number];
 export type FiscalDocumentEventSource =
   (typeof fiscalDocumentEventSource.enumValues)[number];
+
+export const transactionalEmailKind = pgEnum("transactional_email_kind", [
+  "order_awaiting_payment",
+  "payment_confirmed",
+  "payment_not_completed",
+  "order_preparing",
+  "order_shipped",
+  "order_delivered",
+  "order_cancelled",
+  "refund_confirmed",
+]);
+
+export const transactionalEmailStatus = pgEnum("transactional_email_status", [
+  "pending",
+  "processing",
+  "retry_scheduled",
+  "accepted",
+  "failed",
+  "reconciliation_required",
+]);
+
+export const transactionalEmailAttemptResult = pgEnum(
+  "transactional_email_attempt_result",
+  ["accepted", "temporary_failure", "permanent_failure", "ambiguous"],
+);
+
+export type TransactionalEmailKind =
+  (typeof transactionalEmailKind.enumValues)[number];
+export type TransactionalEmailStatus =
+  (typeof transactionalEmailStatus.enumValues)[number];
+export type TransactionalEmailAttemptResult =
+  (typeof transactionalEmailAttemptResult.enumValues)[number];

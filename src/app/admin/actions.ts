@@ -27,10 +27,12 @@ import {
   validateFiscalSettingsInput,
   validateProductFiscalProfileInput,
 } from "@/lib/fiscal/validation";
+import { OrderOperationError } from "@/lib/orders/types";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
 import { fiscalService } from "@/lib/server/fiscal";
+import { orderService } from "@/lib/server/orders";
 
 function text(formData: FormData, name: string): string {
   return String(formData.get(name) ?? "");
@@ -715,6 +717,41 @@ export async function createFiscalDocumentDraftAction(
         : "Rascunho preparado para conferência; nenhuma nota foi emitida.",
     };
   } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function advanceOrderStatusAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  await requireAdminSession();
+  const orderId = text(formData, "orderId");
+  const nextStatus = text(formData, "nextStatus");
+  if (
+    !isUuid(orderId) ||
+    !new Set(["preparing_shipment", "shipped", "delivered"]).has(nextStatus)
+  ) {
+    return invalidId("A transição do pedido é inválida.");
+  }
+  try {
+    const result = await orderService.advanceFulfillment(
+      orderId,
+      nextStatus as "preparing_shipment" | "shipped" | "delivered",
+    );
+    revalidatePath("/admin/pedidos");
+    revalidatePath(`/admin/pedidos/${orderId}`);
+    revalidatePath(`/minha-conta/pedidos/${orderId}`);
+    return {
+      status: "success",
+      message: result.changed
+        ? "Status atualizado e notificação registrada quando a outbox estiver disponível."
+        : "O pedido já estava neste status.",
+    };
+  } catch (error) {
+    if (error instanceof OrderOperationError) {
+      return { status: "error", message: error.message };
+    }
     return operationError(error);
   }
 }

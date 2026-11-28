@@ -63,6 +63,8 @@ fluxo centralizado para descoberta e compra.
 - migration inicial aplicada no Railway development com backup e preflight;
 - fundação Better Auth para cadastro, sessão, verificação e recuperação;
 - adaptador Resend server-only e templates transacionais em HTML e texto;
+- notificações comerciais com oito templates em português, fila registrada na
+  transação do evento, recuperação de lacunas e tentativas auditáveis;
 - painel administrativo protegido para artistas, categorias, produtos,
   variações, estoque, metadados de imagens e logística;
 - módulo financeiro administrativo com custo do artista, adicional fixo de 40%,
@@ -189,6 +191,7 @@ estoque não negativo, unidades físicas padronizadas e auditoria temporal.
 | `product_media_links`     | Vínculo da galeria ao ativo processado              |
 | `fiscal_*`                | Configuração, documentos e eventos fiscais privados |
 | `product_fiscal_profiles` | Classificação opcional pendente de validação        |
+| `transactional_email_*`   | Fila idempotente e tentativas de e-mails comerciais |
 
 A migration inicial inclui PKs, FKs, checks, índices, funções e triggers para
 hierarquia de categorias, publicação consistente, estoque, imagens e logística.
@@ -211,12 +214,18 @@ A `0007_collab_fiscal` é aditiva e foi aplicada somente ao PostgreSQL local
 persistente pelo procedimento controlado. Ela não autoriza emissão, cálculo de
 tributos, certificado digital ou comunicação com autoridades fiscais.
 
+A `0008_collab_transactional_notifications` foi aplicada exclusivamente ao
+PostgreSQL local persistente pelo runner protegido, após backup restaurado e
+ensaio em clone descartável. O envio comercial real continua desabilitado. Consulte
+[e-mails transacionais](docs/transactional-notifications.md).
+
 ## Integrações
 
 - **Instagram:** tipos, componente e serviço oficial server-only preparados;
   depende da autorização da organizadora da conta.
-- **Better Auth + Resend:** servidor, cliente, rota, sessões, páginas, schema
-  UUID, adaptador e templates preparados; cadastro público e envio real seguem
+- **Better Auth + Resend:** autenticação, adaptador e templates de autenticação
+  preservados; notificações comerciais usam uma camada server-only separada e
+  uma outbox idempotente preparada. Cadastro público e envio real seguem
   desabilitados até domínio, credenciais e segurança serem validados.
 - **Mercado Pago:** adaptador Checkout Pro, preferência, consulta e webhook
   autenticado preparados; a migration `0005` foi aplicada somente ao PostgreSQL

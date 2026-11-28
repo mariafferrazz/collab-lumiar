@@ -8,6 +8,7 @@ import { artists } from "@/db/schema/artists";
 import { user } from "@/db/schema/auth";
 import { products } from "@/db/schema/catalog";
 import { customerAddresses } from "@/db/schema/customers";
+import type { OrderStatus } from "@/db/schema/enums";
 import {
   financialPricingPolicies,
   productFinancialCosts,
@@ -593,6 +594,61 @@ export async function expireOrderReservation(
         .update(orders)
         .set({ status: "expired" })
         .where(eq(orders.id, orderId));
+    });
+  } catch (error) {
+    throw toOrderOperationError(error);
+  }
+}
+
+export async function advanceAdminOrderStatus(
+  database: OrderDatabase,
+  orderId: string,
+  nextStatus: Extract<
+    OrderStatus,
+    "preparing_shipment" | "shipped" | "delivered"
+  >,
+): Promise<{ changed: boolean }> {
+  const expectedCurrent = {
+    preparing_shipment: "paid",
+    shipped: "preparing_shipment",
+    delivered: "shipped",
+  } as const;
+  try {
+    return await database.transaction(async (transaction) => {
+      await lockKey(transaction, `order:${orderId}`);
+      const rows = await transaction
+        .select({ status: orders.status })
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1);
+      const current = rows[0];
+      if (!current) {
+        throw new OrderOperationError("NOT_FOUND", "Pedido não encontrado.");
+      }
+      if (current.status === nextStatus) return { changed: false };
+      if (current.status !== expectedCurrent[nextStatus]) {
+        throw new OrderOperationError(
+          "INVALID_STATUS",
+          "O pedido não pode avançar para este status.",
+        );
+      }
+      const updated = await transaction
+        .update(orders)
+        .set({ status: nextStatus })
+        .where(
+          and(
+            eq(orders.id, orderId),
+            eq(orders.status, expectedCurrent[nextStatus]),
+          ),
+        )
+        .returning({ id: orders.id });
+      if (!updated[0]) {
+        throw new OrderOperationError(
+          "CONFLICT",
+          "O pedido foi alterado por outra operação.",
+        );
+      }
+      return { changed: true };
     });
   } catch (error) {
     throw toOrderOperationError(error);

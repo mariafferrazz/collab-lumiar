@@ -51,7 +51,14 @@ import {
   saveProductFinancialPricing,
   validateProductPricingScenario,
 } from "@/lib/financial/repository";
+import { processTransactionalEmailQueue } from "@/lib/notifications/processor";
 import {
+  createTransactionalEmailQueue,
+  reconcileMissingTransactionalEmails,
+} from "@/lib/notifications/repository";
+import { TransactionalEmailTransportError } from "@/lib/notifications/transport";
+import {
+  advanceAdminOrderStatus,
   cancelCustomerOrder,
   confirmOrderPayment,
   createOrderReservation,
@@ -59,6 +66,7 @@ import {
   getCustomerOrder,
 } from "@/lib/orders/repository";
 import { OrderOperationError } from "@/lib/orders/types";
+import { beginWebhookEvent } from "@/lib/payments/repository";
 import {
   MigrationRunnerError,
   runMigrations,
@@ -294,6 +302,7 @@ test(
           "0005_collab_mercado_pago",
           "0006_collab_financial_operations",
           "0007_collab_fiscal",
+          "0008_collab_transactional_notifications",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -306,6 +315,7 @@ test(
           "0005_collab_mercado_pago",
           "0006_collab_financial_operations",
           "0007_collab_fiscal",
+          "0008_collab_transactional_notifications",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -356,6 +366,8 @@ test(
             "session",
             "shipping_profiles",
             "stock_reservations",
+            "transactional_email_attempts",
+            "transactional_email_outbox",
             "user",
             "verification",
           ],
@@ -374,11 +386,13 @@ test(
             "collab_assert_product_financially_publishable",
             "collab_assert_product_media_publishable",
             "collab_assert_product_publishable",
+            "collab_enqueue_transactional_email_event",
             "collab_prevent_category_cycle",
             "collab_prevent_financial_event_mutation",
             "collab_prevent_fiscal_audit_mutation",
             "collab_prevent_order_append_only_mutation",
             "collab_prevent_payment_event_mutation",
+            "collab_prevent_transactional_email_attempt_mutation",
             "collab_protect_approved_financial_configuration",
             "collab_protect_financial_history",
             "collab_protect_order_item_snapshot",
@@ -401,6 +415,7 @@ test(
             "collab_validate_product_media_dependencies",
             "collab_validate_stock_reservation",
             "collab_validate_stock_reservation_transition",
+            "collab_validate_transactional_email_outbox",
           ],
         );
 
@@ -413,7 +428,7 @@ test(
             AND NOT pg_trigger.tgisinternal
           ORDER BY pg_trigger.tgname
         `;
-        assert.equal(triggers.length, 62);
+        assert.equal(triggers.length, 67);
 
         const indexes = await sql<{ indexname: string }[]>`
           SELECT indexname
@@ -433,6 +448,12 @@ test(
         assert.ok(indexNames.has("fiscal_documents_idempotency_unique"));
         assert.ok(indexNames.has("fiscal_documents_active_order_type_unique"));
         assert.ok(indexNames.has("fiscal_document_events_idempotency_unique"));
+        assert.ok(
+          indexNames.has("transactional_email_outbox_order_kind_unique"),
+        );
+        assert.ok(
+          indexNames.has("transactional_email_attempts_number_unique"),
+        );
 
         const constraints = await sql<{ type: string; total: number }[]>`
           SELECT contype AS type, count(*)::integer AS total
@@ -444,9 +465,9 @@ test(
         const constraintTotals = new Map(
           constraints.map((row) => [row.type, row.total]),
         );
-        assert.ok((constraintTotals.get("p") ?? 0) >= 21);
-        assert.ok((constraintTotals.get("f") ?? 0) >= 25);
-        assert.ok((constraintTotals.get("c") ?? 0) >= 48);
+        assert.ok((constraintTotals.get("p") ?? 0) >= 26);
+        assert.ok((constraintTotals.get("f") ?? 0) >= 39);
+        assert.ok((constraintTotals.get("c") ?? 0) >= 64);
 
         const columnTypes = await sql<
           { table_name: string; column_name: string; data_type: string }[]
@@ -478,6 +499,172 @@ test(
             data_type: "numeric",
           },
         ]);
+      });
+
+      await t.test("grava, recupera e processa a outbox de forma atômica e concorrente", async () => {
+        const customerId = randomUUID();
+        const orderId = randomUUID();
+        await sql`
+          INSERT INTO "user" (id, name, email, email_verified, role)
+          VALUES (
+            ${customerId}, 'Cliente Notificação',
+            ${`notificacao-${customerId}@example.invalid`}, true, 'CUSTOMER'
+          )
+        `;
+        const createOrder = (writer: Sql | TransactionSql, id: string) =>
+          writer`
+            INSERT INTO orders (
+              id, customer_user_id, status, recipient_name, postal_code,
+              street, number, neighborhood, city, state_code,
+              merchandise_subtotal_in_cents, shipping_amount_in_cents,
+              total_amount_in_cents, reservation_expires_at
+            ) VALUES (
+              ${id}, ${customerId}, 'awaiting_payment', 'Cliente Notificação',
+              '28680000', 'Rua Sintética', '1', 'Centro', 'Lumiar', 'RJ',
+              10000, 1000, 11000, now() + interval '15 minutes'
+            )
+          `;
+        const countOutbox = async (writer: Sql | TransactionSql, id: string) =>
+          (await writer<{ total: number }[]>`
+            SELECT count(*)::integer AS total
+            FROM transactional_email_outbox WHERE order_id = ${id}
+          `)[0]?.total;
+
+        await sql.begin(async (transaction) => {
+          await createOrder(transaction, orderId);
+          assert.equal(await countOutbox(transaction, orderId), 1);
+          assert.equal(await countOutbox(sql, orderId), 0);
+        });
+        // A aplicação pode cair após o commit: nenhum callback é necessário.
+        assert.equal(await countOutbox(sql, orderId), 1);
+        const database = drizzle({ client: sql, schema });
+        const queue = createTransactionalEmailQueue(database, "https://collab.example");
+        const processAccepted = () =>
+          processTransactionalEmailQueue({
+            queue,
+            transport: {
+              async send() {
+                return { providerMessageId: "synthetic-accepted" };
+              },
+            },
+          });
+        const reports = await Promise.all([processAccepted(), processAccepted()]);
+        assert.equal(reports[0].processed + reports[1].processed, 1);
+        assert.equal(reports[0].accepted + reports[1].accepted, 1);
+        const outbox = await sql<
+          { status: string; attempts_count: number }[]
+        >`
+          SELECT status, attempts_count
+          FROM transactional_email_outbox
+          WHERE order_id = ${orderId}
+        `;
+        assert.deepEqual(outbox[0], {
+          status: "accepted",
+          attempts_count: 1,
+        });
+        const attempts = await sql<{ id: string }[]>`
+          SELECT id FROM transactional_email_attempts
+          WHERE outbox_id = (
+            SELECT id FROM transactional_email_outbox WHERE order_id = ${orderId}
+          )
+        `;
+        assert.equal(attempts.length, 1);
+        await expectPostgresCode(
+          sql`
+            UPDATE transactional_email_attempts
+            SET result = 'ambiguous'
+            WHERE id = ${attempts[0]?.id}
+          `,
+          "23514",
+        );
+        const recipientColumns = await sql<{ total: number }[]>`
+          SELECT count(*)::integer AS total
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'transactional_email_outbox'
+            AND column_name IN ('recipient', 'recipient_email')
+        `;
+        assert.equal(recipientColumns[0]?.total, 0);
+
+        const rolledBackId = randomUUID();
+        await assert.rejects(
+          sql.begin(async (transaction) => {
+            await createOrder(transaction, rolledBackId);
+            assert.equal(await countOutbox(transaction, rolledBackId), 1);
+            throw new Error("rollback sintético");
+          }),
+          /rollback sintético/u,
+        );
+        const failedId = randomUUID();
+        await assert.rejects(
+          sql.begin(async (transaction) => {
+            await transaction`
+              CREATE FUNCTION test_fail_outbox_insert() RETURNS trigger
+              LANGUAGE plpgsql AS $$
+              BEGIN RAISE EXCEPTION 'falha sintética antes da fila'; END;
+              $$
+            `;
+            await transaction`
+              CREATE TRIGGER test_fail_outbox_insert
+              BEFORE INSERT ON transactional_email_outbox
+              FOR EACH ROW EXECUTE FUNCTION test_fail_outbox_insert()
+            `;
+            await createOrder(transaction, failedId);
+          }),
+          /falha sintética antes da fila/u,
+        );
+        for (const id of [rolledBackId, failedId]) {
+          const [persisted] = await sql<{ orders: number; history: number }[]>`
+            SELECT
+              (SELECT count(*)::integer FROM orders WHERE id = ${id}) AS orders,
+              (SELECT count(*)::integer FROM order_status_history WHERE order_id = ${id}) AS history
+          `;
+          assert.deepEqual(persisted, { orders: 0, history: 0 });
+          assert.equal(await countOutbox(sql, id), 0);
+        }
+
+        const missedId = randomUUID();
+        // Simula histórico persistido durante uma interrupção na captura.
+        await sql.begin(async (transaction) => {
+          await transaction`
+            ALTER TABLE order_status_history DISABLE TRIGGER order_status_history_enqueue_transactional_email
+          `;
+          await createOrder(transaction, missedId);
+          await transaction`
+            ALTER TABLE order_status_history ENABLE TRIGGER order_status_history_enqueue_transactional_email
+          `;
+        });
+        assert.equal(await countOutbox(sql, missedId), 0);
+        const recoveries = await Promise.all(
+          [database, database].map(reconcileMissingTransactionalEmails),
+        );
+        assert.deepEqual(recoveries.sort(), [0, 1]);
+        assert.equal(await countOutbox(sql, missedId), 1);
+        const [identity] = await sql<{ matches: boolean; status: string }[]>`
+          SELECT outbox.id = event.id AS matches, orders.status
+          FROM transactional_email_outbox outbox
+          JOIN collab_transactional_email_events event USING (order_status_history_id)
+          JOIN orders ON orders.id = outbox.order_id
+          WHERE outbox.order_id = ${missedId}
+        `;
+        assert.deepEqual(identity, { matches: true, status: "awaiting_payment" });
+
+        const processAmbiguous = () =>
+          processTransactionalEmailQueue({
+            queue,
+            transport: {
+              async send() {
+                throw new TransactionalEmailTransportError("ambiguous", "PROVIDER_RESPONSE_AMBIGUOUS");
+              },
+            },
+          });
+        assert.equal((await processAmbiguous()).failed, 1);
+        assert.equal(await reconcileMissingTransactionalEmails(database), 0);
+        assert.equal((await processAccepted()).processed, 0);
+        const [ambiguous] = await sql<{ status: string; attempts_count: number }[]>`
+          SELECT status, attempts_count FROM transactional_email_outbox WHERE order_id = ${missedId}
+        `;
+        assert.deepEqual(ambiguous, { status: "reconciliation_required", attempts_count: 1 });
       });
 
       await t.test("protege tentativas, webhooks e histórico de pagamento", async () => {
@@ -569,6 +756,73 @@ test(
           `,
           "23514",
         );
+
+        const database = drizzle({ client: sql, schema });
+        const observePayment = async (
+          status: "rejected" | "refunded",
+          confirmed: boolean,
+        ) => {
+          const input = {
+            notification: {
+              providerEventId: randomUUID(),
+              resourceId: "payment-1",
+              type: "payment" as const,
+              action: "payment.updated",
+              liveMode: false,
+            },
+            requestId: randomUUID(),
+            signatureSha256: "c".repeat(64),
+            payloadSha256: "d".repeat(64),
+          };
+          const event = await beginWebhookEvent(database, input);
+          assert.equal(event.duplicate, false);
+          await sql.begin(async (transaction) => {
+            await transaction`
+              INSERT INTO payment_status_events (
+                payment_attempt_id, webhook_event_id, source, provider_status,
+                normalized_status, amount_in_cents, currency, payload_sha256,
+                observed_at
+              ) VALUES (
+                ${attemptId}, ${event.id}, 'webhook', ${status},
+                ${status}::payment_attempt_status, 15000, 'BRL',
+                ${"e".repeat(64)}, now()
+              )
+            `;
+            if (confirmed) {
+              await transaction`
+                UPDATE payment_webhook_events
+                SET processing_status = 'processed', payment_attempt_id = ${attemptId},
+                  processed_at = now()
+                WHERE id = ${event.id}
+              `;
+            }
+          });
+          if (confirmed) {
+            const duplicate = await beginWebhookEvent(database, input);
+            assert.equal(duplicate.id, event.id);
+            assert.equal(duplicate.duplicate, true);
+            assert.equal(duplicate.processingStatus, "processed");
+          }
+        };
+        await observePayment("refunded", false);
+        assert.equal(await reconcileMissingTransactionalEmails(database), 0);
+        const [unconfirmed] = await sql<{ total: number }[]>`
+          SELECT count(*)::integer AS total FROM transactional_email_outbox
+          WHERE order_id = ${orderId} AND payment_status_event_id IS NOT NULL
+        `;
+        assert.equal(unconfirmed?.total, 0);
+        await observePayment("rejected", true);
+        await observePayment("rejected", true);
+        await observePayment("refunded", true);
+        const paymentNotifications = await sql<{ kind: string }[]>`
+          SELECT kind FROM transactional_email_outbox
+          WHERE order_id = ${orderId} AND payment_status_event_id IS NOT NULL
+          ORDER BY kind
+        `;
+        assert.deepEqual(paymentNotifications.map(({ kind }) => kind), [
+          "payment_not_completed",
+          "refund_confirmed",
+        ]);
 
         const concurrentOrderId = randomUUID();
         await sql`
@@ -3061,6 +3315,14 @@ test(
 
           await cancelCustomerOrder(database, customerId, created.orderId);
           await cancelCustomerOrder(database, customerId, created.orderId);
+          const cancellationNotifications = await sql<{ kind: string }[]>`
+            SELECT kind FROM transactional_email_outbox
+            WHERE order_id = ${created.orderId} ORDER BY kind
+          `;
+          assert.deepEqual(cancellationNotifications.map(({ kind }) => kind), [
+            "order_awaiting_payment",
+            "order_cancelled",
+          ]);
           const stockAfterCancel = await sql<{ available_quantity: number }[]>`
             SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
           `;
@@ -3093,16 +3355,26 @@ test(
           await sql`
             UPDATE product_variations SET available_quantity = 1 WHERE id = ${variation.id}
           `;
+          const quotedAt = new Date();
+          const trustedShipping = {
+            amountInCents: 0,
+            serviceId: "isolated-shipping",
+            quotedAt,
+            expiresAt: new Date(quotedAt.getTime() + 60 * 60_000),
+          };
           const concurrent = await Promise.allSettled([
-            createOrderReservation(database, customerId, {
-              ...request,
-              idempotencyKey: randomUUID(),
-            }),
-            createOrderReservation(database, otherCustomerId, {
-              addressId: otherAddressId,
-              idempotencyKey: randomUUID(),
-              items: request.items,
-            }),
+            createOrderReservation(
+              database,
+              customerId,
+              { ...request, idempotencyKey: randomUUID() },
+              { trustedShipping },
+            ),
+            createOrderReservation(
+              database,
+              otherCustomerId,
+              { addressId: otherAddressId, idempotencyKey: randomUUID(), items: request.items },
+              { trustedShipping },
+            ),
           ]);
           assert.deepEqual(
             concurrent.map((result) => result.status).sort(),
@@ -3122,6 +3394,31 @@ test(
             SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
           `;
           assert.equal(finalStock[0]?.available_quantity, 0);
+          const reserved = concurrent.find((result) => result.status === "fulfilled");
+          assert.ok(reserved);
+          const paidOrderId = reserved.value.orderId;
+          await confirmOrderPayment(database, paidOrderId, {
+            provider: "mercado_pago",
+            providerPaymentId: "integration-verified",
+            providerVerified: true,
+            amountInCents: unitPrice,
+            idempotencyKey: randomUUID(),
+            verifiedAt: new Date(),
+          });
+          for (const status of ["preparing_shipment", "shipped", "delivered"] as const) {
+            assert.deepEqual(await advanceAdminOrderStatus(database, paidOrderId, status), { changed: true });
+          }
+          const fulfillmentNotifications = await sql<{ kind: string }[]>`
+            SELECT kind FROM transactional_email_outbox
+            WHERE order_id = ${paidOrderId} ORDER BY kind
+          `;
+          assert.deepEqual(fulfillmentNotifications.map(({ kind }) => kind), [
+            "order_awaiting_payment",
+            "payment_confirmed",
+            "order_preparing",
+            "order_shipped",
+            "order_delivered",
+          ]);
         },
       );
 

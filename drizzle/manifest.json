@@ -40,6 +40,11 @@
       "id": "0007_collab_fiscal",
       "file": "0007_collab_fiscal.sql",
       "sha256": "a5e5faa22e1cb902e5c262e6d04030728fb4e6362deb52aa5508b91270e3f51c"
+    },
+    {
+      "id": "0008_collab_transactional_notifications",
+      "file": "0008_collab_transactional_notifications.sql",
+      "sha256": "ea330d00c1d4ca40f4fb4b6cc18bf4489b99215fdc212b3533f04a532079126c"
     }
   ]
 }

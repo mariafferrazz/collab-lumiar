@@ -16,6 +16,10 @@ import {
 import { productVariations } from "@/db/schema/inventory";
 import { shippingProfiles } from "@/db/schema/logistics";
 import { productImages } from "@/db/schema/media";
+import {
+  transactionalEmailAttempts,
+  transactionalEmailOutbox,
+} from "@/db/schema/notifications";
 
 test("mantém os estados de publicação previstos", () => {
   assert.deepEqual(productPublicationStatus.enumValues, [
@@ -163,6 +167,32 @@ test("protege documentos e eventos fiscais como trilha privada", () => {
     events.uniqueConstraints.some(
       (constraint) =>
         constraint.name === "fiscal_document_events_idempotency_unique",
+    ),
+  );
+});
+
+test("modela outbox idempotente e tentativas rastreáveis", () => {
+  const outbox = getTableConfig(transactionalEmailOutbox);
+  const attempts = getTableConfig(transactionalEmailAttempts);
+
+  assert.ok(
+    outbox.uniqueConstraints.some(
+      ({ name }) => name === "transactional_email_outbox_order_kind_unique",
+    ),
+  );
+  assert.ok(
+    outbox.checks.some(
+      ({ name }) => name === "transactional_email_outbox_single_source",
+    ),
+  );
+  assert.ok(
+    attempts.uniqueConstraints.some(
+      ({ name }) => name === "transactional_email_attempts_number_unique",
+    ),
+  );
+  assert.ok(
+    attempts.foreignKeys.every(
+      (foreignKey) => foreignKey.onDelete === "restrict",
     ),
   );
 });
