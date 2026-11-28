@@ -1,8 +1,7 @@
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/icons";
+import { collabInstagram } from "@/data/institutional-navigation";
 import { getLatestInstagramPosts } from "@/lib/server/instagram";
 import type { InstagramFeedResult, InstagramPost } from "@/types/instagram";
-
-const INSTAGRAM_PROFILE_URL = "https://www.instagram.com/lojacollablumiar/";
 
 const publicationDateFormatter = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -46,11 +45,11 @@ function InstagramProfileLink({ className = "" }: { className?: string }) {
   return (
     <a
       className={`button-primary ${className}`}
-      href={INSTAGRAM_PROFILE_URL}
+      href={collabInstagram.href}
       target="_blank"
       rel="noreferrer"
     >
-      Visitar @lojacollablumiar
+      Visitar {collabInstagram.label}
       <ArrowRightIcon className="size-4" />
     </a>
   );

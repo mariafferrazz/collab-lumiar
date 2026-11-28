@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/icons";
+import { institutionalPages } from "@/data/institutional-navigation";
 
 export const metadata: Metadata = {
   title: "Sobre a Collab",
@@ -123,9 +124,15 @@ export default function AboutPage() {
             Vamos conversar
           </h2>
           <p className="mt-4 text-sm leading-7 text-ink/65">
-            O canal oficial de contato será publicado após a definição da
-            operação. Nenhum endereço fictício é apresentado como real.
+            Consulte os canais disponíveis e a preparação do atendimento
+            comercial da COLLAB.
           </p>
+          <Link
+            className="mt-4 inline-block text-sm font-bold text-brand underline underline-offset-4"
+            href={institutionalPages.support.href}
+          >
+            Acessar atendimento
+          </Link>
         </article>
         <article
           id="redes"
@@ -151,9 +158,15 @@ export default function AboutPage() {
             Compra consciente
           </h2>
           <p className="mt-4 text-sm leading-7 text-ink/65">
-            Trocas, entregas, privacidade e termos serão definidos antes da
-            abertura comercial, sem textos jurídicos simulados.
+            Leia as versões preliminares das políticas. Elas estão em revisão
+            para a abertura comercial.
           </p>
+          <Link
+            className="mt-4 inline-block text-sm font-bold text-brand underline underline-offset-4"
+            href={institutionalPages.terms.href}
+          >
+            Ler os termos de uso
+          </Link>
         </article>
       </section>
 

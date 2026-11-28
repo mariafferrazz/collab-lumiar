@@ -104,6 +104,9 @@ fluxo centralizado para descoberta e compra.
 
 ### Pendente
 
+- revisão das páginas institucionais preliminares e confirmação dos dados do
+  fornecedor e dos canais, conforme o [checklist jurídico e comercial](docs/lancamento-legal.md);
+
 - validação visual do upload local pela proprietária com um arquivo autorizado;
 - bucket privado de produção e inventário autorizado de fotografias;
 - primeiro administrador em ambiente remoto autorizado;

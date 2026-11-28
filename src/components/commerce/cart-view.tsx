@@ -6,6 +6,7 @@ import { useState } from "react";
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { useCommerceValidation } from "@/components/commerce/use-commerce-validation";
 import { ShippingQuoteCalculator } from "@/components/shipping/shipping-quote-calculator";
+import { institutionalPages } from "@/data/institutional-navigation";
 import { formatPrice } from "@/lib/format";
 
 export function CartView({
@@ -241,6 +242,28 @@ export function CartView({
         <p className="mt-3 text-xs leading-5 text-brand" aria-live="polite">
           {storageError ?? checkoutNotice}
         </p>
+        <nav
+          aria-label="Informações para a compra"
+          className="mt-4 border-t border-ink/10 pt-4"
+        >
+          <ul className="flex flex-wrap gap-x-4 gap-y-3 text-sm">
+            {[
+              institutionalPages.delivery,
+              institutionalPages.returns,
+              institutionalPages.terms,
+              institutionalPages.privacy,
+            ].map(({ href, label }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  className="font-semibold text-brand underline underline-offset-4"
+                >
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </aside>
     </div>
   );
