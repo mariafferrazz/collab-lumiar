@@ -348,6 +348,11 @@ exclusivamente server-side. Nenhuma credencial de autenticação utiliza o prefi
 Os comandos de aplicação de migration possuem proteções adicionais e não fazem
 parte da rotina normal de desenvolvimento.
 
+A integração PostgreSQL exercita o ciclo comercial com clientes e provedores
+simulados. Para incluir o navegador, use o mesmo `COLLAB_NEXT_DIST_DIR` de um
+build isolado em modo `demo` e informe o executável local do Edge ou Chromium
+em `COLLAB_E2E_BROWSER` antes de executar `npm run test:integration:db`.
+
 > A divergência local da `0002` foi recuperada em um volume novo. O volume
 > original permanece preservado e não deve receber edição de ledger. Consulte o
 > [registro da reconciliação local](docs/local-database-reconciliation.md).

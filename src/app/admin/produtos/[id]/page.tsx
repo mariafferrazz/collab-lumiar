@@ -58,7 +58,7 @@ export default async function ProductDetailPage({
   const productCost = pricing.find((item) => item.cost.productId === id)?.cost;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <AdminBreadcrumbs
         items={[
           { label: "Administração", href: "/admin" },

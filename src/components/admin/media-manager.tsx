@@ -194,6 +194,8 @@ export function MediaManager(props: MediaManagerProps) {
         ) : null}
         <input
           accept="image/jpeg,image/png,image/webp"
+          aria-label="Selecionar imagens"
+          className="min-w-0"
           disabled={busy}
           multiple={props.target === "product"}
           onChange={(event) => void uploadFiles(event.target.files)}

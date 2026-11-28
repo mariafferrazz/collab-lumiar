@@ -90,7 +90,7 @@ export function AdminTextField({
       <input
         {...props}
         aria-describedby={errorId}
-        className="min-h-12 rounded-xl border border-border bg-background px-4 font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+        className="min-h-12 min-w-0 rounded-xl border border-border bg-background px-4 font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         name={name}
       />
       {hint ? (
@@ -121,7 +121,7 @@ export function AdminTextareaField({
       {label}
       <textarea
         aria-describedby={`${name}-error`}
-        className="rounded-xl border border-border bg-background px-4 py-3 font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+        className="min-w-0 rounded-xl border border-border bg-background px-4 py-3 font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         defaultValue={defaultValue ?? ""}
         name={name}
         required={required}
@@ -151,7 +151,7 @@ export function AdminSelectField({
       <select
         {...props}
         aria-describedby={`${name}-error`}
-        className="min-h-12 rounded-xl border border-border bg-background px-4 font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+        className="min-h-12 min-w-0 rounded-xl border border-border bg-background px-4 font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
         name={name}
       >
         {children}

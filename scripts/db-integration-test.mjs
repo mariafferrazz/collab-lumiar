@@ -100,21 +100,21 @@ async function discoverPublishedEndpoint(environment) {
 }
 
 function runIntegrationTests(environment) {
-  const tsxCli = path.resolve(
-    process.cwd(),
-    "node_modules",
-    "tsx",
-    "dist",
-    "cli.mjs",
-  );
-
+  const journeyOnly = process.argv.includes("--journey");
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [tsxCli, "--test", "tests/integration/postgres-migrations.test.ts"],
+      [
+        "--conditions=react-server",
+        "--import",
+        "tsx",
+        "--test",
+        ...(journeyOnly ? ["--test-only"] : []),
+        "tests/integration/postgres-migrations.test.ts",
+      ],
       {
         cwd: process.cwd(),
-        env: environment,
+        env: { ...environment, COLLAB_E2E_JOURNEY_ONLY: String(journeyOnly) },
         stdio: "inherit",
       },
     );
@@ -179,10 +179,15 @@ async function main() {
     process.exitCode = await runIntegrationTests({
       ...environment,
       COLLAB_TEST_DATABASE_URL: databaseUrl,
+      DATABASE_URL: databaseUrl,
+      NODE_ENV: "test",
+      AUTH_EMAIL_PROVIDER: "disabled",
+      AUTH_PUBLIC_SIGNUP_ENABLED: "false",
+      MERCADO_PAGO_CHECKOUT_ENABLED: "false",
     });
   } finally {
     const stop = dockerCompose(
-      ["down", "--volumes", "--remove-orphans", "--timeout", "5"],
+      ["down", "--remove-orphans", "--timeout", "5"],
       environment,
       "pipe",
     );

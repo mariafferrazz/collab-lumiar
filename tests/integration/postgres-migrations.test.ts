@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -58,7 +58,6 @@ import {
 } from "@/lib/notifications/repository";
 import { TransactionalEmailTransportError } from "@/lib/notifications/transport";
 import {
-  advanceAdminOrderStatus,
   cancelCustomerOrder,
   confirmOrderPayment,
   createOrderReservation,
@@ -68,11 +67,13 @@ import {
 import { OrderOperationError } from "@/lib/orders/types";
 import { beginWebhookEvent } from "@/lib/payments/repository";
 import {
+  assertIsolatedTestTarget,
   MigrationRunnerError,
   runMigrations,
 } from "../../scripts/lib/migration-runner";
 
 const databaseUrl = process.env.COLLAB_TEST_DATABASE_URL;
+const journeyOnly = process.env.COLLAB_E2E_JOURNEY_ONLY === "true";
 const integrationEnabled =
   process.env.DATABASE_ENVIRONMENT === "test" &&
   process.env.MIGRATION_TARGET === "isolated-postgres" &&
@@ -256,7 +257,7 @@ function readSessionCookie(response: Response): string {
     : [response.headers.get("set-cookie") ?? ""];
   const match = values
     .join(";")
-    .match(/(?:^|[;,]\s*)(collab\.session_token=[^;,\s]+)/u);
+    .match(/(?:^|[;,]\s*)((?:__Secure-)?collab\.session_token=[^;,\s]+)/u);
 
   assert.ok(match?.[1], "A sessão autenticada deve definir um cookie.");
   return match[1];
@@ -266,12 +267,15 @@ function readSessionCookie(response: Response): string {
 test(
   "migration e runner funcionam em PostgreSQL isolado",
   {
+    only: journeyOnly,
     skip: integrationEnabled
       ? false
       : "PostgreSQL descartável não foi provisionado.",
   },
   async (t) => {
+    if (journeyOnly) t.runOnly(true);
     assert.ok(databaseUrl);
+    assertIsolatedTestTarget(process.env.DATABASE_ENVIRONMENT, process.env.MIGRATION_TARGET, databaseUrl);
     const sql = postgres(databaseUrl, {
       max: 6,
       prepare: false,
@@ -3001,31 +3005,49 @@ test(
       );
 
       await t.test(
-        "reserva estoque e protege pedidos, snapshots e concorrência",
+        "liga conta, frete simulado, última unidade, webhook, entrega e conciliação",
+        { only: journeyOnly },
         async () => {
           await resetIsolatedDatabase(sql);
           await runMigrations(runnerOptions());
           const database = drizzle({ client: sql, schema });
-          const customerId = randomUUID();
-          const otherCustomerId = randomUUID();
-          const adminId = randomUUID();
-          await sql`
-            INSERT INTO "user" (id, name, email, email_verified, role)
-            VALUES
-              (${customerId}, 'Cliente Pedido', ${`order-${customerId}@example.com`}, true, 'CUSTOMER'),
-              (${otherCustomerId}, 'Outro Cliente', ${`order-${otherCustomerId}@example.com`}, true, 'CUSTOMER'),
-              (${adminId}, 'Admin Pedido', ${`order-${adminId}@example.com`}, true, 'ADMIN')
-          `;
-          const addressId = randomUUID();
-          const otherAddressId = randomUUID();
-          await sql`
-            INSERT INTO customer_addresses (
-              id, user_id, label, recipient_name, postal_code, street,
-              number, neighborhood, city, state_code, is_default
-            ) VALUES
-              (${addressId}, ${customerId}, 'Casa', 'Cliente Pedido', '28616000', 'Rua Original', '10', 'Centro', 'Lumiar', 'RJ', true),
-              (${otherAddressId}, ${otherCustomerId}, 'Casa', 'Outro Cliente', '28616000', 'Rua Vizinha', '20', 'Centro', 'Lumiar', 'RJ', true)
-          `;
+          const sessionSecret = randomBytes(32).toString("base64url");
+          const transport = new MemoryAuthEmailTransport();
+          const auth = createCollabAuth({
+            database,
+            baseURL: authBaseURL,
+            secret: sessionSecret,
+            emailTransport: transport,
+            publicSignupEnabled: false,
+            secureCookies: true,
+          });
+          async function fixtureAccount(name: string, role: "ADMIN" | "CUSTOMER", ipAddress: string) {
+            const email = `order-${randomUUID()}@example.invalid`;
+            const password = randomBytes(32).toString("base64url");
+            const { user } = await auth.api.createUser({
+              body: { name, email, password, role, data: { emailVerified: true } },
+            });
+            const response = await authRequest(auth, "/sign-in/email", { body: { email, password }, ipAddress });
+            assert.equal(response.status, 200);
+            return { id: user.id, cookie: readSessionCookie(response) };
+          }
+          const customer = await fixtureAccount("Cliente Pedido", "CUSTOMER", "192.0.2.21");
+          const other = await fixtureAccount("Outro Cliente", "CUSTOMER", "192.0.2.22");
+          const admin = await fixtureAccount("Admin Pedido", "ADMIN", "192.0.2.23");
+          assert.equal((await authRequest(auth, "/admin/list-users", { method: "GET", cookie: customer.cookie })).status, 403);
+          assert.equal((await authRequest(auth, "/admin/list-users", { method: "GET", cookie: admin.cookie })).status, 200);
+          const customerId = customer.id, otherCustomerId = other.id, adminId = admin.id;
+          async function addressFor(account: typeof customer, recipientName: string, street: string) {
+            await createCustomerAddress(database, account.id, {
+              label: "Casa", recipientName, postalCode: "28616000", street,
+              number: "10", complement: null, neighborhood: "Centro", city: "Lumiar", stateCode: "RJ", isDefault: true,
+            });
+            const selected = (await listDeliveryAddressOptions(database, account.id)).find(({ isDefault }) => isDefault);
+            assert.ok(selected?.id);
+            return selected.id;
+          }
+          const addressId = await addressFor(customer, "Cliente Pedido", "Rua Original");
+          const otherAddressId = await addressFor(other, "Outro Cliente", "Rua Vizinha");
 
           const artist = await createArtist(database, {
             artisticName: "Artista Pedido Isolado",
@@ -3355,13 +3377,8 @@ test(
           await sql`
             UPDATE product_variations SET available_quantity = 1 WHERE id = ${variation.id}
           `;
-          const quotedAt = new Date();
-          const trustedShipping = {
-            amountInCents: 0,
-            serviceId: "isolated-shipping",
-            quotedAt,
-            expiresAt: new Date(quotedAt.getTime() + 60 * 60_000),
-          };
+          const { mockShippingQuote, verifyPaymentJourney } = await import("./commerce-journey");
+          const trustedShipping = await mockShippingQuote();
           const concurrent = await Promise.allSettled([
             createOrderReservation(
               database,
@@ -3397,17 +3414,9 @@ test(
           const reserved = concurrent.find((result) => result.status === "fulfilled");
           assert.ok(reserved);
           const paidOrderId = reserved.value.orderId;
-          await confirmOrderPayment(database, paidOrderId, {
-            provider: "mercado_pago",
-            providerPaymentId: "integration-verified",
-            providerVerified: true,
-            amountInCents: unitPrice,
-            idempotencyKey: randomUUID(),
-            verifiedAt: new Date(),
-          });
-          for (const status of ["preparing_shipment", "shipped", "delivered"] as const) {
-            assert.deepEqual(await advanceAdminOrderStatus(database, paidOrderId, status), { changed: true });
-          }
+          const buyer = concurrent[0].status === "fulfilled" ? customer : other;
+          const nonBuyer = buyer.id === customer.id ? other : customer;
+          await verifyPaymentJourney(database, { orderId: paidOrderId, adminId, buyerId: buyer.id, otherId: nonBuyer.id, unitPrice, shipping: trustedShipping.amountInCents });
           const fulfillmentNotifications = await sql<{ kind: string }[]>`
             SELECT kind FROM transactional_email_outbox
             WHERE order_id = ${paidOrderId} ORDER BY kind
@@ -3415,10 +3424,24 @@ test(
           assert.deepEqual(fulfillmentNotifications.map(({ kind }) => kind), [
             "order_awaiting_payment",
             "payment_confirmed",
+            "payment_not_completed",
             "order_preparing",
             "order_shipped",
             "order_delivered",
+            "refund_confirmed",
           ]);
+          const [stockAfterRefund] = await sql<{ available_quantity: number }[]>`
+            SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
+          `;
+          assert.equal(stockAfterRefund?.available_quantity, 0);
+          assert.equal(transport.messages.length, 0);
+          if (process.env.COLLAB_E2E_BROWSER) {
+            const { runBrowserJourney } = await import("./browser-journey.mjs");
+            await runBrowserJourney({
+              databaseUrl, sessionSecret, orderId: paidOrderId, productId: product.id,
+              adminCookie: admin.cookie, buyerCookie: buyer.cookie, otherCookie: nonBuyer.cookie,
+            });
+          }
         },
       );
 

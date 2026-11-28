@@ -96,7 +96,7 @@ export default async function FinancialAdminPage({
   const { metrics } = dashboard;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <AdminBreadcrumbs
         items={[
           { label: "Administração", href: "/admin" },
@@ -118,12 +118,12 @@ export default async function FinancialAdminPage({
         <>
           <form
             action="/admin/financeiro"
-            className="grid gap-3 rounded-2xl border border-brand/12 bg-surface p-4 sm:grid-cols-2 xl:grid-cols-6"
+            className="grid grid-cols-1 gap-3 rounded-2xl border border-brand/12 bg-surface p-4 sm:grid-cols-2 xl:grid-cols-6"
           >
             <label className="grid gap-1 text-xs font-bold text-muted">
               De
               <input
-                className="min-h-11 rounded-xl border border-border bg-background px-3 font-normal"
+                className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="from"
                 type="date"
               />
@@ -131,7 +131,7 @@ export default async function FinancialAdminPage({
             <label className="grid gap-1 text-xs font-bold text-muted">
               Até
               <input
-                className="min-h-11 rounded-xl border border-border bg-background px-3 font-normal"
+                className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="to"
                 type="date"
               />
@@ -139,7 +139,7 @@ export default async function FinancialAdminPage({
             <label className="grid gap-1 text-xs font-bold text-muted">
               Situação
               <select
-                className="min-h-11 rounded-xl border border-border bg-background px-3 font-normal"
+                className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="status"
               >
                 <option value="">Todas</option>
@@ -153,7 +153,7 @@ export default async function FinancialAdminPage({
             <label className="grid gap-1 text-xs font-bold text-muted">
               Pedido (UUID)
               <input
-                className="min-h-11 rounded-xl border border-border bg-background px-3 font-normal"
+                className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="orderId"
                 type="search"
               />
@@ -161,7 +161,7 @@ export default async function FinancialAdminPage({
             <label className="grid gap-1 text-xs font-bold text-muted">
               Movimento
               <select
-                className="min-h-11 rounded-xl border border-border bg-background px-3 font-normal"
+                className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="movement"
               >
                 <option value="">Todos</option>
@@ -407,7 +407,7 @@ export default async function FinancialAdminPage({
         />
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">
           <h2 className="font-display text-3xl text-brand">
             Política comercial
