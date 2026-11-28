@@ -30,6 +30,10 @@ development pelo runner controlado.
   conciliação auditável, obrigações e registros manuais de repasse; foi aplicada
   somente ao PostgreSQL local após backup, restauração e ensaio pelo runner
   separado `local-financial-operations`;
+- `0007_collab_fiscal.sql` prepara configuração privada do emitente,
+  classificação opcional de produtos, rascunhos de documentos e eventos
+  fiscais auditáveis; foi aplicada somente ao PostgreSQL local com backup e
+  restauração validados;
 - `manifest.json` fixa ID, ordem e SHA-256 do arquivo SQL;
 - não existem dados pessoais, seeds, URLs ou credenciais;
 - não existe journal/snapshot do Drizzle Kit; o runner próprio mantém o ledger;

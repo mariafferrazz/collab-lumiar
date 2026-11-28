@@ -15,6 +15,7 @@ const ordersMigrationFile = "0004_collab_orders.sql";
 const paymentsMigrationFile = "0005_collab_mercado_pago.sql";
 const operationalFinancialMigrationFile =
   "0006_collab_financial_operations.sql";
+const fiscalMigrationFile = "0007_collab_fiscal.sql";
 
 interface MigrationManifest {
   formatVersion: number;
@@ -38,6 +39,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     ordersSql,
     paymentsSql,
     operationalFinancialSql,
+    fiscalSql,
     manifestContents,
   ] = await Promise.all([
     readFile(path.join(migrationsDirectory, catalogMigrationFile)),
@@ -47,6 +49,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     readFile(path.join(migrationsDirectory, ordersMigrationFile)),
     readFile(path.join(migrationsDirectory, paymentsMigrationFile)),
     readFile(path.join(migrationsDirectory, operationalFinancialMigrationFile)),
+    readFile(path.join(migrationsDirectory, fiscalMigrationFile)),
     readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
   ]);
   const manifest = JSON.parse(manifestContents) as MigrationManifest;
@@ -65,6 +68,7 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
         id: "0006_collab_financial_operations",
         file: operationalFinancialMigrationFile,
       },
+      { id: "0007_collab_fiscal", file: fiscalMigrationFile },
     ],
   );
   assert.equal(
@@ -98,6 +102,10 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
   assert.equal(
     manifest.migrations[6]?.sha256,
     createHash("sha256").update(operationalFinancialSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[7]?.sha256,
+    createHash("sha256").update(fiscalSql).digest("hex"),
   );
 });
 
@@ -288,6 +296,35 @@ test("migration financeira operacional é aditiva e protege repasses", async () 
     sql,
     /ACCESS_TOKEN|WEBHOOK_SECRET|DATABASE_URL|PASSWORD/iu,
   );
+});
+
+test("migration fiscal é aditiva, privada e não emite documentos", async () => {
+  const sql = await readMigration(fiscalMigrationFile);
+  const tableNames = [...sql.matchAll(/^CREATE TABLE "([^"]+)"/gmu)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(tableNames, [
+    "fiscal_settings",
+    "product_fiscal_profiles",
+    "fiscal_documents",
+    "fiscal_document_items",
+    "fiscal_document_events",
+  ]);
+  assert.match(sql, /fiscal_settings_validated_complete/u);
+  assert.match(sql, /product_fiscal_profiles_validated_complete/u);
+  assert.match(sql, /fiscal_documents_authorization_complete/u);
+  assert.match(sql, /fiscal document payment must belong to its order/u);
+  assert.match(sql, /fiscal snapshots and events are append-only/u);
+  assert.match(sql, /fiscal_documents_idempotency_unique/u);
+  assert.doesNotMatch(
+    sql,
+    /^\s*(?:INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER)\b/gimu,
+  );
+  assert.doesNotMatch(
+    sql,
+    /ACCESS_TOKEN|CERTIFICATE|PRIVATE_KEY|DATABASE_URL|PASSWORD/iu,
+  );
+  assert.doesNotMatch(sql, /SEFAZ|DANFE|<\?xml/iu);
 });
 
 test("preflight aceita somente marcador development com URL de loopback", () => {

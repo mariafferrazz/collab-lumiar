@@ -22,9 +22,15 @@ import {
   validateFinancialPolicyInput,
   validateProductFinancialPricingInput,
 } from "@/lib/financial/validation";
+import {
+  validateFiscalDocumentDraftInput,
+  validateFiscalSettingsInput,
+  validateProductFiscalProfileInput,
+} from "@/lib/fiscal/validation";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
+import { fiscalService } from "@/lib/server/fiscal";
 
 function text(formData: FormData, name: string): string {
   return String(formData.get(name) ?? "");
@@ -610,6 +616,103 @@ export async function recordFinancialPayoutAction(
       message: operation.idempotent
         ? "O repasse já havia sido registrado."
         : "Repasse manual registrado; nenhuma transferência foi iniciada.",
+    };
+  } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function saveFiscalSettingsAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const session = await requireAdminSession();
+  const result = validateFiscalSettingsInput({
+    legalName: formData.get("legalName"),
+    tradeName: formData.get("tradeName"),
+    cnpj: formData.get("cnpj"),
+    stateRegistration: formData.get("stateRegistration"),
+    municipalRegistration: formData.get("municipalRegistration"),
+    postalCode: formData.get("postalCode"),
+    street: formData.get("street"),
+    number: formData.get("number"),
+    complement: formData.get("complement"),
+    neighborhood: formData.get("neighborhood"),
+    city: formData.get("city"),
+    stateCode: formData.get("stateCode"),
+    taxRegimeCode: formData.get("taxRegimeCode"),
+    taxRegimeDescription: formData.get("taxRegimeDescription"),
+    defaultOperationNature: formData.get("defaultOperationNature"),
+    issuerProvider: formData.get("issuerProvider"),
+    issuerEnvironment: formData.get("issuerEnvironment"),
+    requestAccountingValidation: formData.get("requestAccountingValidation"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    await fiscalService.saveSettings(result.data, session.user.id);
+    revalidatePath("/admin/fiscal");
+    return {
+      status: "success",
+      message:
+        result.data.status === "pending_accounting_validation"
+          ? "Configuração salva como pendente de validação contábil."
+          : "Rascunho fiscal salvo sem ativar emissão.",
+    };
+  } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function saveProductFiscalProfileAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const session = await requireAdminSession();
+  const result = validateProductFiscalProfileInput({
+    productId: formData.get("productId"),
+    ncm: formData.get("ncm"),
+    cest: formData.get("cest"),
+    originCode: formData.get("originCode"),
+    defaultCfop: formData.get("defaultCfop"),
+    commercialUnit: formData.get("commercialUnit"),
+    additionalInformation: formData.get("additionalInformation"),
+    requestAccountingValidation: formData.get("requestAccountingValidation"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    await fiscalService.saveProductProfile(result.data, session.user.id);
+    revalidatePath("/admin/fiscal");
+    return {
+      status: "success",
+      message: "Classificação fiscal salva sem inferir códigos ou tributos.",
+    };
+  } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function createFiscalDocumentDraftAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const session = await requireAdminSession();
+  const result = validateFiscalDocumentDraftInput({
+    orderId: formData.get("orderId"),
+    documentType: formData.get("documentType"),
+    idempotencyKey: formData.get("idempotencyKey"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    const draft = await fiscalService.createDocumentDraft(
+      result.data,
+      session.user.id,
+    );
+    revalidatePath("/admin/fiscal");
+    return {
+      status: "success",
+      message: draft.idempotent
+        ? "O rascunho fiscal já havia sido preparado."
+        : "Rascunho preparado para conferência; nenhuma nota foi emitida.",
     };
   } catch (error) {
     return operationError(error);

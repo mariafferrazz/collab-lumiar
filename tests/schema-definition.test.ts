@@ -7,6 +7,12 @@ import { account, session, user, verification } from "@/db/schema/auth";
 import { customerAddresses } from "@/db/schema/customers";
 import { productPublicationStatus } from "@/db/schema/enums";
 import { productFinancialCosts } from "@/db/schema/financial";
+import {
+  fiscalDocumentEvents,
+  fiscalDocuments,
+  fiscalSettings,
+  productFiscalProfiles,
+} from "@/db/schema/fiscal";
 import { productVariations } from "@/db/schema/inventory";
 import { shippingProfiles } from "@/db/schema/logistics";
 import { productImages } from "@/db/schema/media";
@@ -118,5 +124,45 @@ test("exige alvo exclusivo e empacotamento válido na logística", () => {
   );
   assert.ok(
     checkNames.includes("shipping_profiles_separate_package_single_unit"),
+  );
+});
+
+test("mantém configuração e classificação fiscal explicitamente pendentes", () => {
+  const settings = getTableConfig(fiscalSettings);
+  const profiles = getTableConfig(productFiscalProfiles);
+
+  assert.ok(
+    settings.checks.some(
+      ({ name }) => name === "fiscal_settings_validated_complete",
+    ),
+  );
+  assert.ok(
+    profiles.checks.some(
+      ({ name }) => name === "product_fiscal_profiles_validated_complete",
+    ),
+  );
+});
+
+test("protege documentos e eventos fiscais como trilha privada", () => {
+  const documents = getTableConfig(fiscalDocuments);
+  const events = getTableConfig(fiscalDocumentEvents);
+
+  assert.ok(
+    documents.checks.some(
+      ({ name }) => name === "fiscal_documents_authorization_complete",
+    ),
+  );
+  assert.ok(
+    documents.indexes.some(
+      (index) =>
+        index.config.name === "fiscal_documents_active_order_type_unique" &&
+        index.config.unique,
+    ),
+  );
+  assert.ok(
+    events.uniqueConstraints.some(
+      (constraint) =>
+        constraint.name === "fiscal_document_events_idempotency_unique",
+    ),
   );
 });

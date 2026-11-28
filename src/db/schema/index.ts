@@ -5,6 +5,7 @@ export * from "@/db/schema/customers";
 export * from "@/db/schema/enums";
 export * from "@/db/schema/financial";
 export * from "@/db/schema/financial-operations";
+export * from "@/db/schema/fiscal";
 export * from "@/db/schema/inventory";
 export * from "@/db/schema/logistics";
 export * from "@/db/schema/media";

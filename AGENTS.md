@@ -105,6 +105,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   runner `local-financial-operations`, separado dos runners anteriores, após
   backup restaurado, ensaio descartável e autorização específica vinculada ao
   checksum da `0006`.
+- Não aplique `0007_collab_fiscal` automaticamente. Ela permanece somente
+  preparada até existir backup restaurado, ensaio descartável, runner separado
+  e autorização específica. Nunca use dados fiscais reais em testes ou ative
+  emissão sem fornecedor e validação contábil.
 - `persisted-local` aceita exclusivamente o PostgreSQL local identificado em
   `127.0.0.1:55432`. Prévia de rascunho exige `ADMIN`, execução por requisição,
   `noindex` e ausência de cache público ou mutações.

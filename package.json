@@ -41,6 +41,10 @@
     "db:backup:post-local-financial-operations": "tsx scripts/prepare-local-financial-operations.ts --post",
     "db:migrations:plan:local-financial-operations": "tsx scripts/db-migrate-local-financial-operations.ts --plan",
     "db:migrate:local-financial-operations": "tsx scripts/db-migrate-local-financial-operations.ts",
+    "db:prepare:local-fiscal": "tsx scripts/prepare-local-fiscal.ts",
+    "db:backup:post-local-fiscal": "tsx scripts/prepare-local-fiscal.ts --post",
+    "db:migrations:plan:local-fiscal": "tsx scripts/db-migrate-local-fiscal.ts --plan",
+    "db:migrate:local-fiscal": "tsx scripts/db-migrate-local-fiscal.ts",
     "db:migrate:development": "tsx --env-file=.env.local scripts/db-migrate-development.ts"
   },
   "dependencies": {

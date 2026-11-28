@@ -11,6 +11,7 @@ const adminNavigation = [
   { href: "/admin/estoque", label: "Estoque" },
   { href: "/admin/pedidos", label: "Pedidos" },
   { href: "/admin/financeiro", label: "Financeiro" },
+  { href: "/admin/fiscal", label: "Fiscal" },
 ];
 
 function AdminNavigation({ mobile = false }: { mobile?: boolean }) {

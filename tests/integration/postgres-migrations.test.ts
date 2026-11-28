@@ -293,6 +293,7 @@ test(
           "0004_collab_orders",
           "0005_collab_mercado_pago",
           "0006_collab_financial_operations",
+          "0007_collab_fiscal",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -304,6 +305,7 @@ test(
           "0004_collab_orders",
           "0005_collab_mercado_pago",
           "0006_collab_financial_operations",
+          "0007_collab_fiscal",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -330,6 +332,10 @@ test(
             "financial_payables",
             "financial_payouts",
             "financial_pricing_policies",
+            "fiscal_document_events",
+            "fiscal_document_items",
+            "fiscal_documents",
+            "fiscal_settings",
             "media_assets",
             "media_variants",
             "order_idempotency_keys",
@@ -341,6 +347,7 @@ test(
             "payment_webhook_events",
             "product_categories",
             "product_financial_costs",
+            "product_fiscal_profiles",
             "product_images",
             "product_media_links",
             "product_pricing_scenarios",
@@ -369,6 +376,7 @@ test(
             "collab_assert_product_publishable",
             "collab_prevent_category_cycle",
             "collab_prevent_financial_event_mutation",
+            "collab_prevent_fiscal_audit_mutation",
             "collab_prevent_order_append_only_mutation",
             "collab_prevent_payment_event_mutation",
             "collab_protect_approved_financial_configuration",
@@ -381,6 +389,8 @@ test(
             "collab_validate_financial_payable_mutation",
             "collab_validate_financial_payout",
             "collab_validate_financial_snapshot_mutation",
+            "collab_validate_fiscal_document_mutation",
+            "collab_validate_fiscal_settings_mutation",
             "collab_validate_order_item_snapshot",
             "collab_validate_order_transition",
             "collab_validate_payment_attempt_mutation",
@@ -403,7 +413,7 @@ test(
             AND NOT pg_trigger.tgisinternal
           ORDER BY pg_trigger.tgname
         `;
-        assert.equal(triggers.length, 55);
+        assert.equal(triggers.length, 62);
 
         const indexes = await sql<{ indexname: string }[]>`
           SELECT indexname
@@ -420,6 +430,9 @@ test(
         assert.ok(indexNames.has("payment_attempts_provider_payment_unique"));
         assert.ok(indexNames.has("financial_payables_artist_unique"));
         assert.ok(indexNames.has("financial_payouts_idempotency_unique"));
+        assert.ok(indexNames.has("fiscal_documents_idempotency_unique"));
+        assert.ok(indexNames.has("fiscal_documents_active_order_type_unique"));
+        assert.ok(indexNames.has("fiscal_document_events_idempotency_unique"));
 
         const constraints = await sql<{ type: string; total: number }[]>`
           SELECT contype AS type, count(*)::integer AS total
@@ -1010,6 +1023,248 @@ test(
                 AND category_id = ${categoryId}
             `;
           }),
+          "23514",
+        );
+      });
+
+      await t.test("protege preparação e auditoria fiscal sem emitir notas", async () => {
+        const actorRows = await sql<{ id: string }[]>`
+          SELECT id FROM "user" WHERE role = 'ADMIN' ORDER BY created_at LIMIT 1
+        `;
+        const actorId = actorRows[0]?.id;
+        assert.ok(actorId);
+        await expectPostgresCode(
+          sql`
+            INSERT INTO fiscal_settings (
+              legal_name, status, issuer_environment, updated_by_user_id
+            ) VALUES ('Incompleta', 'validated', 'disabled', ${actorId})
+          `,
+          "23514",
+        );
+        const setting = await sql<{ id: string }[]>`
+          INSERT INTO fiscal_settings (
+            status, issuer_environment, updated_by_user_id
+          ) VALUES ('incomplete', 'disabled', ${actorId})
+          RETURNING id
+        `;
+        await sql`
+          INSERT INTO product_fiscal_profiles (
+            product_id, status, ncm, cest, origin_code, default_cfop,
+            commercial_unit, updated_by_user_id
+          ) VALUES (
+            ${publishedProductId}, 'pending_accounting_validation', '00000000',
+            '0000000', '0', '5102', 'UN', ${actorId}
+          )
+        `;
+        const sourceRows = await sql<
+          {
+            scenario_id: string;
+            policy_code: string;
+            policy_version: number;
+            calculation_version: string;
+            product_id: string;
+            artist_id: string;
+            variation_id: string;
+            product_name: string;
+            artist_name: string;
+            sku: string;
+            unit_price_in_cents: number;
+          }[]
+        >`
+          SELECT scenario.id AS scenario_id, policy.code AS policy_code,
+            policy.version AS policy_version,
+            scenario.calculation_version AS calculation_version,
+            product.id AS product_id, artist.id AS artist_id,
+            variation.id AS variation_id,
+            product.name AS product_name, artist.artistic_name AS artist_name,
+            variation.sku AS sku,
+            scenario.final_merchandise_price_in_cents AS unit_price_in_cents
+          FROM product_pricing_scenarios scenario
+          INNER JOIN product_financial_costs cost ON cost.id = scenario.cost_id
+          INNER JOIN financial_pricing_policies policy ON policy.id = cost.policy_id
+          INNER JOIN products product ON product.id = cost.product_id
+          INNER JOIN artists artist ON artist.id = product.artist_id
+          INNER JOIN product_variations variation ON variation.product_id = product.id
+          WHERE product.id = ${publishedProductId}
+            AND variation.id = ${defaultVariationId}
+            AND scenario.status = 'validated'
+          LIMIT 1
+        `;
+        const source = sourceRows[0];
+        assert.ok(source);
+        const eligibilityRows = await sql<
+          {
+            product_published: boolean;
+            artist_active: boolean;
+            variation_active: boolean;
+            scenario_validated: boolean;
+            scenario_default: boolean;
+            scenario_price_matches: boolean;
+            catalog_price_matches: boolean;
+            product_name_matches: boolean;
+            artist_name_matches: boolean;
+            sku_matches: boolean;
+            policy_code_matches: boolean;
+            policy_version_matches: boolean;
+            calculation_version_matches: boolean;
+          }[]
+        >`
+          SELECT
+            product.publication_status = 'published' AS product_published,
+            artist.is_active AS artist_active,
+            variation.is_active AS variation_active,
+            scenario.status = 'validated' AS scenario_validated,
+            scenario.is_default AS scenario_default,
+            scenario.final_merchandise_price_in_cents = ${source.unit_price_in_cents} AS scenario_price_matches,
+            coalesce(variation.specific_price_in_cents, product.price_in_cents) = ${source.unit_price_in_cents} AS catalog_price_matches,
+            product.name = ${source.product_name} AS product_name_matches,
+            artist.artistic_name = ${source.artist_name} AS artist_name_matches,
+            variation.sku = ${source.sku} AS sku_matches,
+            policy.code = ${source.policy_code} AS policy_code_matches,
+            policy.version = ${source.policy_version} AS policy_version_matches,
+            scenario.calculation_version = ${source.calculation_version} AS calculation_version_matches
+          FROM product_variations variation
+          INNER JOIN products product ON product.id = variation.product_id
+          INNER JOIN artists artist ON artist.id = product.artist_id
+          INNER JOIN product_financial_costs cost ON cost.product_id = product.id
+          INNER JOIN product_pricing_scenarios scenario ON scenario.cost_id = cost.id
+          INNER JOIN financial_pricing_policies policy ON policy.id = cost.policy_id
+          WHERE product.id = ${source.product_id}
+            AND variation.id = ${source.variation_id}
+            AND artist.id = ${source.artist_id}
+            AND scenario.id = ${source.scenario_id}
+        `;
+        assert.ok(
+          eligibilityRows[0] &&
+            Object.values(eligibilityRows[0]).every((value) => value === true),
+          JSON.stringify(eligibilityRows[0]),
+        );
+        const customerId = randomUUID();
+        const orderId = randomUUID();
+        const orderItemId = randomUUID();
+        const paymentAttemptId = randomUUID();
+        const documentId = randomUUID();
+        const idempotencyKey = randomUUID();
+        await sql`
+          INSERT INTO "user" (id, name, email, email_verified, role)
+          VALUES (
+            ${customerId}, 'Cliente Fiscal',
+            ${`fiscal-customer-${customerId}@example.invalid`}, true, 'CUSTOMER'
+          )
+        `;
+        await sql`
+          INSERT INTO orders (
+            id, customer_user_id, status, recipient_name, postal_code,
+            street, number, neighborhood, city, state_code, country_code,
+            merchandise_subtotal_in_cents, shipping_amount_in_cents,
+            total_amount_in_cents, payment_provider, payment_reference, paid_at
+          ) VALUES (
+            ${orderId}, ${customerId}, 'paid', 'Cliente Fiscal', '28680000',
+            'Rua Fiscal', '1', 'Centro', 'Nova Friburgo', 'RJ', 'BR',
+            14001, 999, 15000, 'mercado_pago', ${`fiscal-${orderId}`}, now()
+          )
+        `;
+        await sql`
+          INSERT INTO order_items (
+            id, order_id, product_id, variation_id, artist_id,
+            pricing_scenario_id, product_name, artist_name, sku,
+            variation_snapshot, financial_policy_code,
+            financial_policy_version, financial_calculation_version,
+            quantity, unit_price_in_cents, subtotal_in_cents
+          ) VALUES (
+            ${orderItemId}, ${orderId}, ${source.product_id},
+            ${source.variation_id}, ${source.artist_id}, ${source.scenario_id},
+            ${source.product_name}, ${source.artist_name}, ${source.sku},
+            (SELECT jsonb_build_object(
+              'color', color, 'size', size, 'characteristics', characteristics
+            ) FROM product_variations WHERE id = ${source.variation_id}),
+            ${source.policy_code}, ${source.policy_version},
+            ${source.calculation_version}, 1, ${source.unit_price_in_cents},
+            ${source.unit_price_in_cents}
+          )
+        `;
+        await sql`
+          INSERT INTO payment_attempts (
+            id, order_id, idempotency_key, request_sha256, environment,
+            status, preference_id, checkout_url, provider_payment_id,
+            amount_in_cents, expires_at
+          ) VALUES (
+            ${paymentAttemptId}, ${orderId}, ${randomUUID()}, ${"b".repeat(64)},
+            'test', 'approved', ${`pref-${paymentAttemptId}`},
+            'https://example.invalid/checkout', ${`pay-${paymentAttemptId}`},
+            15000, now() + interval '15 minutes'
+          )
+        `;
+        await sql`
+          INSERT INTO fiscal_documents (
+            id, order_id, fiscal_setting_id, payment_attempt_id,
+            document_type, idempotency_key, created_by_user_id,
+            updated_by_user_id
+          ) VALUES (
+            ${documentId}, ${orderId}, ${setting[0]?.id}, ${paymentAttemptId},
+            'nfe', ${idempotencyKey}, ${actorId}, ${actorId}
+          )
+        `;
+        await sql`
+          INSERT INTO fiscal_document_items (
+            fiscal_document_id, order_item_id, product_id, artist_id,
+            product_name, artist_name, sku, quantity, unit_amount_in_cents,
+            total_amount_in_cents, artist_cost_in_cents, ncm, cest,
+            origin_code, cfop, commercial_unit
+          ) VALUES (
+            ${documentId}, ${orderItemId}, ${publishedProductId}, ${artistId},
+            ${source.product_name}, ${source.artist_name}, ${source.sku}, 1,
+            14001, 14001, 10000, '00000000', '0000000', '0', '5102', 'UN'
+          )
+        `;
+        const eventRows = await sql<{ id: string }[]>`
+          INSERT INTO fiscal_document_events (
+            fiscal_document_id, kind, source, previous_status, next_status,
+            actor_user_id, idempotency_key, payload_sha256, occurred_at
+          ) VALUES (
+            ${documentId}, 'draft_created', 'admin', NULL, 'draft', ${actorId},
+            ${`draft:${idempotencyKey}`}, ${"c".repeat(64)}, now()
+          ) RETURNING id
+        `;
+        await expectPostgresCode(
+          sql`
+            INSERT INTO fiscal_documents (
+              order_id, fiscal_setting_id, payment_attempt_id, document_type,
+              idempotency_key, created_by_user_id, updated_by_user_id
+            ) VALUES (
+              ${orderId}, ${setting[0]?.id}, ${paymentAttemptId}, 'nfe',
+              ${idempotencyKey}, ${actorId}, ${actorId}
+            )
+          `,
+          "23505",
+        );
+        await sql`
+          UPDATE fiscal_documents SET status = 'pending_submission'
+          WHERE id = ${documentId}
+        `;
+        await sql`
+          UPDATE fiscal_documents SET status = 'submitted'
+          WHERE id = ${documentId}
+        `;
+        await expectPostgresCode(
+          sql`
+            UPDATE fiscal_documents SET status = 'authorized'
+            WHERE id = ${documentId}
+          `,
+          "23514",
+        );
+        await expectPostgresCode(
+          sql`
+            UPDATE fiscal_document_events SET kind = 'error'
+            WHERE id = ${eventRows[0]?.id ?? randomUUID()}
+          `,
+          "23514",
+        );
+        await expectPostgresCode(
+          sql`
+            UPDATE fiscal_document_items SET artist_cost_in_cents = 1
+            WHERE fiscal_document_id = ${documentId}
+          `,
           "23514",
         );
       });

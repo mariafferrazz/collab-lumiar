@@ -68,6 +68,9 @@ fluxo centralizado para descoberta e compra.
 - módulo financeiro administrativo com custo do artista, adicional fixo de 40%,
   divisão igualitária, regras versionadas de encargos e validação explícita,
   revisado contra um clone descartável de backup antes da migration remota;
+- estrutura fiscal administrativa preparada para configuração do emitente,
+  classificação opcional de produtos, rascunhos vinculados a pedidos e trilha
+  auditável, sem emissor conectado, cálculo tributário ou emissão habilitada;
 - ambiente persistente de pré-visualização administrativa, isolado em
   PostgreSQL 18 local e com provisionamento seguro do primeiro `ADMIN`;
 - vitrine integrada ao catálogo local persistido, com produtos publicados,
@@ -170,20 +173,22 @@ preflight e autorização explícita.
 O modelo foi desenhado para PostgreSQL com valores monetários em centavos,
 estoque não negativo, unidades físicas padronizadas e auditoria temporal.
 
-| Tabela                | Responsabilidade                                  |
-| --------------------- | ------------------------------------------------- |
-| `artists`             | Perfil e estado dos artistas                      |
-| `categories`          | Taxonomia hierárquica do catálogo                 |
-| `products`            | Conteúdo, preço e publicação dos produtos         |
-| `product_categories`  | Associação N:N entre produtos e categorias        |
-| `product_variations`  | SKU, atributos, preço opcional e estoque          |
-| `product_images`      | Imagens, texto alternativo e ordenação            |
-| `shipping_profiles`   | Peso e dimensões de item e embalagem              |
-| `customer_addresses`  | Contrato futuro de endereços para autenticação    |
-| `financial_*`         | Políticas, encargos, custos, cenários e auditoria |
-| `media_*`             | Ativos privados, variantes, estado e checksums    |
-| `artist_images`       | Perfil/apresentação e texto alternativo           |
-| `product_media_links` | Vínculo da galeria ao ativo processado            |
+| Tabela                    | Responsabilidade                                    |
+| ------------------------- | --------------------------------------------------- |
+| `artists`                 | Perfil e estado dos artistas                        |
+| `categories`              | Taxonomia hierárquica do catálogo                   |
+| `products`                | Conteúdo, preço e publicação dos produtos           |
+| `product_categories`      | Associação N:N entre produtos e categorias          |
+| `product_variations`      | SKU, atributos, preço opcional e estoque            |
+| `product_images`          | Imagens, texto alternativo e ordenação              |
+| `shipping_profiles`       | Peso e dimensões de item e embalagem                |
+| `customer_addresses`      | Contrato futuro de endereços para autenticação      |
+| `financial_*`             | Políticas, encargos, custos, cenários e auditoria   |
+| `media_*`                 | Ativos privados, variantes, estado e checksums      |
+| `artist_images`           | Perfil/apresentação e texto alternativo             |
+| `product_media_links`     | Vínculo da galeria ao ativo processado              |
+| `fiscal_*`                | Configuração, documentos e eventos fiscais privados |
+| `product_fiscal_profiles` | Classificação opcional pendente de validação        |
 
 A migration inicial inclui PKs, FKs, checks, índices, funções e triggers para
 hierarquia de categorias, publicação consistente, estoque, imagens e logística.
@@ -201,6 +206,10 @@ aplicada uma única vez pelo runner protegido somente ao PostgreSQL local
 persistente; o backup pós-migration também foi restaurado e comparado. A
 migration permanece ausente dos bancos remotos. Consulte
 [armazenamento de imagens](docs/media-storage.md).
+
+A `0007_collab_fiscal` é aditiva e foi aplicada somente ao PostgreSQL local
+persistente pelo procedimento controlado. Ela não autoriza emissão, cálculo de
+tributos, certificado digital ou comunicação com autoridades fiscais.
 
 ## Integrações
 

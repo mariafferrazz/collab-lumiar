@@ -181,3 +181,62 @@ export type FinancialBeneficiaryKind =
   (typeof financialBeneficiaryKind.enumValues)[number];
 export type FinancialPayableStatus =
   (typeof financialPayableStatus.enumValues)[number];
+
+export const fiscalConfigurationStatus = pgEnum("fiscal_configuration_status", [
+  "incomplete",
+  "pending_accounting_validation",
+  "validated",
+]);
+
+export const fiscalIssuerEnvironment = pgEnum("fiscal_issuer_environment", [
+  "disabled",
+  "homologation",
+  "production",
+]);
+
+export const fiscalDocumentType = pgEnum("fiscal_document_type", [
+  "nfe",
+  "nfce",
+  "nfse",
+  "other",
+]);
+
+export const fiscalDocumentStatus = pgEnum("fiscal_document_status", [
+  "draft",
+  "pending_submission",
+  "submitted",
+  "authorized",
+  "rejected",
+  "cancellation_pending",
+  "cancelled",
+  "error",
+]);
+
+export const fiscalDocumentEventKind = pgEnum("fiscal_document_event_kind", [
+  "draft_created",
+  "submission_requested",
+  "submitted",
+  "authorized",
+  "rejected",
+  "cancellation_requested",
+  "cancelled",
+  "error",
+  "file_registered",
+]);
+
+export const fiscalDocumentEventSource = pgEnum(
+  "fiscal_document_event_source",
+  ["admin", "issuer"],
+);
+
+export type FiscalConfigurationStatus =
+  (typeof fiscalConfigurationStatus.enumValues)[number];
+export type FiscalIssuerEnvironment =
+  (typeof fiscalIssuerEnvironment.enumValues)[number];
+export type FiscalDocumentType = (typeof fiscalDocumentType.enumValues)[number];
+export type FiscalDocumentStatus =
+  (typeof fiscalDocumentStatus.enumValues)[number];
+export type FiscalDocumentEventKind =
+  (typeof fiscalDocumentEventKind.enumValues)[number];
+export type FiscalDocumentEventSource =
+  (typeof fiscalDocumentEventSource.enumValues)[number];

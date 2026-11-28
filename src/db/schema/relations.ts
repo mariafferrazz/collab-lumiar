@@ -11,6 +11,13 @@ import {
   productFinancialCosts,
   productPricingScenarios,
 } from "@/db/schema/financial";
+import {
+  fiscalDocumentEvents,
+  fiscalDocumentItems,
+  fiscalDocuments,
+  fiscalSettings,
+  productFiscalProfiles,
+} from "@/db/schema/fiscal";
 import { productVariations } from "@/db/schema/inventory";
 import { shippingProfiles } from "@/db/schema/logistics";
 import {
@@ -371,6 +378,87 @@ export const financialAuditEventsRelations = relations(
   ({ one }) => ({
     actor: one(user, {
       fields: [financialAuditEvents.actorUserId],
+      references: [user.id],
+    }),
+  }),
+);
+
+export const fiscalSettingsRelations = relations(
+  fiscalSettings,
+  ({ one, many }) => ({
+    updatedBy: one(user, {
+      fields: [fiscalSettings.updatedByUserId],
+      references: [user.id],
+    }),
+    documents: many(fiscalDocuments),
+  }),
+);
+
+export const productFiscalProfilesRelations = relations(
+  productFiscalProfiles,
+  ({ one }) => ({
+    product: one(products, {
+      fields: [productFiscalProfiles.productId],
+      references: [products.id],
+    }),
+    updatedBy: one(user, {
+      fields: [productFiscalProfiles.updatedByUserId],
+      references: [user.id],
+    }),
+  }),
+);
+
+export const fiscalDocumentsRelations = relations(
+  fiscalDocuments,
+  ({ one, many }) => ({
+    order: one(orders, {
+      fields: [fiscalDocuments.orderId],
+      references: [orders.id],
+    }),
+    setting: one(fiscalSettings, {
+      fields: [fiscalDocuments.fiscalSettingId],
+      references: [fiscalSettings.id],
+    }),
+    paymentAttempt: one(paymentAttempts, {
+      fields: [fiscalDocuments.paymentAttemptId],
+      references: [paymentAttempts.id],
+    }),
+    items: many(fiscalDocumentItems),
+    events: many(fiscalDocumentEvents),
+  }),
+);
+
+export const fiscalDocumentItemsRelations = relations(
+  fiscalDocumentItems,
+  ({ one }) => ({
+    document: one(fiscalDocuments, {
+      fields: [fiscalDocumentItems.fiscalDocumentId],
+      references: [fiscalDocuments.id],
+    }),
+    orderItem: one(orderItems, {
+      fields: [fiscalDocumentItems.orderItemId],
+      references: [orderItems.id],
+    }),
+    product: one(products, {
+      fields: [fiscalDocumentItems.productId],
+      references: [products.id],
+    }),
+    artist: one(artists, {
+      fields: [fiscalDocumentItems.artistId],
+      references: [artists.id],
+    }),
+  }),
+);
+
+export const fiscalDocumentEventsRelations = relations(
+  fiscalDocumentEvents,
+  ({ one }) => ({
+    document: one(fiscalDocuments, {
+      fields: [fiscalDocumentEvents.fiscalDocumentId],
+      references: [fiscalDocuments.id],
+    }),
+    actor: one(user, {
+      fields: [fiscalDocumentEvents.actorUserId],
       references: [user.id],
     }),
   }),
