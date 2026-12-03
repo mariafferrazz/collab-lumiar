@@ -126,17 +126,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Existe uma única conta recebedora. O cliente paga 100% à conta comercial; o
   gateway nunca divide a cobrança entre proprietária, organizadora e artistas.
-- O custo do artista é o valor integral acordado que será devido após uma venda
-  legitimamente concluída. Ele não é descontado das participações comerciais.
-- O adicional comercial é exatamente 40% do custo do artista. Metade desse
-  adicional pertence à proprietária e metade à organizadora; qualquer centavo
-  indivisível permanece como resíduo auditável, sem favorecimento automático.
-- Taxas de pagamento e tributos ficam fora do custo e do adicional de 40%.
-  Calcule gross-up conforme a base real, vigência e escopo aprovados; nunca
-  invente alíquotas nem duplique uma taxa fixa por pedido em cada item.
-- Frete é separado da mercadoria e das participações. Se um encargo incidir
-  sobre o total com frete, registre essa incidência sem reduzir silenciosamente
-  custo ou participações.
+- Para novos pedidos, preserve o valor-base devido ao artista. O preço da
+  mercadoria é o valor-base acrescido de 40%, com frete cotado e cobrado à parte.
+- Deduza da margem de 40% taxas do vendedor, retenções, tributos adicionais
+  apurados e despesas da loja aplicáveis, uma vez por encargo. Confira o
+  líquido recebido separadamente. A margem restante é dividida igualmente.
+  Registre eventual centavo indivisível como resíduo auditável.
+- Mantenha pendente a apuração tributária sem evidência. Encaminhe margem
+  insuficiente, divergência ou reembolso à conciliação manual. Preserve os
+  snapshots e repasses legados e a versão financeira de cada pedido.
 - Previsão não equivale a venda, recebimento, saldo disponível ou repasse.
   Antes de automatizar valores definitivos, exija configuração e validação
   humana das regras comerciais, tributárias e de fechamento.

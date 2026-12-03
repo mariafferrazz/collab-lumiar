@@ -100,7 +100,8 @@ async function discoverPublishedEndpoint(environment) {
 }
 
 function runIntegrationTests(environment) {
-  const journeyOnly = process.argv.includes("--journey");
+  const authOnly = process.argv.includes("--auth");
+  const journeyOnly = !authOnly && process.argv.includes("--journey");
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
@@ -110,7 +111,9 @@ function runIntegrationTests(environment) {
         "tsx",
         "--test",
         ...(journeyOnly ? ["--test-only"] : []),
-        "tests/integration/postgres-migrations.test.ts",
+        authOnly
+          ? "tests/integration/auth-passwords.test.ts"
+          : "tests/integration/postgres-migrations.test.ts",
       ],
       {
         cwd: process.cwd(),

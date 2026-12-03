@@ -11,6 +11,8 @@ import {
   productImages,
   productMediaLinks,
 } from "@/db/schema/media";
+import { visibleLocalProduct } from "@/lib/catalog/public-catalog-repository";
+import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
 import {
   MEDIA_LOCAL_CAPACITY_BYTES,
   MediaOperationError,
@@ -312,16 +314,27 @@ export async function readMediaVariant(input: {
     sql`${mediaVariants.kind}::text = ${input.kind}`,
   ];
   if (input.access === "public") {
+    const productVisibility =
+      resolvePublicCatalogSource(process.env) === "persisted-local"
+        ? sql`${visibleLocalProduct}
+          AND EXISTS (
+            SELECT 1 FROM pg_database
+            WHERE datname = current_database()
+              AND shobj_description(oid, 'pg_database') = 'COLLAB_LOCAL_DEVELOPMENT_DATABASE'
+              AND current_setting('server_version_num')::integer BETWEEN 180000 AND 189999
+          )`
+        : sql`${products.publicationStatus} = 'published'
+          AND ${products.publishedAt} IS NOT NULL`;
     conditions.push(sql`(
       EXISTS (
         SELECT 1
         FROM product_media_links public_link
         JOIN product_images public_image ON public_image.id = public_link.product_image_id
-        JOIN products public_product ON public_product.id = public_image.product_id
+        JOIN products ON products.id = public_image.product_id
+        JOIN artists ON artists.id = products.artist_id
         WHERE public_link.media_asset_id = media_assets.id
-          AND media_assets.product_id = public_product.id
-          AND public_product.publication_status = 'published'
-          AND public_product.published_at IS NOT NULL
+          AND media_assets.product_id = products.id
+          AND ${productVisibility}
           AND media_variants.kind IN ('card', 'gallery', 'large')
       ) OR EXISTS (
         SELECT 1

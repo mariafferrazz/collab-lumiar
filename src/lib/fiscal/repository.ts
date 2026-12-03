@@ -4,8 +4,10 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type * as schema from "@/db/schema";
+import { user } from "@/db/schema/auth";
 import { products } from "@/db/schema/catalog";
 import {
+  financialAuditEvents,
   productFinancialCosts,
   productPricingScenarios,
 } from "@/db/schema/financial";
@@ -20,10 +22,12 @@ import { orderItems, orders } from "@/db/schema/orders";
 import { paymentAttempts } from "@/db/schema/payments";
 import { AdminOperationError } from "@/lib/admin/types";
 import type { FiscalIssuerAuthorization } from "@/lib/fiscal/issuer";
-import type {
-  FiscalDocumentDraftInput,
-  FiscalSettingsInput,
-  ProductFiscalProfileInput,
+import {
+  type FiscalDocumentDraftInput,
+  type FiscalSettingsInput,
+  type FiscalSettingsReviewInput,
+  type ProductFiscalProfileInput,
+  validateFiscalSettingsReviewInput,
 } from "@/lib/fiscal/validation";
 
 export type FiscalDatabase = PostgresJsDatabase<typeof schema>;
@@ -52,6 +56,7 @@ export async function fiscalSchemaAvailable(
   const rows = await database.execute<{ ready: boolean }>(sql`
     SELECT
       to_regclass('public.fiscal_settings') IS NOT NULL
+      AND to_regclass('public.financial_audit_events') IS NOT NULL
       AND to_regclass('public.product_fiscal_profiles') IS NOT NULL
       AND to_regclass('public.fiscal_documents') IS NOT NULL
       AND to_regclass('public.fiscal_document_items') IS NOT NULL
@@ -60,11 +65,97 @@ export async function fiscalSchemaAvailable(
   return rows[0]?.ready === true;
 }
 
+type FiscalSettings = typeof fiscalSettings.$inferSelect;
+
+const fiscalReviewActions = {
+  approved: "fiscal.settings_approved",
+  rejected: "fiscal.settings_rejected",
+} as const;
+
+function fiscalSettingsRevision(settings: FiscalSettings): string {
+  return payloadSha256(
+    Object.entries(settings).sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0,
+    ),
+  );
+}
+
+async function readFiscalSettingsReview(
+  database: Pick<FiscalDatabase, "select">,
+  settings: FiscalSettings,
+  revision: string,
+) {
+  const decision =
+    settings.status === "validated"
+      ? "approved"
+      : settings.status === "incomplete"
+        ? "rejected"
+        : null;
+  if (!decision) return null;
+  const [event] = await database
+    .select({
+      details: financialAuditEvents.details,
+      recordedBy: user.name,
+      recordedAt: financialAuditEvents.createdAt,
+    })
+    .from(financialAuditEvents)
+    .innerJoin(user, eq(user.id, financialAuditEvents.actorUserId))
+    .where(
+      and(
+        eq(financialAuditEvents.entityType, "fiscal_settings"),
+        eq(financialAuditEvents.entityId, settings.id),
+        eq(financialAuditEvents.action, fiscalReviewActions[decision]),
+        eq(sql<string>`${financialAuditEvents.details}->>'revision'`, revision),
+      ),
+    )
+    .orderBy(desc(financialAuditEvents.createdAt))
+    .limit(1);
+  if (!event) return null;
+  const review = validateFiscalSettingsReviewInput({
+    ...event.details,
+    decision,
+    revision,
+  });
+  if (!review.success) return null;
+  return {
+    ...review.data,
+    recordedBy: event.recordedBy,
+    recordedAt: event.recordedAt,
+  };
+}
+
+// The shared lock keeps approval consistent with financial writes and fiscal edits.
+export async function hasApprovedFiscalSettings(
+  transaction: Pick<FiscalDatabase, "execute" | "select">,
+): Promise<boolean> {
+  if (!(await fiscalSchemaAvailable(transaction))) return false;
+  const [settings] = await transaction
+    .select()
+    .from(fiscalSettings)
+    .where(
+      and(
+        eq(fiscalSettings.scope, "primary"),
+        eq(fiscalSettings.status, "validated"),
+      ),
+    )
+    .limit(1)
+    .for("share");
+  if (settings?.status !== "validated") return false;
+  const review = await readFiscalSettingsReview(
+    transaction,
+    settings,
+    fiscalSettingsRevision(settings),
+  );
+  return review?.decision === "approved";
+}
+
 export async function getFiscalDashboard(database: FiscalDatabase) {
   if (!(await fiscalSchemaAvailable(database))) {
     return {
       available: false as const,
       settings: null,
+      settingsRevision: null,
+      settingsReview: null,
       products: [],
       ordersWithoutDocument: [],
       documents: [],
@@ -144,15 +235,22 @@ export async function getFiscalDashboard(database: FiscalDatabase) {
     ]);
 
   const settings = settingsRows[0] ?? null;
+  const settingsRevision = settings ? fiscalSettingsRevision(settings) : null;
+  const settingsReview =
+    settings && settingsRevision
+      ? await readFiscalSettingsReview(database, settings, settingsRevision)
+      : null;
   return {
     available: true as const,
     settings,
+    settingsRevision,
+    settingsReview,
     products: productRows,
     ordersWithoutDocument: pendingOrders,
     documents,
     events,
     metrics: {
-      configurationPending: settings?.status === "validated" ? 0 : 1,
+      configurationPending: settingsReview?.decision === "approved" ? 0 : 1,
       productsPending: productRows.filter(
         ({ fiscalStatus }) => fiscalStatus !== "validated",
       ).length,
@@ -193,6 +291,75 @@ export async function saveFiscalSettings(
     })
     .returning({ id: fiscalSettings.id, status: fiscalSettings.status });
   return rows[0];
+}
+
+export async function recordFiscalSettingsReview(
+  database: FiscalDatabase,
+  input: FiscalSettingsReviewInput,
+  actorUserId: string,
+) {
+  const validated = validateFiscalSettingsReviewInput(input);
+  if (!validated.success)
+    return operationError("INVALID_INPUT", validated.message);
+  if (!(await fiscalSchemaAvailable(database))) {
+    return operationError(
+      "STORAGE_UNAVAILABLE",
+      "A estrutura fiscal está indisponível.",
+    );
+  }
+  const review = validated.data;
+  try {
+    await database.transaction(async (transaction) => {
+      const [settings] = await transaction
+        .select()
+        .from(fiscalSettings)
+        .where(eq(fiscalSettings.scope, "primary"))
+        .for("update");
+      if (
+        settings?.status !== "pending_accounting_validation" ||
+        fiscalSettingsRevision(settings) !== review.revision
+      ) {
+        return operationError(
+          "CONFLICT",
+          "A configuração mudou ou deixou de aguardar análise. Confira a versão atual.",
+        );
+      }
+      const [updated] = await transaction
+        .update(fiscalSettings)
+        .set({
+          status: review.decision === "approved" ? "validated" : "incomplete",
+          updatedByUserId: actorUserId,
+        })
+        .where(eq(fiscalSettings.id, settings.id))
+        .returning();
+      await transaction.insert(financialAuditEvents).values({
+        actorUserId,
+        action: fiscalReviewActions[review.decision],
+        entityType: "fiscal_settings",
+        entityId: settings.id,
+        details: {
+          revision: fiscalSettingsRevision(updated),
+          accountant: review.accountant,
+          reviewedOn: review.reviewedOn,
+          reference: review.reference,
+        },
+      });
+    });
+  } catch (error) {
+    const cause = error instanceof Error ? (error.cause ?? error) : error;
+    if (
+      cause &&
+      typeof cause === "object" &&
+      "constraint_name" in cause &&
+      cause.constraint_name === "fiscal_settings_validated_complete"
+    ) {
+      return operationError(
+        "INVALID_INPUT",
+        "Complete a configuração fiscal antes de registrar a aprovação.",
+      );
+    }
+    throw error;
+  }
 }
 
 export async function saveProductFiscalProfile(

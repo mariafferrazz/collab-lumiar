@@ -261,6 +261,8 @@ export function buildLocalAdminProcessEnvironment(
   const environment: NodeJS.ProcessEnv = { ...base, ...configuration };
 
   environment.CATALOG_DATA_SOURCE = LOCAL_ADMIN_CATALOG_SOURCE;
+  environment.INSTAGRAM_CREDENTIALS_FILE =
+    configuration.INSTAGRAM_CREDENTIALS_FILE ?? "";
 
   for (const variable of PRIVATE_EXTERNAL_VARIABLES) {
     environment[variable] = "";

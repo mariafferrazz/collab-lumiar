@@ -4,6 +4,7 @@ import {
   createFiscalDocumentDraft,
   exportFiscalAccountingCsv,
   getFiscalDashboard,
+  recordFiscalSettingsReview,
   saveFiscalSettings,
   saveProductFiscalProfile,
 } from "@/lib/fiscal/repository";
@@ -16,6 +17,10 @@ export const fiscalService = {
     input: Parameters<typeof saveFiscalSettings>[1],
     actorUserId: string,
   ) => saveFiscalSettings(database, input, actorUserId),
+  recordSettingsReview: (
+    input: Parameters<typeof recordFiscalSettingsReview>[1],
+    actorUserId: string,
+  ) => recordFiscalSettingsReview(database, input, actorUserId),
   saveProductProfile: (
     input: Parameters<typeof saveProductFiscalProfile>[1],
     actorUserId: string,

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { CatalogImage } from "@/components/catalog/catalog-image";
-import { CatalogModeNotice } from "@/components/catalog/catalog-mode-notice";
+import { HeroVideo } from "@/components/layout/hero-video";
 import { ProductGrid } from "@/components/product/product-grid";
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/icons";
 import { artists as demoArtists } from "@/data/catalog";
@@ -52,16 +52,7 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
   const { slug } = await params;
   const artist = await publicCatalog.artistBySegment(slug);
   if (!artist) notFound();
-  const products = await publicCatalog.searchProducts({
-    query: "",
-    category: null,
-    artist: artist.id,
-    availability: "all",
-    sort: "newest",
-    page: 1,
-    pageSize: 12,
-  });
-  const source = publicCatalog.source();
+  const products = await publicCatalog.listProducts(artist.id);
 
   return (
     <main id="conteudo">
@@ -78,13 +69,23 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
 
         <section className="mt-7 grid overflow-hidden rounded-[2rem] border border-brand/12 bg-surface lg:grid-cols-[0.9fr_1.1fr]">
           <div className="relative min-h-[32rem] lg:min-h-[45rem]">
-            <CatalogImage
-              image={artist.image}
-              eager
-              sizes="(max-width: 1024px) 92vw, 44vw"
-            />
-            <span className="absolute bottom-4 left-4 rounded-full bg-brand px-4 py-2 text-[0.65rem] font-bold uppercase tracking-[0.13em] text-cream">
-              {source === "demo" ? "Perfil demonstrativo" : "Artista ativo"}
+            {artist.presentationVideo ? (
+              <HeroVideo
+                {...artist.presentationVideo}
+                label={`Vídeo de apresentação de ${artist.name}`}
+                objectPosition="center 30%"
+              />
+            ) : (
+              <CatalogImage
+                image={artist.image}
+                eager
+                sizes="(max-width: 1024px) 92vw, 44vw"
+              />
+            )}
+            <span
+              className={`pointer-events-none absolute left-4 rounded-full bg-brand px-4 py-2 text-[0.65rem] font-bold uppercase tracking-[0.13em] text-cream ${artist.presentationVideo ? "top-4" : "bottom-4"}`}
+            >
+              Artista ativo
             </span>
           </div>
 
@@ -93,9 +94,19 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
             <h1 className="mt-4 font-display text-6xl leading-[0.87] tracking-[-0.055em] text-ink sm:text-8xl">
               {artist.name}
             </h1>
-            <p className="mt-8 text-xl leading-9 text-ink/75">
-              {artist.biography}
-            </p>
+            {artist.brandName && (
+              <p className="mt-6 font-display text-3xl italic text-brand">
+                {artist.brandName}
+              </p>
+            )}
+            <div className="mt-8 space-y-5 whitespace-pre-line text-xl leading-9 text-ink/75">
+              {artist.biography
+                .split(/\r?\n(?:[ \t]*\r?\n)+/u)
+                .map((paragraph, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: Parágrafos estáticos na ordem da biografia.
+                  <p key={index}>{paragraph}</p>
+                ))}
+            </div>
             {artist.instagramUrl ? (
               <a
                 className="mt-8 inline-flex w-fit items-center gap-2 rounded-full border border-ink/15 px-4 py-2 text-xs font-bold text-ink/70 hover:border-brand hover:text-brand"
@@ -109,10 +120,6 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
             ) : null}
           </div>
         </section>
-
-        <div className="mt-8">
-          <CatalogModeNotice source={source} />
-        </div>
 
         <section className="py-16 sm:py-24" aria-labelledby="artist-products">
           <div className="mb-9 flex flex-col justify-between gap-4 border-b border-ink/15 pb-6 sm:flex-row sm:items-end">
@@ -130,11 +137,11 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
               <ArrowRightIcon className="size-4" />
             </Link>
           </div>
-          {products.rows.length ? (
-            <ProductGrid products={products.rows} />
+          {products.length ? (
+            <ProductGrid products={products} />
           ) : (
             <p className="rounded-2xl border border-dashed border-brand/20 p-6 text-sm text-ink/60">
-              Este artista ainda não possui produtos publicados.
+              Este artista ainda não tem produtos no catálogo.
             </p>
           )}
         </section>

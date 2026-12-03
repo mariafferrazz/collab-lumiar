@@ -63,13 +63,18 @@ fluxo centralizado para descoberta e compra.
 - migration inicial aplicada no Railway development com backup e preflight;
 - fundação Better Auth para cadastro, sessão, verificação e recuperação;
 - adaptador Resend server-only e templates transacionais em HTML e texto;
-- notificações comerciais com oito templates em português, fila registrada na
-  transação do evento, recuperação de lacunas e tentativas auditáveis;
+- notificações administrativas de novo pedido e pagamento confirmado, com
+  fila transacional, destinatárias configuráveis e envio desativado por padrão;
+- WhatsApp administrativo preparado somente para pagamento confirmado, com
+  duas entregas individuais na fila existente e ativação independente do Resend;
 - painel administrativo protegido para artistas, categorias, produtos,
   variações, estoque, metadados de imagens e logística;
 - módulo financeiro administrativo com custo do artista, adicional fixo de 40%,
   divisão igualitária, regras versionadas de encargos e validação explícita,
   revisado contra um clone descartável de backup antes da migration remota;
+- precificação de pedidos futuros com preço-base do artista + 40%, frete
+  separado e rateio da margem líquida após conciliação documentada e aprovação fiscal;
+- fluxo administrativo de aprovação fiscal com parecer contábil rastreável por revisão;
 - estrutura fiscal administrativa preparada para configuração do emitente,
   classificação opcional de produtos, rascunhos vinculados a pedidos e trilha
   auditável, sem emissor conectado, cálculo tributário ou emissão habilitada;
@@ -102,11 +107,63 @@ fluxo centralizado para descoberta e compra.
 - variáveis e limites de segurança para futura integração com Mercado Pago;
 - bucket S3 compatível remoto, aguardando autorização e configuração segura.
 
+### Autorizar somente a leitura do Instagram
+
+A integração usa **Instagram Login**, compatível com o adaptador em
+`graph.instagram.com`. No [painel da Meta](https://developers.facebook.com/apps),
+confirme que o app da COLLAB oferece **API setup with Instagram login**, selecione
+a conta profissional `@lojacollablumiar` e habilite somente
+`instagram_business_basic`. Se necessário, a titular aceita o convite de teste
+nas permissões de sites do Instagram. O
+[Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started#configuration)
+usa outro host e a configuração padrão exige acesso a mensagens. Se o painel só
+oferecer Unified Login, mantenha o feed desativado até confirmar um fluxo
+compatível que conceda apenas leitura.
+
+Para autorização por código, cadastre
+`https://<host-HTTPS-controlado-pela-COLLAB>/api/instagram/callback` exatamente
+como informado em `INSTAGRAM_REDIRECT_URI`. No teste real, use um endereço HTTPS
+já autorizado e encaminhe somente esse caminho para `127.0.0.1:3113`. O servidor
+temporário recebe apenas o callback. O host e o encaminhamento HTTPS ainda
+precisam ser definidos.
+
+Guarde `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` e `INSTAGRAM_REDIRECT_URI` em
+um arquivo de configuração privado fora do Git e do OneDrive. Use o ID e o
+segredo exibidos nas configurações de **Instagram Login**.
+
+```powershell
+node --env-file="<caminho-privado>" --conditions=react-server --import tsx scripts/instagram-auth.ts authorize
+```
+
+A titular abre a URL mostrada pelo comando, entra diretamente no Instagram e
+autoriza a leitura da conta oficial. O código é trocado no servidor e o token
+de longa duração vai para `%LOCALAPPDATA%\COLLAB\instagram\credentials.json`.
+Restrinja o acesso a esse diretório à conta que executa o servidor. Copie o
+caminho **absoluto** exibido para `INSTAGRAM_CREDENTIALS_FILE` no `local.env`
+privado do ADMIN local. Inicie a aplicação com `npm run local:start` e abra a Home
+local. Use `MERCADO_PAGO_CHECKOUT_ENABLED=false` no ambiente privado do teste. O
+feed busca até seis publicações e mantém cache de dez minutos por processo.
+
+O comando abaixo pode ser programado diariamente pelo operador. Ele renova
+somente tokens válidos com pelo menos 24 horas e vencimento em até 14 dias.
+Se o token for revogado ou expirar, a titular autoriza de novo. Se o teste usar
+um token já emitido no painel, o adaptador também aceita `INSTAGRAM_USER_ID` e
+`INSTAGRAM_ACCESS_TOKEN` no ambiente de execução normal do servidor. O runner
+local isolado mantém esses dois valores externos desabilitados.
+
+```powershell
+node --conditions=react-server --import tsx scripts/instagram-auth.ts refresh
+```
+
+[Instagram Login e renovação](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login)
+
 ### Pendente
 
 - revisão das páginas institucionais preliminares e confirmação dos dados do
   fornecedor e dos canais, conforme o [checklist jurídico e comercial](docs/lancamento-legal.md);
-
+- as versões preliminares de trocas e entregas já incluem os textos da COLLAB.
+  Falta definir o e-mail de atendimento e a condição de troca por preferência.
+  O endereço de retirada e o WhatsApp de entregas ficam fora do pacote demonstrativo;
 - validação visual do upload local pela proprietária com um arquivo autorizado;
 - bucket privado de produção e inventário autorizado de fotografias;
 - primeiro administrador em ambiente remoto autorizado;
@@ -219,7 +276,9 @@ tributos, certificado digital ou comunicação com autoridades fiscais.
 
 A `0008_collab_transactional_notifications` foi aplicada exclusivamente ao
 PostgreSQL local persistente pelo runner protegido, após backup restaurado e
-ensaio em clone descartável. O envio comercial real continua desabilitado. Consulte
+ensaio em clone descartável. O envio comercial real continua desabilitado.
+O processador usa `tsx` como dependência de produção, inclusive em instalações
+com `npm ci --omit=dev`. Consulte
 [e-mails transacionais](docs/transactional-notifications.md).
 
 ## Integrações
@@ -314,6 +373,9 @@ recuperação controlada.
 em `.env.local` durante o desenvolvimento ou no gerenciador seguro da plataforma
 de hospedagem.
 
+No painel ADMIN, **Segurança** abre `/admin/seguranca` para alterar a senha da
+conta autenticada. Consulte [as regras e os testes](docs/authentication.md).
+
 Banco, Better Auth, e-mail, Mercado Pago, Melhor Envio e Instagram são
 exclusivamente server-side. Nenhuma credencial de autenticação utiliza o prefixo
 `NEXT_PUBLIC_`.
@@ -356,6 +418,38 @@ em `COLLAB_E2E_BROWSER` antes de executar `npm run test:integration:db`.
 > A divergência local da `0002` foi recuperada em um volume novo. O volume
 > original permanece preservado e não deve receber edição de ledger. Consulte o
 > [registro da reconciliação local](docs/local-database-reconciliation.md).
+
+### Vitrine demonstrativa isolada (Etapa 2.16.4)
+
+Com Node.js 24 e as dependências do repositório instaladas pelo lockfile:
+
+```powershell
+npm run build:showcase
+npm run test:showcase
+npm run start:showcase
+```
+
+Abra <http://127.0.0.1:3016>. Confira o aviso de demonstração, a busca e os
+filtros do catálogo, os produtos, os artistas, as categorias e as políticas.
+Na Home e em Artistas, toda a área de cada card de artista abre seu perfil.
+Adicione uma peça aos favoritos e ao carrinho, altere a quantidade e recarregue
+a página para conferir a persistência no navegador. Preços e estoque vêm das
+fixtures. A vitrine tem chaves de armazenamento próprias e exibe `noindex`.
+
+O build reúne apenas as rotas e os componentes públicos previstos em
+`.collab-showcase/`, com fontes de dados demonstrativas. Ele não usa `.env.local`
+nem precisa de PostgreSQL, S3 ou credenciais, e o único endpoint da aplicação
+revalida o carrinho e os favoritos sem persistência no servidor. O teste abre
+um servidor temporário em loopback. A vitrine usa o runtime do Next.js para
+busca e validação do carrinho. O build imprime a pasta isolada de publicação
+`.collab-showcase/release-*`. O roteiro para enviar essa pasta está no
+[guia de publicação manual da vitrine](docs/publicacao-vitrine.md).
+
+**Antes da publicação:** aprovar o host, a janela e o custo, definir HTTPS e
+o acesso dos revisores, publicar manualmente apenas a vitrine isolada e
+repetir os testes de navegação e das rotas ausentes. O painel e as integrações
+continuam no aplicativo completo, cuja homologação segue o plano separado
+em [Homologação da COLLAB](docs/homologacao-railway.md).
 
 ## Roadmap
 
@@ -403,3 +497,8 @@ artistas ou demais ativos comerciais.
 O uso público atual foi autorizado para fins de portfólio. Novas fotografias,
 textos de artistas e itens do inventário deverão passar por uma nova revisão de
 direitos antes de serem incluídos ou usados comercialmente.
+
+As mídias reais mais recentes ficam no ambiente local até a revisão de direitos.
+O repositório usa a capa já autorizada quando o vídeo local não está disponível.
+Para exibir o contato público de entrega, configure `DELIVERY_PICKUP_ADDRESS` e
+`DELIVERY_WHATSAPP_NUMBER` no ambiente privado.

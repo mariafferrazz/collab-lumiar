@@ -7,6 +7,7 @@ import { CatalogImage } from "@/components/catalog/catalog-image";
 import { useCommerceValidation } from "@/components/commerce/use-commerce-validation";
 import { ShippingQuoteCalculator } from "@/components/shipping/shipping-quote-calculator";
 import { institutionalPages } from "@/data/institutional-navigation";
+import { isDemoShowcase } from "@/lib/demo-showcase";
 import { formatPrice } from "@/lib/format";
 
 export function CartView({
@@ -214,8 +215,9 @@ export function CartView({
           </strong>
         </div>
         <p className="mt-4 text-xs leading-5 text-ink/55">
-          O subtotal inclui somente mercadorias revalidadas. O frete é separado
-          das mercadorias e será confirmado novamente no checkout futuro.
+          {isDemoShowcase
+            ? "Subtotal simulado com os valores da vitrine."
+            : "O subtotal inclui somente mercadorias revalidadas. O frete é separado das mercadorias e será confirmado novamente no checkout futuro."}
         </p>
         <ShippingQuoteCalculator
           compact
@@ -228,17 +230,19 @@ export function CartView({
               quantity,
             }))}
         />
-        <button
-          type="button"
-          className="button-primary mt-6 w-full"
-          onClick={() =>
-            setCheckoutNotice(
-              "O checkout ainda está em desenvolvimento. Nenhum pedido ou pagamento foi criado.",
-            )
-          }
-        >
-          Finalizar compra
-        </button>
+        {!isDemoShowcase && (
+          <button
+            type="button"
+            className="button-primary mt-6 w-full"
+            onClick={() =>
+              setCheckoutNotice(
+                "O checkout ainda está em desenvolvimento. Nenhum pedido ou pagamento foi criado.",
+              )
+            }
+          >
+            Finalizar compra
+          </button>
+        )}
         <p className="mt-3 text-xs leading-5 text-brand" aria-live="polite">
           {storageError ?? checkoutNotice}
         </p>

@@ -9,9 +9,9 @@ import {
   AuthMessage,
   AuthSubmitButton,
 } from "@/components/auth/auth-form-ui";
+import { NewPasswordFields } from "@/components/auth/new-password-fields";
 import {
-  AUTH_PASSWORD_MAX_LENGTH,
-  AUTH_PASSWORD_MIN_LENGTH,
+  type PasswordFieldError,
   validateRegistrationInput,
 } from "@/lib/auth/validation";
 import { authClient } from "@/lib/auth-client";
@@ -20,10 +20,12 @@ export function RegisterForm() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [fieldError, setFieldError] = useState<PasswordFieldError>();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(undefined);
+    setFieldError(undefined);
     const form = new FormData(event.currentTarget);
     const validation = validateRegistrationInput({
       name: String(form.get("name") ?? ""),
@@ -33,7 +35,8 @@ export function RegisterForm() {
     });
 
     if (!validation.success) {
-      setMessage(validation.message);
+      if ("field" in validation) setFieldError(validation);
+      else setMessage(validation.message);
       return;
     }
 
@@ -81,26 +84,10 @@ export function RegisterForm() {
         maxLength={320}
         required
       />
-      <AuthField
-        id="password"
-        name="password"
+      <NewPasswordFields
+        error={fieldError}
         label="Senha"
-        type="password"
-        autoComplete="new-password"
-        minLength={AUTH_PASSWORD_MIN_LENGTH}
-        maxLength={AUTH_PASSWORD_MAX_LENGTH}
-        hint={`Use de ${AUTH_PASSWORD_MIN_LENGTH} a ${AUTH_PASSWORD_MAX_LENGTH} caracteres.`}
-        required
-      />
-      <AuthField
-        id="passwordConfirmation"
-        name="passwordConfirmation"
-        label="Confirme a senha"
-        type="password"
-        autoComplete="new-password"
-        minLength={AUTH_PASSWORD_MIN_LENGTH}
-        maxLength={AUTH_PASSWORD_MAX_LENGTH}
-        required
+        confirmationLabel="Confirme a senha"
       />
       <AuthSubmitButton busy={busy}>Criar minha conta</AuthSubmitButton>
       <p className="text-xs leading-5 text-muted">

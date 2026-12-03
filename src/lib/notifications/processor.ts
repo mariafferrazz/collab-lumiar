@@ -6,6 +6,7 @@ import {
 import type {
   TransactionalEmailAttemptOutcome,
   TransactionalEmailJob,
+  TransactionalEmailMessage,
 } from "@/lib/notifications/types";
 
 const MAX_ATTEMPTS = 5;
@@ -54,12 +55,29 @@ function failureOutcome(
   };
 }
 
-export async function processTransactionalEmailQueue(options: {
-  queue: TransactionalEmailQueue;
-  transport: TransactionalEmailTransport;
-  now?: Date;
-  limit?: number;
-}): Promise<{
+type NotificationDispatch =
+  | {
+      transport: TransactionalEmailTransport;
+      prepareMessage?: (
+        job: TransactionalEmailJob,
+      ) => TransactionalEmailMessage;
+      sendJob?: never;
+    }
+  | {
+      sendJob: (
+        job: TransactionalEmailJob,
+      ) => Promise<{ providerMessageId: string }>;
+      transport?: never;
+      prepareMessage?: never;
+    };
+
+export async function processTransactionalEmailQueue(
+  options: NotificationDispatch & {
+    queue: TransactionalEmailQueue;
+    now?: Date;
+    limit?: number;
+  },
+): Promise<{
   processed: number;
   accepted: number;
   failed: number;
@@ -76,7 +94,7 @@ export async function processTransactionalEmailQueue(options: {
     const job = await options.queue.claim(now);
     if (!job) break;
     processed += 1;
-    if (!job.recipientVerified) {
+    if (!options.sendJob && !options.prepareMessage && !job.recipientVerified) {
       await options.queue.complete(job, {
         result: "permanent_failure",
         errorCode: "RECIPIENT_NOT_VERIFIED",
@@ -86,11 +104,15 @@ export async function processTransactionalEmailQueue(options: {
     }
     let outcome: TransactionalEmailAttemptOutcome;
     try {
-      const content = renderTransactionalEmail(job);
-      const result = await options.transport.send(
-        { to: job.recipient, ...content },
-        job.id,
-      );
+      const result = options.sendJob
+        ? await options.sendJob(job)
+        : await options.transport.send(
+            options.prepareMessage?.(job) ?? {
+              to: job.recipient,
+              ...renderTransactionalEmail(job),
+            },
+            job.id,
+          );
       outcome = {
         result: "accepted",
         providerMessageId: result.providerMessageId,

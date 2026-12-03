@@ -5,6 +5,7 @@ import type {
 } from "@/db/schema/enums";
 
 export const FINANCIAL_CALCULATION_VERSION = "collab-pricing-v1";
+export const NET_MARGIN_CALCULATION_VERSION = "collab-pricing-v2";
 export const COMMERCIAL_MARKUP_BASIS_POINTS = 4_000;
 export const PARTY_SHARE_BASIS_POINTS = 5_000;
 const BASIS_POINTS = BigInt(10_000);
@@ -95,6 +96,36 @@ export function calculateCommercialSplit(artistCostInCents: number) {
     roundingResidualInCents: safeNumber(residual),
     commercialBaseInCents: safeNumber(cost + addition),
     calculationVersion: FINANCIAL_CALCULATION_VERSION,
+  };
+}
+
+export function calculateFixedMarginPrice(
+  artistCostInCents: number,
+  rules: FinancialChargeInput[],
+) {
+  const commercial = calculateCommercialSplit(artistCostInCents);
+  const price = BigInt(commercial.commercialBaseInCents);
+  const forecast = (kind: FinancialChargeKind) => {
+    const rule = rules.find((candidate) => candidate.kind === kind);
+    if (!rule) return null;
+    assertRule(rule);
+    if (rule.applicationScope !== "per_item") {
+      throw new FinancialCalculationError(
+        "INCOMPATIBLE_SCOPE",
+        "O cenário unitário aceita apenas regras por item.",
+      );
+    }
+    if (rule.incidenceBase === "shipping") return null;
+    return safeNumber(
+      BigInt(rule.fixedAmountInCents) +
+        roundHalfUp(price * BigInt(rule.percentageBasisPoints), BASIS_POINTS),
+    );
+  };
+  return {
+    finalMerchandisePriceInCents: commercial.commercialBaseInCents,
+    paymentFeeInCents: forecast("payment_fee"),
+    taxInCents: forecast("tax"),
+    calculationResidualInCents: 0,
   };
 }
 

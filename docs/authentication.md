@@ -163,3 +163,20 @@ estiver ausente ou desabilitada.
 - testes controlados em `development` expressamente autorizados;
 - revisão de abuso/rate limit atrás do proxy real;
 - autorização separada para habilitar cadastro público.
+
+## Política de senhas e segurança do painel
+
+Senhas novas têm de 8 a 128 caracteres, com pelo menos uma letra, um dígito e
+um caractere especial. A validação é compartilhada pelos formulários e pelo
+Better Auth. No login, o provedor verifica a credencial existente e preserva
+as mensagens neutras para credenciais incorretas.
+
+No painel ADMIN, abra **Segurança** e informe a senha atual, a nova senha e
+a confirmação. O Better Auth altera o hash da conta vinculada à sessão. A
+alteração no painel mantém as sessões ativas. A redefinição por link
+continua seguindo a política existente de revogar sessões.
+
+Para validar o fluxo com contas sintéticas, use
+`npm run test:integration:db -- --auth`, com `COLLAB_NEXT_DIST_DIR` apontando
+para o build isolado e `COLLAB_E2E_BROWSER` para o executável do Edge ou
+Chromium. O teste usa PostgreSQL 18 descartável, em loopback.

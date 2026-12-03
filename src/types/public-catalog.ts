@@ -21,7 +21,10 @@ export type PublicArtist = {
   pathSegment: string;
   name: string;
   biography: string;
+  brandName?: string;
+  presentationVideo?: { src: string; poster?: string };
   image: PublicCatalogImage;
+  brandLogo?: PublicCatalogImage;
   instagramUrl: string | null;
   productCount: number;
 };
@@ -32,7 +35,7 @@ export type PublicProductSummary = {
   name: string;
   shortDescription: string;
   priceInCents: number;
-  artist: Pick<PublicArtist, "id" | "pathSegment" | "name">;
+  artist: Pick<PublicArtist, "id" | "pathSegment" | "name" | "brandName">;
   categories: Array<Pick<PublicCategory, "id" | "slug" | "name">>;
   image: PublicCatalogImage;
   availableQuantity: number | null;
@@ -69,9 +72,14 @@ export type PublicProductDetail = PublicProductSummary & {
   productionTechnique: string;
   characteristics: Record<string, unknown>;
   images: PublicCatalogImage[];
+  presentation?: { gallery: "carousel"; shippingOriginPostalCode: string };
   variations: PublicProductVariation[];
   logistics: PublicProductLogistics | null;
 };
+
+export type PublicProductListing<
+  T extends PublicProductSummary = PublicProductSummary,
+> = Omit<T, "priceInCents"> & { priceInCents: number | null };
 
 export type AdminProductPreview = Omit<
   PublicProductDetail,

@@ -1,8 +1,8 @@
 import { ProductCard } from "@/components/product/product-card";
-import type { PublicProductSummary } from "@/types/public-catalog";
+import type { PublicProductListing } from "@/types/public-catalog";
 
 type ProductGridProps = {
-  products: PublicProductSummary[];
+  products: PublicProductListing[];
   eagerFirstImage?: boolean;
 };
 

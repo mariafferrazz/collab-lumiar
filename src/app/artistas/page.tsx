@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ArtistCard } from "@/components/artist/artist-card";
-import { CatalogModeNotice } from "@/components/catalog/catalog-mode-notice";
 import { SearchIcon } from "@/components/ui/icons";
 import { readPublicArtistSearchInput } from "@/lib/catalog/public-query";
 import { publicCatalog } from "@/lib/server/catalog";
@@ -25,7 +24,6 @@ async function ArtistsContent({
     pagina: parameters.pagina,
   });
   const result = await publicCatalog.searchArtists(input);
-  const source = publicCatalog.source();
 
   const pageHref = (page: number) => {
     const query = new URLSearchParams();
@@ -35,43 +33,31 @@ async function ArtistsContent({
   };
 
   return (
-    <main id="conteudo" className="page-shell py-12 sm:py-20">
-      <section className="grid gap-8 border-b border-brand/20 pb-12 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
-        <div>
-          <p className="eyebrow">Pessoas & processos</p>
-          <h1 className="mt-4 max-w-4xl font-display text-6xl leading-[0.87] tracking-[-0.055em] text-ink sm:text-8xl">
-            A arte começa em quem faz.
-          </h1>
-        </div>
-        <p className="max-w-lg text-lg leading-8 text-ink/65 lg:justify-self-end">
-          Biografias, processos e produtos dos artistas ativos da curadoria.
-          Contatos privados nunca são publicados.
-        </p>
-      </section>
+    <main id="conteudo" className="page-shell py-10 sm:py-14">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="eyebrow">ARTISTAS</h1>
+        <form action="/artistas" className="relative w-full sm:w-80">
+          <label>
+            <span className="sr-only">Pesquisar artistas</span>
+            <SearchIcon className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/45" />
+            <input
+              className="h-12 w-full rounded-full border border-ink/15 bg-paper pl-11 pr-24 text-sm"
+              defaultValue={input.query}
+              name="q"
+              placeholder="Nome do artista"
+              type="search"
+            />
+          </label>
+          <button
+            className="absolute right-1 top-1 h-10 rounded-full bg-brand px-4 text-xs font-bold text-cream"
+            type="submit"
+          >
+            Buscar
+          </button>
+        </form>
+      </div>
 
-      <section className="py-10" aria-labelledby="lista-artistas">
-        <div className="mb-7 grid gap-5 lg:grid-cols-[1fr_auto] lg:items-center">
-          <CatalogModeNotice source={source} />
-          <form action="/artistas" className="relative min-w-72">
-            <label>
-              <span className="sr-only">Pesquisar artistas</span>
-              <SearchIcon className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/45" />
-              <input
-                className="h-12 w-full rounded-full border border-ink/15 bg-paper pl-11 pr-24 text-sm"
-                defaultValue={input.query}
-                name="q"
-                placeholder="Nome do artista"
-                type="search"
-              />
-            </label>
-            <button
-              className="absolute right-1 top-1 h-10 rounded-full bg-brand px-4 text-xs font-bold text-cream"
-              type="submit"
-            >
-              Buscar
-            </button>
-          </form>
-        </div>
+      <section aria-labelledby="lista-artistas">
         <h2 id="lista-artistas" className="sr-only">
           Lista de artistas
         </h2>

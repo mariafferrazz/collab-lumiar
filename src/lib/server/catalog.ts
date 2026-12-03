@@ -1,6 +1,9 @@
 import "server-only";
 
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { sql } from "drizzle-orm";
+import { connection } from "next/server";
 
 import {
   getDemoArtistBySegment,
@@ -8,27 +11,97 @@ import {
   getDemoCommerceProductsByIds,
   getDemoProductBySlug,
   listDemoCategories,
+  listDemoProducts,
   searchDemoArtists,
   searchDemoProducts,
 } from "@/lib/catalog/demo-catalog";
 import {
   getPersistedActiveArtistBySegment,
+  getPersistedProductListingBySlug,
   getPersistedProductPreviewById,
   getPersistedPublicCommerceProductsByIds,
-  getPersistedPublishedProductBySlug,
   getPersistedVisibleCategoryBySlug,
+  listPersistedProductListings,
   listPersistedVisibleCategories,
   searchPersistedActiveArtists,
-  searchPersistedPublishedProducts,
+  searchPersistedProductListings,
 } from "@/lib/catalog/public-catalog-repository";
 import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
 import type {
+  AdminProductPreview,
+  PublicArtist,
   PublicArtistSearchInput,
+  PublicProductDetail,
+  PublicProductListing,
   PublicProductSearchInput,
 } from "@/types/public-catalog";
 
 const EXPECTED_LOCAL_DATABASE_MARKER = "COLLAB_LOCAL_DEVELOPMENT_DATABASE";
+const ELISA_QUADROS_ID = "e5df160e-cf00-46b8-b464-a2dd0ad79a05";
+const ARTIST_LOGO_PATHS: Partial<Record<string, string>> = {
+  [ELISA_QUADROS_ID]: "/images/artists/logos/elisa-quadros.webp",
+};
 let localDatabaseValidation: Promise<void> | undefined;
+
+async function existingPublicFile(src: string) {
+  try {
+    const file = await stat(join(process.cwd(), "public", src));
+    return file.isFile() && file.size > 0 ? src : undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+function withGenteDeMadeiraPresentation<
+  T extends AdminProductPreview | PublicProductListing<PublicProductDetail>,
+>(product: T): T {
+  if (product.slug !== "gente-de-madeira") return product;
+
+  return {
+    ...product,
+    presentation: {
+      gallery: "carousel",
+      shippingOriginPostalCode: "28616-095",
+    },
+  };
+}
+
+async function withElisaPhoto(artist: PublicArtist): Promise<PublicArtist> {
+  if (artist.id !== ELISA_QUADROS_ID || artist.image.src) return artist;
+
+  const src = await existingPublicFile("/images/artists/elisa-quadros.png");
+  if (!src) return artist;
+
+  return { ...artist, image: { ...artist.image, src, alt: artist.name } };
+}
+
+async function withArtistCardImages(
+  artist: PublicArtist,
+): Promise<PublicArtist> {
+  const artistWithPhoto = await withElisaPhoto(artist);
+  const logoPath = ARTIST_LOGO_PATHS[artist.id];
+  if (!logoPath || !artistWithPhoto.image.src) return artistWithPhoto;
+
+  const src = await existingPublicFile(logoPath);
+  return src
+    ? { ...artistWithPhoto, brandLogo: { src, alt: "" } }
+    : artistWithPhoto;
+}
+
+async function withArtistPresentation(artist: PublicArtist) {
+  if (artist.id !== ELISA_QUADROS_ID) return artist;
+
+  const src = await existingPublicFile("/videos/elisa-quadros.mp4");
+  return {
+    ...artist,
+    presentationVideo: src
+      ? {
+          src,
+          poster: await existingPublicFile("/images/elisa-quadros-poster.webp"),
+        }
+      : undefined,
+  };
+}
 
 async function localDatabase() {
   if (resolvePublicCatalogSource(process.env) !== "persisted-local") {
@@ -37,6 +110,8 @@ async function localDatabase() {
     );
   }
 
+  // O driver pode abrir uma conexão SCRAM na primeira consulta.
+  await connection();
   const { database } = await import("@/lib/server/database");
   localDatabaseValidation ??= (async () => {
     const rows = await database.execute<{
@@ -66,17 +141,27 @@ async function localDatabase() {
 
 export const publicCatalog = {
   source: () => resolvePublicCatalogSource(process.env),
+  listProducts: async (artistId?: string) => {
+    if (resolvePublicCatalogSource(process.env) === "demo") {
+      return listDemoProducts(artistId);
+    }
+    return listPersistedProductListings(await localDatabase(), artistId);
+  },
   searchProducts: async (input: PublicProductSearchInput) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return searchDemoProducts(input);
     }
-    return searchPersistedPublishedProducts(await localDatabase(), input);
+    return searchPersistedProductListings(await localDatabase(), input);
   },
   productBySlug: async (slug: string) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return getDemoProductBySlug(slug);
     }
-    return getPersistedPublishedProductBySlug(await localDatabase(), slug);
+    const product = await getPersistedProductListingBySlug(
+      await localDatabase(),
+      slug,
+    );
+    return product && withGenteDeMadeiraPresentation(product);
   },
   commerceProductsByIds: async (productIds: string[]) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
@@ -91,13 +176,24 @@ export const publicCatalog = {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return searchDemoArtists(input);
     }
-    return searchPersistedActiveArtists(await localDatabase(), input);
+    const result = await searchPersistedActiveArtists(
+      await localDatabase(),
+      input,
+    );
+    return {
+      ...result,
+      rows: await Promise.all(result.rows.map(withArtistCardImages)),
+    };
   },
   artistBySegment: async (segment: string) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return getDemoArtistBySegment(segment);
     }
-    return getPersistedActiveArtistBySegment(await localDatabase(), segment);
+    const artist = await getPersistedActiveArtistBySegment(
+      await localDatabase(),
+      segment,
+    );
+    return artist && withArtistPresentation(await withElisaPhoto(artist));
   },
   categories: async () => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
@@ -113,7 +209,14 @@ export const publicCatalog = {
   },
 };
 
+async function readAdminProductPreview(id: string) {
+  const product = await getPersistedProductPreviewById(
+    await localDatabase(),
+    id,
+  );
+  return product && withGenteDeMadeiraPresentation(product);
+}
+
 export const adminCatalogPreview = {
-  byId: async (id: string) =>
-    getPersistedProductPreviewById(await localDatabase(), id),
+  byId: readAdminProductPreview,
 };

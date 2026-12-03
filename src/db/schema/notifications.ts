@@ -13,9 +13,11 @@ import {
 
 import { user } from "@/db/schema/auth";
 import {
+  emailNotificationKinds,
   transactionalEmailAttemptResult,
   transactionalEmailKind,
   transactionalEmailStatus,
+  WHATSAPP_PAYMENT_NOTIFICATION_KINDS,
 } from "@/db/schema/enums";
 import { orderStatusHistory, orders } from "@/db/schema/orders";
 import { paymentStatusEvents } from "@/db/schema/payments";
@@ -62,9 +64,11 @@ export const transactionalEmailOutbox = pgTable(
       table.orderId,
       table.kind,
     ),
-    unique("transactional_email_outbox_order_history_unique").on(
-      table.orderStatusHistoryId,
-    ),
+    uniqueIndex("transactional_email_outbox_order_history_unique")
+      .on(table.orderStatusHistoryId)
+      .where(
+        sql`${table.kind} IN (${sql.raw(emailNotificationKinds.map((kind) => `'${kind}'`).join(", "))})`,
+      ),
     unique("transactional_email_outbox_payment_event_unique").on(
       table.paymentStatusEventId,
     ),
@@ -74,6 +78,10 @@ export const transactionalEmailOutbox = pgTable(
     check(
       "transactional_email_outbox_single_source",
       sql`(${table.orderStatusHistoryId} IS NOT NULL)::integer + (${table.paymentStatusEventId} IS NOT NULL)::integer = 1`,
+    ),
+    check(
+      "transactional_email_outbox_whatsapp_source",
+      sql`${table.kind}::text NOT IN (${sql.raw(WHATSAPP_PAYMENT_NOTIFICATION_KINDS.map((kind) => `'${kind}'`).join(", "))}) OR ${table.orderStatusHistoryId} IS NOT NULL`,
     ),
     check(
       "transactional_email_outbox_attempts_valid",

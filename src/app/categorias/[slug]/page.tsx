@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { CatalogModeNotice } from "@/components/catalog/catalog-mode-notice";
 import { ProductGrid } from "@/components/product/product-grid";
 import { categories as demoCategories } from "@/data/catalog";
 import { readPublicProductSearchInput } from "@/lib/catalog/public-query";
@@ -27,8 +26,7 @@ export async function generateMetadata({
   if (!category) return { title: "Categoria não encontrada" };
   return {
     title: category.name,
-    description:
-      category.description ?? `Produtos publicados em ${category.name}.`,
+    description: category.description ?? `Produtos em ${category.name}.`,
   };
 }
 
@@ -63,7 +61,6 @@ async function CategoryContent({ params, searchParams }: CategoryPageProps) {
     publicCatalog.searchProducts(input),
     publicCatalog.categories(),
   ]);
-  const source = publicCatalog.source();
   const parent = category.parentId
     ? categories.find((candidate) => candidate.id === category.parentId)
     : null;
@@ -72,80 +69,26 @@ async function CategoryContent({ params, searchParams }: CategoryPageProps) {
   );
 
   return (
-    <main id="conteudo" className="page-shell py-12 sm:py-20">
-      <nav aria-label="Navegação estrutural" className="text-xs text-ink/55">
-        <Link className="hover:text-brand" href="/categorias">
-          Categorias
-        </Link>
-        {parent ? (
-          <>
-            <span aria-hidden="true" className="px-2">
-              /
-            </span>
-            <Link
-              className="hover:text-brand"
-              href={`/categorias/${parent.slug}`}
-            >
-              {parent.name}
-            </Link>
-          </>
-        ) : null}
-        <span aria-hidden="true" className="px-2">
-          /
-        </span>
-        <span>{category.name}</span>
-      </nav>
-      <p className="eyebrow mt-8">Categoria publicada</p>
-      <h1 className="mt-3 font-display text-6xl leading-[0.9] tracking-[-0.05em] text-ink sm:text-8xl">
-        {category.name}
-      </h1>
-      <p className="mt-5 max-w-2xl text-lg leading-8 text-ink/65">
-        {category.description ?? "Categoria da curadoria COLLAB."}
-      </p>
-      <div className="mt-8">
-        <CatalogModeNotice source={source} />
-      </div>
-
-      {children.length ? (
-        <div className="mt-8 flex flex-wrap gap-2">
-          {children.map((child) => (
-            <Link
-              className="button-secondary"
-              href={`/categorias/${child.slug}`}
-              key={child.id}
-            >
-              {child.name} · {child.productCount}
-            </Link>
-          ))}
-        </div>
-      ) : null}
-
-      <section
-        className="mt-12 border-t border-brand/15 pt-10"
-        aria-labelledby="category-products"
-      >
-        <div className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="eyebrow">Produtos publicados</p>
-            <h2
-              id="category-products"
-              className="mt-2 font-display text-4xl text-ink"
-            >
-              {products.total} {products.total === 1 ? "criação" : "criações"}
-            </h2>
-          </div>
+    <main id="conteudo" className="page-shell py-10 sm:py-14">
+      <section aria-labelledby="category-products">
+        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <h1 id="category-products" className="eyebrow lg:max-w-[30%]">
+            {category.name}
+          </h1>
           <form
-            className="grid gap-3 sm:grid-cols-3"
+            className="flex min-w-0 flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-end"
             action={`/categorias/${slug}`}
           >
             <input
-              className="h-11 rounded-full border border-ink/15 bg-paper px-4 text-sm"
+              aria-label="Pesquisar produtos"
+              className="h-11 min-w-0 rounded-full border border-ink/15 bg-paper px-4 text-sm"
               defaultValue={input.query}
               name="q"
               placeholder="Produto ou artista"
               type="search"
             />
             <select
+              aria-label="Filtrar por disponibilidade"
               className="h-11 rounded-full border border-ink/15 bg-paper px-4 text-sm"
               defaultValue={input.availability}
               name="disponibilidade"
@@ -155,6 +98,7 @@ async function CategoryContent({ params, searchParams }: CategoryPageProps) {
               <option value="out-of-stock">Esgotados</option>
             </select>
             <select
+              aria-label="Ordenar produtos"
               className="h-11 rounded-full border border-ink/15 bg-paper px-4 text-sm"
               defaultValue={input.sort}
               name="ordem"
@@ -164,7 +108,7 @@ async function CategoryContent({ params, searchParams }: CategoryPageProps) {
               <option value="price-asc">Menor preço</option>
               <option value="price-desc">Maior preço</option>
             </select>
-            <button className="button-primary sm:col-span-3" type="submit">
+            <button className="button-primary" type="submit">
               Aplicar filtros
             </button>
           </form>
@@ -203,6 +147,31 @@ async function CategoryContent({ params, searchParams }: CategoryPageProps) {
           </nav>
         ) : null}
       </section>
+
+      {parent || children.length ? (
+        <nav
+          className="mt-8 flex flex-wrap gap-2"
+          aria-label="Categorias relacionadas"
+        >
+          {parent && (
+            <Link
+              className="button-secondary"
+              href={`/categorias/${parent.slug}`}
+            >
+              {parent.name}
+            </Link>
+          )}
+          {children.map((child) => (
+            <Link
+              className="button-secondary"
+              href={`/categorias/${child.slug}`}
+              key={child.id}
+            >
+              {child.name}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
     </main>
   );
 }

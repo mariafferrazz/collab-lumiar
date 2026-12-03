@@ -4,6 +4,7 @@ import {
   parseCommerceValidationRequest,
   validateCommerceState,
 } from "@/lib/commerce/validation";
+import { isDemoShowcase } from "@/lib/demo-showcase";
 import { publicCatalog } from "@/lib/server/catalog";
 
 const MAX_REQUEST_BYTES = 24 * 1024;
@@ -27,7 +28,12 @@ export async function POST(request: Request) {
     );
   }
   const requestOrigin = request.headers.get("origin");
-  if (requestOrigin && requestOrigin !== new URL(request.url).origin) {
+  const url = new URL(request.url);
+  // O Next pode construir request.url com o hostname interno do processo.
+  const host = isDemoShowcase
+    ? (request.headers.get("host") ?? url.host)
+    : url.host;
+  if (requestOrigin && requestOrigin !== `${url.protocol}//${host}`) {
     return response({ error: "Origem não autorizada." }, 403);
   }
   try {

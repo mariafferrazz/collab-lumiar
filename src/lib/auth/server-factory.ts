@@ -1,5 +1,6 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { admin as adminPlugin } from "better-auth/plugins";
 
@@ -20,6 +21,7 @@ import {
 import {
   AUTH_PASSWORD_MAX_LENGTH,
   AUTH_PASSWORD_MIN_LENGTH,
+  validatePassword,
 } from "@/lib/auth/validation";
 
 export interface CollabAuthOptions {
@@ -80,6 +82,28 @@ export function createCollabAuth(options: CollabAuthOptions) {
       updateAge: 60 * 60 * 24,
       deferSessionRefresh: true,
     },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const body = ctx.body;
+        let password: unknown;
+        if (ctx.path === "/sign-up/email" && options.publicSignupEnabled) {
+          password = body?.password;
+        } else if (
+          ctx.path === "/reset-password" ||
+          ctx.path === "/change-password"
+        ) {
+          password = body?.newPassword;
+        }
+        if (typeof password !== "string") return;
+        const validation = validatePassword(password);
+        if (!validation.success) {
+          throw new APIError("BAD_REQUEST", {
+            code: "COLLAB_PASSWORD_POLICY",
+            message: validation.message,
+          });
+        }
+      }),
+    },
     emailAndPassword: {
       enabled: true,
       disableSignUp: options.publicSignupEnabled !== true,
@@ -133,6 +157,7 @@ export function createCollabAuth(options: CollabAuthOptions) {
         "/sign-in/email": { window: 60, max: 8 },
         "/request-password-reset": { window: 60, max: 5 },
         "/reset-password": { window: 60, max: 5 },
+        "/change-password": { window: 60, max: 5 },
         "/send-verification-email": { window: 60, max: 5 },
       },
     },

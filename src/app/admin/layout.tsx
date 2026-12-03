@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { AdminLoadingState } from "@/components/admin/admin-ui";
+import { LocalDevelopmentBanner } from "@/components/layout/local-development-banner";
 import { requireAdminSession } from "@/lib/server/auth-session";
 
 // Rotas com sessão e banco são deliberadamente bloqueantes no Next.js 16.
@@ -13,7 +14,12 @@ async function ProtectedAdminShell({
   children: React.ReactNode;
 }) {
   const session = await requireAdminSession();
-  return <AdminShell userName={session.user.name}>{children}</AdminShell>;
+  return (
+    <>
+      <LocalDevelopmentBanner />
+      <AdminShell userName={session.user.name}>{children}</AdminShell>
+    </>
+  );
 }
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {

@@ -86,6 +86,61 @@ function checkLength(
   }
 }
 
+export type FiscalSettingsReviewInput = {
+  revision: string;
+  decision: "approved" | "rejected";
+  accountant: string;
+  reviewedOn: string;
+  reference: string;
+};
+
+export function validateFiscalSettingsReviewInput(
+  input: Record<string, unknown>,
+): AdminValidationResult<FiscalSettingsReviewInput> {
+  const errors: AdminFieldErrors = {};
+  const revision = optionalText(input.revision, 64) ?? "";
+  const accountant = optionalText(input.accountant, 160) ?? "";
+  const reviewedOn = optionalText(input.reviewedOn, 10) ?? "";
+  const reference = optionalText(input.reference, 200) ?? "";
+  const decision = input.decision;
+  const day = new Date(`${reviewedOn}T00:00:00.000Z`);
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    dateStyle: "short",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
+
+  if (!/^[a-f0-9]{64}$/u.test(revision))
+    addError(errors, "revision", "Recarregue a configuração fiscal.");
+  if (decision !== "approved" && decision !== "rejected") {
+    addError(errors, "decision", "Selecione uma decisão contábil.");
+  }
+  if (accountant.length < 3 || accountant.length > 160) {
+    addError(errors, "accountant", "Informe o responsável contábil.");
+  }
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/u.test(reviewedOn) ||
+    Number.isNaN(day.getTime()) ||
+    day.toISOString().slice(0, 10) !== reviewedOn ||
+    reviewedOn > today
+  ) {
+    addError(
+      errors,
+      "reviewedOn",
+      "Informe a data válida da análise contábil.",
+    );
+  }
+  if (reference.length < 3 || reference.length > 200) {
+    addError(errors, "reference", "Informe a referência do parecer contábil.");
+  }
+  return finish(errors, {
+    revision,
+    decision: decision === "approved" ? "approved" : "rejected",
+    accountant,
+    reviewedOn,
+    reference,
+  });
+}
+
 export function validateFiscalSettingsInput(input: {
   legalName?: unknown;
   tradeName?: unknown;

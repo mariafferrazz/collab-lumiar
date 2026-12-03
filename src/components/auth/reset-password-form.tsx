@@ -4,15 +4,11 @@ import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
 
+import { AuthMessage, AuthSubmitButton } from "@/components/auth/auth-form-ui";
+import { NewPasswordFields } from "@/components/auth/new-password-fields";
 import {
-  AuthField,
-  AuthMessage,
-  AuthSubmitButton,
-} from "@/components/auth/auth-form-ui";
-import {
-  AUTH_PASSWORD_MAX_LENGTH,
-  AUTH_PASSWORD_MIN_LENGTH,
-  validatePassword,
+  type PasswordFieldError,
+  validatePasswordPair,
 } from "@/lib/auth/validation";
 import { authClient } from "@/lib/auth-client";
 
@@ -20,6 +16,7 @@ export function ResetPasswordForm() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
+  const [fieldError, setFieldError] = useState<PasswordFieldError>();
 
   useEffect(() => {
     const search = new URLSearchParams(window.location.search);
@@ -31,18 +28,16 @@ export function ResetPasswordForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(undefined);
+    setFieldError(undefined);
     const form = new FormData(event.currentTarget);
-    const passwordValue = String(form.get("password") ?? "");
-    const confirmation = String(form.get("passwordConfirmation") ?? "");
-    const password = validatePassword(passwordValue);
+    const password = validatePasswordPair(
+      String(form.get("password") ?? ""),
+      String(form.get("passwordConfirmation") ?? ""),
+    );
     const token = new URLSearchParams(window.location.search).get("token");
 
     if (!password.success) {
-      setMessage(password.message);
-      return;
-    }
-    if (passwordValue !== confirmation) {
-      setMessage("As senhas não coincidem.");
+      setFieldError(password);
       return;
     }
     if (!token) {
@@ -57,7 +52,11 @@ export function ResetPasswordForm() {
         token,
       });
       if (result.error) {
-        setMessage("Este link é inválido ou expirou. Solicite um novo link.");
+        setMessage(
+          result.error.code === "INVALID_TOKEN"
+            ? "Este link é inválido ou expirou. Solicite um novo link."
+            : "Não foi possível redefinir a senha agora. Tente novamente.",
+        );
         return;
       }
       router.push("/entrar?senha=alterada");
@@ -71,26 +70,7 @@ export function ResetPasswordForm() {
   return (
     <form className="grid gap-5" onSubmit={handleSubmit} noValidate>
       {message ? <AuthMessage>{message}</AuthMessage> : null}
-      <AuthField
-        id="password"
-        name="password"
-        label="Nova senha"
-        type="password"
-        autoComplete="new-password"
-        minLength={AUTH_PASSWORD_MIN_LENGTH}
-        maxLength={AUTH_PASSWORD_MAX_LENGTH}
-        required
-      />
-      <AuthField
-        id="passwordConfirmation"
-        name="passwordConfirmation"
-        label="Confirme a nova senha"
-        type="password"
-        autoComplete="new-password"
-        minLength={AUTH_PASSWORD_MIN_LENGTH}
-        maxLength={AUTH_PASSWORD_MAX_LENGTH}
-        required
-      />
+      <NewPasswordFields error={fieldError} />
       <AuthSubmitButton busy={busy}>Redefinir senha</AuthSubmitButton>
     </form>
   );

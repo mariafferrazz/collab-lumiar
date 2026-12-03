@@ -10,6 +10,7 @@ import {
   AuthMessage,
   AuthSubmitButton,
 } from "@/components/auth/auth-form-ui";
+import { PasswordField } from "@/components/auth/password-field";
 import {
   getAuthLoginMessage,
   readSafeAuthLoginError,
@@ -18,7 +19,7 @@ import {
   readAuthenticatedRole,
   resolvePostLoginRedirect,
 } from "@/lib/auth/post-login-redirect";
-import { validateEmail, validatePassword } from "@/lib/auth/validation";
+import { validateEmail } from "@/lib/auth/validation";
 import { authClient } from "@/lib/auth-client";
 
 export function LoginForm() {
@@ -42,9 +43,9 @@ export function LoginForm() {
     setMessage(undefined);
     const form = new FormData(event.currentTarget);
     const email = validateEmail(String(form.get("email") ?? ""));
-    const password = validatePassword(String(form.get("password") ?? ""));
+    const password = String(form.get("password") ?? "");
 
-    if (!email.success || !password.success) {
+    if (!email.success || !password) {
       setMessage("Confira o e-mail e a senha informados.");
       return;
     }
@@ -53,7 +54,7 @@ export function LoginForm() {
     try {
       const result = await authClient.signIn.email({
         email: email.data,
-        password: password.data,
+        password,
         rememberMe: form.get("rememberMe") === "on",
       });
       if (result.error) {
@@ -103,14 +104,17 @@ export function LoginForm() {
         autoComplete="email"
         required
       />
-      <AuthField
+      <PasswordField
         id="password"
         name="password"
         label="Senha"
-        type="password"
         autoComplete="current-password"
         required
       />
+      <p className="text-xs leading-5 text-muted">
+        Novas senhas têm de 8 a 128 caracteres e incluem letra, número e
+        símbolo.
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <label className="inline-flex items-center gap-2 text-muted">
           <input

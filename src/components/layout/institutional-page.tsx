@@ -9,6 +9,7 @@ import {
   type InstitutionalPageKey,
   institutionalPages,
 } from "@/data/institutional-navigation";
+import { isDemoShowcase } from "@/lib/demo-showcase";
 
 const textLink =
   "font-semibold text-brand underline decoration-brand/45 underline-offset-4 hover:decoration-brand";
@@ -17,13 +18,18 @@ export function institutionalMetadata(page: InstitutionalPageKey): Metadata {
   return {
     title: institutionalPages[page].label,
     description: institutionalContent[page].description,
-    robots: { index: false, follow: true },
+    robots: { index: false, follow: !isDemoShowcase },
   };
 }
 
 export function InstitutionalPage({ page }: { page: InstitutionalPageKey }) {
   const { label } = institutionalPages[page];
-  const { description, sections, related } = institutionalContent[page];
+  const {
+    description,
+    sections,
+    related,
+    revision = institutionalRevision,
+  } = institutionalContent[page];
 
   return (
     <main id="conteudo" className="page-shell py-10 sm:py-16">
@@ -37,10 +43,7 @@ export function InstitutionalPage({ page }: { page: InstitutionalPageKey }) {
           </p>
           <p className="mt-5 rounded-xl border border-brand/15 bg-surface px-4 py-3 text-sm leading-6 text-muted">
             {institutionalRevision.notice} Atualizada em{" "}
-            <time dateTime={institutionalRevision.iso}>
-              {institutionalRevision.label}
-            </time>
-            .
+            <time dateTime={revision.iso}>{revision.label}</time>.
           </p>
         </header>
 
@@ -117,7 +120,7 @@ export function InstitutionalPage({ page }: { page: InstitutionalPageKey }) {
                 </Link>
               </li>
             ))}
-            {page === "support" ? (
+            {page === "support" && !isDemoShowcase ? (
               <li>
                 <Link href="/minha-conta" className={textLink}>
                   Minha conta

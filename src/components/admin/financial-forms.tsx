@@ -145,10 +145,16 @@ export function FinancialReconciliationForm({
   action,
   snapshotId,
   idempotencyKey,
+  provider,
 }: {
   action: FormAction;
   snapshotId: string;
   idempotencyKey: string;
+  provider?: {
+    fee: number | null;
+    withholding: number | null;
+    net: number | null;
+  };
 }) {
   const now = new Date();
   const localDateTime = new Date(
@@ -163,21 +169,31 @@ export function FinancialReconciliationForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <AdminTextField
           inputMode="decimal"
-          label="Taxa efetiva (R$) *"
+          defaultValue={formatPriceInput(provider?.fee ?? null)}
+          label="Taxa efetiva do vendedor (R$) *"
           name="actualPaymentFee"
           placeholder="0,00"
           required
         />
         <AdminTextField
-          hint="Informe zero somente quando confirmado."
+          hint={
+            provider
+              ? "Informe apenas tributos devidos além das retenções. Zero exige confirmação fiscal."
+              : "Informe zero somente quando confirmado."
+          }
           inputMode="decimal"
-          label="Tributo efetivo (R$) *"
+          label={
+            provider
+              ? "Tributo adicional apurado (R$) *"
+              : "Tributo efetivo (R$) *"
+          }
           name="actualTax"
           placeholder="0,00"
           required
         />
         <AdminTextField
           inputMode="decimal"
+          defaultValue={formatPriceInput(provider?.net ?? null)}
           label="Líquido recebido e disponível (R$) *"
           name="netReceived"
           required
@@ -189,6 +205,32 @@ export function FinancialReconciliationForm({
           required
           type="datetime-local"
         />
+        {provider ? (
+          <>
+            <AdminTextField
+              defaultValue={formatPriceInput(provider.withholding)}
+              hint="Confirme pelo pagamento ou extrato do provedor."
+              inputMode="decimal"
+              label="Retenções fiscais do provedor (R$) *"
+              name="withholding"
+              required
+            />
+            <AdminTextField
+              hint="Informe a soma das despesas aplicáveis ao pedido. Exclua taxas, tributos e o frete cobrado separadamente."
+              inputMode="decimal"
+              label="Despesas da loja (R$) *"
+              name="operatingExpense"
+              required
+            />
+            <AdminTextField
+              hint="Referência da apuração completa confirmada com a contabilidade."
+              label="Referência fiscal *"
+              maxLength={200}
+              name="fiscalReference"
+              required
+            />
+          </>
+        ) : null}
       </div>
       <AdminTextField
         hint="Identificador verificável do extrato ou conciliação; não inclua credenciais."
@@ -277,8 +319,8 @@ export function ProductFinancialPricingForm({
         <p className="eyebrow">Precificação e repasses</p>
         <h3 className="mt-2 font-display text-2xl text-brand">{targetLabel}</h3>
         <p className="mt-2 text-sm leading-6 text-muted">
-          O servidor calcula custo + 40%, divide o adicional igualmente e aplica
-          somente parâmetros aprovados. O frete permanece separado.
+          O preço é o valor-base do artista acrescido de 40%. A conciliação
+          divide a margem após os encargos. O frete permanece separado.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

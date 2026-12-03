@@ -111,7 +111,7 @@ function InstagramStatusPanel({
   const content = statusContent[status];
 
   return (
-    <div className="mt-9 overflow-hidden rounded-[1.75rem] border border-brand/15 bg-background">
+    <div className="mt-5 overflow-hidden rounded-[1.75rem] border border-brand/15 bg-background">
       <div className="grid lg:grid-cols-[1.1fr_0.9fr]">
         <div className="px-6 py-10 sm:px-10 sm:py-12">
           <span
@@ -140,24 +140,10 @@ function InstagramStatusPanel({
 
 function InstagramSectionHeader() {
   return (
-    <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
-      <div>
-        <p className="eyebrow flex items-center gap-2">
-          <InstagramIcon className="size-4" />
-          Perfil oficial
-        </p>
-        <h2
-          id="instagram-title"
-          className="mt-3 font-display text-4xl tracking-[-0.035em] text-ink sm:text-5xl"
-        >
-          Acompanhe a COLLAB
-        </h2>
-      </div>
-      <p className="max-w-md text-sm leading-6 text-ink/60">
-        As publicações aparecem somente quando a conta oficial está autorizada
-        pela Meta.
-      </p>
-    </div>
+    <h2 id="instagram-title" className="eyebrow flex items-center gap-2">
+      <InstagramIcon className="size-4" aria-hidden="true" />
+      PERFIL OFICIAL
+    </h2>
   );
 }
 
@@ -171,7 +157,7 @@ export function InstagramPreviewLoading() {
       <div className="page-shell">
         <InstagramSectionHeader />
         <div
-          className="mt-9 rounded-[1.75rem] border border-brand/15 bg-background px-6 py-12 text-sm text-ink/60 sm:px-10"
+          className="mt-5 rounded-[1.75rem] border border-brand/15 bg-background px-6 py-12 text-sm text-ink/60 sm:px-10"
           role="status"
         >
           Consultando as publicações oficiais…
@@ -194,7 +180,7 @@ export async function InstagramPreview() {
 
         {feed.status === "ready" ? (
           <>
-            <div className="mt-9 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
               {feed.posts.map((post) => (
                 <InstagramPostCard key={post.id} post={post} />
               ))}

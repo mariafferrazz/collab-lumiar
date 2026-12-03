@@ -23,16 +23,26 @@ describe("fronteiras de segurança da mídia", () => {
   });
 
   it("revalida publicação e atividade antes da entrega pública", async () => {
-    const [publicRoute, repository] = await Promise.all([
+    const [publicRoute, repository, catalog] = await Promise.all([
       source("src/app/media/public/[assetId]/[variant]/route.ts"),
       source("src/lib/server/media/repository.ts"),
+      source("src/lib/catalog/public-catalog-repository.ts"),
     ]);
     assert.match(publicRoute, /access: "public"/u);
     assert.match(
       repository,
-      /public_product\.publication_status = 'published'/u,
+      /resolvePublicCatalogSource\(process\.env\) === "persisted-local"/u,
     );
-    assert.match(repository, /public_product\.published_at IS NOT NULL/u);
+    assert.match(repository, /COLLAB_LOCAL_DEVELOPMENT_DATABASE/u);
+    assert.match(
+      repository,
+      /\$\{products\.publicationStatus\} = 'published'/u,
+    );
+    assert.match(repository, /\$\{products\.publishedAt\} IS NOT NULL/u);
+    assert.match(
+      catalog,
+      /const visibleLocalProduct = requiredCondition\(\s*and\(\s*eq\(artists\.isActive, true\),\s*inArray\(products\.publicationStatus, \["draft", "published"\]\)/u,
+    );
     assert.match(repository, /public_artist\.is_active = true/u);
     assert.match(repository, /eq\(mediaAssets\.status, "ready"\)/u);
   });
@@ -51,7 +61,7 @@ describe("fronteiras de segurança da mídia", () => {
     assert.doesNotMatch(`${storage}${environment}`, /NEXT_PUBLIC_/u);
   });
 
-  it("não publica rascunho e não usa chave de objeto vinda da URL", async () => {
+  it("não usa chave de objeto vinda da URL", async () => {
     const [publicRoute, repository] = await Promise.all([
       source("src/app/media/public/[assetId]/[variant]/route.ts"),
       source("src/lib/server/media/repository.ts"),

@@ -28,7 +28,8 @@ export interface TransactionalEmailContent {
 }
 
 export interface TransactionalEmailMessage extends TransactionalEmailContent {
-  to: string;
+  to: string | string[];
+  replyTo?: string;
 }
 
 export interface TransactionalEmailJob extends TransactionalEmailTemplateInput {

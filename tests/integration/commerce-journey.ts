@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-
 import { eq } from "drizzle-orm";
 import {
   financialOrderSnapshots,
   financialPayables,
 } from "@/db/schema/financial-operations";
+import { fiscalSettings } from "@/db/schema/fiscal";
 import { orders } from "@/db/schema/orders";
+import { AdminOperationError } from "@/lib/admin/types";
 import { reconcileFinancialSnapshot } from "@/lib/financial/operations";
+import {
+  getFiscalDashboard,
+  recordFiscalSettingsReview,
+} from "@/lib/fiscal/repository";
 import {
   advanceAdminOrderStatus,
   cancelCustomerOrder,
@@ -169,9 +174,20 @@ export async function verifyPaymentJourney(
       currency_id: "BRL",
       collector_id: collector,
       live_mode: false,
-      fee_details: [{ amount: fee / 100 }],
-      transaction_details: { net_received_amount: (total - fee) / 100 },
-      amount_refunded: status === "refunded" ? total / 100 : 0,
+      fee_details: [
+        { type: "mercadopago_fee", fee_payer: "collector", amount: fee / 100 },
+      ],
+      money_release_status: status === "approved" ? "released" : "pending",
+      charges_details: [
+        {
+          id: "retention-fixture",
+          type: "tax",
+          accounts: { from: "collector" },
+          amounts: { original: 0.3, refunded: 0 },
+        },
+      ],
+      transaction_details: { net_received_amount: (total - fee - 30) / 100 },
+      transaction_amount_refunded: status === "refunded" ? total / 100 : 0,
       date_last_updated: new Date().toISOString(),
     });
   };
@@ -301,15 +317,91 @@ export async function verifyPaymentJourney(
     assert.equal(snapshot.organizerShareInCents, 2_000);
     assert.equal(snapshot.shippingAmountInCents, input.shipping);
     assert.equal(snapshot.actualTaxInCents, null);
+    assert.equal(snapshot.calculationVersion, "collab-pricing-v2");
+    assert.equal(snapshot.actualPaymentFeeInCents, fee);
+    assert.deepEqual(
+      (
+        await database
+          .select()
+          .from(financialPayables)
+          .where(eq(financialPayables.snapshotId, snapshot.id))
+      ).map(({ status }) => status),
+      ["pending_reconciliation"],
+    );
     const reconcile = {
       snapshotId: snapshot.id,
       idempotencyKey: randomUUID(),
       actualPaymentFeeInCents: fee,
-      actualTaxInCents: 0,
-      netReceivedInCents: total - fee,
+      actualTaxInCents: 70,
+      netReceivedInCents: total - fee - 30,
       confirmedAt: new Date(),
       reference: "somente-fixture-e2e",
+      netMargin: {
+        withholdingInCents: 30,
+        operatingExpenseInCents: 50,
+        fiscalReference: "apuracao-fixture",
+      },
     };
+    await assert.rejects(
+      reconcileFinancialSnapshot(database, reconcile, input.adminId),
+      /configuração fiscal precisa estar validada/u,
+    );
+    await database.insert(fiscalSettings).values({
+      legalName: "Emitente sintético da suíte",
+      cnpj: "00000000000000",
+      postalCode: "28616000",
+      street: "Rua sintética",
+      number: "1",
+      neighborhood: "Bairro sintético",
+      city: "Nova Friburgo",
+      stateCode: "RJ",
+      taxRegimeCode: "fixture",
+      taxRegimeDescription: "Regime sintético de teste",
+      defaultOperationNature: "Operação simulada",
+      issuerProvider: "fixture",
+      issuerEnvironment: "homologation",
+      status: "pending_accounting_validation",
+      updatedByUserId: input.adminId,
+    });
+    const { settingsRevision } = await getFiscalDashboard(database);
+    assert.ok(settingsRevision);
+    await recordFiscalSettingsReview(
+      database,
+      {
+        revision: settingsRevision,
+        decision: "approved",
+        accountant: "Contabilidade sintética",
+        reviewedOn: "2000-01-01",
+        reference: "parecer sintético da suíte",
+      },
+      input.adminId,
+    );
+    await assert.rejects(
+      reconcileFinancialSnapshot(
+        database,
+        { ...reconcile, netMargin: undefined },
+        input.adminId,
+      ),
+      (error) =>
+        error instanceof AdminOperationError && error.code === "INVALID_INPUT",
+    );
+    assert.equal(
+      (
+        await reconcileFinancialSnapshot(
+          database,
+          {
+            ...reconcile,
+            idempotencyKey: randomUUID(),
+            netMargin: {
+              ...reconcile.netMargin,
+              operatingExpenseInCents: 4_001,
+            },
+          },
+          input.adminId,
+        )
+      ).reviewReason,
+      "INSUFFICIENT_MARGIN",
+    );
     assert.deepEqual(
       await reconcileFinancialSnapshot(database, reconcile, input.adminId),
       { idempotent: false },
@@ -327,6 +419,17 @@ export async function verifyPaymentJourney(
       (await payables()).map(({ status }) => status),
       ["eligible", "eligible", "eligible"],
     );
+    const [artist, owner, organizer] = [
+      (await payables()).find((item) => item.beneficiaryKind === "artist"),
+      (await payables()).find((item) => item.beneficiaryKind === "owner"),
+      (await payables()).find((item) => item.beneficiaryKind === "organizer"),
+    ];
+    assert.equal(artist?.amountInCents, 10_000);
+    assert.equal(
+      owner?.amountInCents,
+      Math.floor((4_000 - fee - 30 - 70 - 50) / 2),
+    );
+    assert.equal(organizer?.amountInCents, owner?.amountInCents);
     for (const next of [
       "preparing_shipment",
       "shipped",
@@ -344,10 +447,10 @@ export async function verifyPaymentJourney(
       .from(financialOrderSnapshots)
       .where(eq(financialOrderSnapshots.id, snapshot.id));
     assert.equal(refunded?.refundedAmountInCents, total);
-    assert.equal(refunded.reconciliationStatus, "reversed");
+    assert.equal(refunded.reconciliationStatus, "review_required");
     assert.deepEqual(
       (await payables()).map(({ status }) => status),
-      ["reversed", "reversed", "reversed"],
+      ["blocked", "blocked", "blocked"],
     );
     const [delivered] = await database
       .select({ status: orders.status })

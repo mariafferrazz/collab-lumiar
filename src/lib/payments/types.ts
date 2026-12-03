@@ -39,6 +39,7 @@ export type VerifiedMercadoPagoPayment = {
   paymentMethodId: string | null;
   paymentTypeId: string | null;
   actualPaymentFeeInCents: number | null;
+  sellerDeductions?: MercadoPagoSellerDeductions;
   netReceivedInCents: number | null;
   refundedAmountInCents: number | null;
   moneyReleaseStatus: string | null;
@@ -77,3 +78,10 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentAttemptStatus, string> = {
   failed: "Falha na preparação",
   reconciliation_required: "Revisão necessária",
 };
+
+export interface MercadoPagoSellerDeductions {
+  paymentFeeInCents: number | null;
+  withholdingInCents: number | null;
+  refundedAmountInCents: number | null;
+  needsReview: boolean;
+}

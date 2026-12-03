@@ -9,7 +9,7 @@ import {
 
 export function SiteFooter() {
   return (
-    <footer className="mt-20 bg-brand text-cream">
+    <footer className="mt-20 bg-brand text-cream peer-has-[#home-categories]/home:mt-0">
       <div className="page-shell grid gap-10 py-14 md:grid-cols-[1fr_1.35fr] md:py-20 lg:grid-cols-[1.05fr_1.35fr_.85fr]">
         <div className="max-w-md">
           <Link
@@ -21,7 +21,7 @@ export function SiteFooter() {
           </Link>
           <p className="mt-6 text-sm leading-7 text-cream/75">
             Uma vitrine coletiva para produtos autorais de artistas e produtores
-            da região de Lumiar e Nova Friburgo, RJ.
+            da região de Lumiar em Nova Friburgo, RJ.
           </p>
           <p className="mt-5 text-xs font-bold uppercase tracking-[0.16em] text-cream/70">
             Feito na serra · compartilhado com o mundo
@@ -45,11 +45,6 @@ export function SiteFooter() {
               <li>
                 <Link className="hover:text-cream" href="/categorias">
                   Categorias
-                </Link>
-              </li>
-              <li>
-                <Link className="hover:text-cream" href="/sobre">
-                  Nossa história
                 </Link>
               </li>
             </ul>

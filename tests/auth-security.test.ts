@@ -57,6 +57,7 @@ test("rejeita cadastro inválido sem retornar dados sensíveis", () => {
   assert.equal(invalidEmail.success, false);
   assert.deepEqual(mismatch, {
     success: false,
+    field: "passwordConfirmation",
     message: "As senhas não coincidem.",
   });
   assert.doesNotMatch(JSON.stringify([invalidEmail, mismatch]), /segura-2026/u);

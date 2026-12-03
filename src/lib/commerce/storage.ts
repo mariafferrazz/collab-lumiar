@@ -1,7 +1,9 @@
+import { isDemoShowcase } from "@/lib/demo-showcase";
 import type { StoredCartItem, StoredCommerceState } from "@/types/commerce";
 
-export const CART_STORAGE_KEY = "collab:cart:v1";
-export const FAVORITES_STORAGE_KEY = "collab:favorites:v1";
+const storagePrefix = isDemoShowcase ? "collab:demo" : "collab";
+export const CART_STORAGE_KEY = `${storagePrefix}:cart:v1`;
+export const FAVORITES_STORAGE_KEY = `${storagePrefix}:favorites:v1`;
 export const MAX_COMMERCE_ITEMS = 50;
 export const MAX_CART_QUANTITY = 99;
 

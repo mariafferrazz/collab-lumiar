@@ -1,4 +1,4 @@
-export const AUTH_PASSWORD_MIN_LENGTH = 12;
+export const AUTH_PASSWORD_MIN_LENGTH = 8;
 export const AUTH_PASSWORD_MAX_LENGTH = 128;
 export const AUTH_NAME_MAX_LENGTH = 160;
 
@@ -35,23 +35,69 @@ export function validateEmail(value: string): ValidationResult<string> {
   return { success: true, data: email };
 }
 
+export const passwordRequirements = [
+  {
+    label: "Pelo menos 8 caracteres",
+    message: "A senha precisa ter pelo menos 8 caracteres.",
+    test: (value: string) => value.length >= AUTH_PASSWORD_MIN_LENGTH,
+  },
+  {
+    label: "Pelo menos uma letra",
+    message: "A senha deve conter pelo menos uma letra.",
+    test: (value: string) => /\p{L}/u.test(value),
+  },
+  {
+    label: "Pelo menos um número",
+    message: "A senha deve conter pelo menos um número.",
+    test: (value: string) => /\p{Nd}/u.test(value),
+  },
+  {
+    label: "Pelo menos um caractere especial",
+    message: "A senha deve conter pelo menos um caractere especial.",
+    test: (value: string) => /[\p{P}\p{S}]/u.test(value),
+  },
+] as const;
+
+export type PasswordFieldError = {
+  field: "password" | "passwordConfirmation";
+  message: string;
+};
+type PasswordPairError = { success: false } & PasswordFieldError;
+type RegistrationValidation =
+  | ValidationResult<ValidRegistrationInput>
+  | PasswordPairError;
+
 export function validatePassword(value: string): ValidationResult<string> {
-  if (
-    value.length < AUTH_PASSWORD_MIN_LENGTH ||
-    value.length > AUTH_PASSWORD_MAX_LENGTH
-  ) {
+  if (value.length > AUTH_PASSWORD_MAX_LENGTH) {
     return {
       success: false,
-      message: `Use uma senha entre ${AUTH_PASSWORD_MIN_LENGTH} e ${AUTH_PASSWORD_MAX_LENGTH} caracteres.`,
+      message: "A senha pode ter no máximo 128 caracteres.",
     };
   }
-
+  const unmet = passwordRequirements.find(({ test }) => !test(value));
+  if (unmet) return { success: false, message: unmet.message };
   return { success: true, data: value };
+}
+
+export function validatePasswordPair(
+  value: string,
+  confirmation: string,
+): { success: true; data: string } | PasswordPairError {
+  const result = validatePassword(value);
+  if (!result.success) return { ...result, field: "password" };
+  if (value !== confirmation) {
+    return {
+      success: false,
+      field: "passwordConfirmation",
+      message: "As senhas não coincidem.",
+    };
+  }
+  return result;
 }
 
 export function validateRegistrationInput(
   input: RegistrationInput,
-): ValidationResult<ValidRegistrationInput> {
+): RegistrationValidation {
   const name = input.name.trim().replace(/\s+/gu, " ");
 
   if (name.length < 2 || name.length > AUTH_NAME_MAX_LENGTH) {
@@ -67,14 +113,13 @@ export function validateRegistrationInput(
     return email;
   }
 
-  const password = validatePassword(input.password);
+  const password = validatePasswordPair(
+    input.password,
+    input.passwordConfirmation,
+  );
 
   if (!password.success) {
     return password;
-  }
-
-  if (input.password !== input.passwordConfirmation) {
-    return { success: false, message: "As senhas não coincidem." };
   }
 
   return {

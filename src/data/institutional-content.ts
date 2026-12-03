@@ -1,3 +1,4 @@
+import { deliveryContact } from "@/data/delivery-contact";
 import type { InstitutionalPageKey } from "@/data/institutional-navigation";
 import { collabInstagram } from "@/data/institutional-navigation";
 import {
@@ -18,6 +19,7 @@ type InstitutionalDocument = {
   description: string;
   sections: readonly Section[];
   related: readonly InstitutionalPageKey[];
+  revision?: { iso: string; label: string };
 };
 
 const cdc = {
@@ -45,6 +47,11 @@ export const institutionalRevision = {
   iso: "2026-11-28",
   label: "28 de novembro de 2026",
   notice: "Versão preliminar para revisão. A loja ainda não aceita compras.",
+};
+
+const policyRevision = {
+  iso: "2026-12-02",
+  label: "2 de dezembro de 2026",
 };
 
 export const institutionalContent: Record<
@@ -87,67 +94,128 @@ export const institutionalContent: Record<
   },
   returns: {
     description:
-      "Entenda o direito de arrependimento, a garantia legal e as opções diante de cancelamento, devolução ou problema com o produto.",
+      "Na COLLAB, valorizamos o trabalho de artistas e produtores independentes. Queremos oferecer uma experiência de compra transparente e um atendimento cuidadoso em todas as etapas.",
+    revision: policyRevision,
     sections: [
       {
         id: "arrependimento",
-        title: "Arrependimento em compras pela internet",
+        title: "Direito de arrependimento",
         paragraphs: [
-          "O CDC prevê 7 dias para desistir de uma contratação feita fora do estabelecimento comercial, contados da assinatura ou do recebimento, conforme o caso. Não é preciso justificar a desistência. O meio usado para comprar também deverá permitir exercer esse direito.",
-          "No arrependimento legal, os valores pagos, inclusive o frete inicial, devem ser restituídos de imediato, com atualização monetária. A devolução é providenciada sem custo ao consumidor. Quando houver pagamento por cartão, o fornecedor deve comunicar de imediato a instituição financeira ou administradora para impedir o lançamento ou providenciar o estorno.",
+          "Você poderá solicitar a devolução de um produto comprado em nosso site em até 7 dias corridos após seu recebimento, sem necessidade de justificativa. Esse direito também vale para compras feitas no site com retirada presencial. Nesse caso, o prazo começa na data da retirada.",
+          "Nessa situação, a COLLAB organizará o procedimento de devolução sem custo para você.",
+          "Os valores pagos serão restituídos integralmente, incluindo o frete da entrega original quando houver, conforme a legislação aplicável.",
         ],
         references: [cdc, ecommerce],
       },
       {
         id: "produto-com-problema",
-        title: "Produto com vício, avaria ou divergência",
+        title: "Produtos com defeito ou avaria",
         paragraphs: [
-          "Para vício aparente ou de fácil constatação, o CDC estabelece 30 dias para reclamar de produto não durável e 90 dias para produto durável, geralmente a partir da entrega. Se o vício for oculto, a contagem começa quando o problema se torna evidente.",
-          "Se o vício não for sanado no prazo legal, em regra de até 30 dias, o consumidor pode escolher substituição, restituição atualizada ou abatimento proporcional. A lei permite exercer essas opções de imediato em situações como a de produto essencial ou quando o reparo comprometer suas características ou valor. Em caso de avaria na entrega ou item diferente do comprado, descreva o ocorrido e guarde o comprovante.",
+          "Caso o produto apresente defeito, dano no transporte ou seja diferente do anunciado, entre em contato com nosso atendimento.",
+          "Sempre que possível, informe o número do pedido e envie fotografias para facilitar a análise. As fotografias não são condição obrigatória para o exercício dos direitos legais.",
+          "A COLLAB orientará sobre os procedimentos de troca, reparação, restituição ou outras soluções previstas no Código de Defesa do Consumidor. A garantia legal e a garantia contratual, quando oferecida, continuam aplicáveis.",
         ],
         references: [cdc],
       },
       {
-        id: "cancelamento",
-        title: "Cancelamento, reembolso e troca por preferência",
+        id: "produtos-artesanais",
+        title: "Produtos artesanais e autorais",
         paragraphs: [
-          "Se o fornecedor não cumprir a oferta, o consumidor pode exigir o cumprimento, aceitar equivalente ou cancelar com restituição do valor antecipado, sem prejuízo de perdas e danos quando cabíveis.",
-          "A troca por preferência fora das hipóteses legais, o procedimento de devolução e as instruções de reembolso por modalidade de pagamento ainda serão definidos. A abertura da loja exige um canal funcional para registrar a solicitação e confirmar seu recebimento. Essas definições não restringem os direitos legais.",
+          "Alguns produtos são feitos manualmente e podem apresentar pequenas variações naturais, devidamente informadas em sua descrição.",
+          "Produtos artesanais e autorais também estão sujeitos aos direitos legais do consumidor, incluindo arrependimento, garantias e soluções em caso de defeito, avaria ou divergência com a oferta.",
         ],
-        references: [cdc, ecommerce],
+      },
+      {
+        id: "trocas-por-preferencia",
+        title: "Trocas por preferência",
+        paragraphs: [
+          "A COLLAB oferece somente as trocas e devoluções exigidas pela legislação brasileira.",
+          "Após o prazo legal de arrependimento, a COLLAB não oferece trocas por preferência de cor, tamanho ou modelo. Os direitos relativos a defeitos, avarias, divergências com a oferta e garantias continuam valendo.",
+        ],
+      },
+      {
+        id: "cancelamento",
+        title: "Reembolsos",
+        paragraphs: [
+          "Quando a restituição for devida, a COLLAB providenciará o procedimento correspondente, utilizando os recursos do Mercado Pago e observando a legislação aplicável.",
+          "O prazo para o valor aparecer na conta ou fatura poderá variar conforme o meio de pagamento, sem afastar as obrigações legais da loja.",
+        ],
+      },
+      {
+        id: "atendimento",
+        title: "Atendimento",
+        paragraphs: [
+          "O e-mail oficial para solicitações de troca, devolução e reembolso ainda será definido.",
+          "O recebimento da solicitação de arrependimento será confirmado imediatamente, com acompanhamento até a conclusão.",
+        ],
+        references: [ecommerce],
       },
     ],
     related: ["support", "delivery", "terms"],
   },
   delivery: {
     description:
-      "Saiba como custos, prazo e condições de entrega deverão ser apresentados antes de uma compra.",
+      "Saiba como serão calculados o frete e os prazos e como acompanhar seu pedido.",
+    revision: policyRevision,
     sections: [
       {
         id: "cotacao",
-        title: "Cotação e condições da entrega",
+        title: "Cálculo do frete",
         paragraphs: [
-          "A cotação de frete está preparada para consultar o Melhor Envio em ambiente configurado. Ela depende do CEP e do volume dos itens. Uma simulação no carrinho não contrata transporte nem confirma entrega.",
-          "Na operação comercial, o custo, a modalidade, o prazo e eventuais restrições de entrega deverão ser informados antes da confirmação, de acordo com o pedido. A região atendida, as transportadoras, a possibilidade de retirada e os prazos operacionais ainda não foram definidos.",
+          "O frete será calculado separadamente do preço dos produtos, por meio da integração da COLLAB com o Melhor Envio.",
+          "O valor e as modalidades disponíveis dependerão do CEP de destino, das características dos produtos e das condições das transportadoras.",
         ],
         references: [ecommerce],
       },
       {
-        id: "acompanhamento",
-        title: "Endereço, envio e acompanhamento",
+        id: "preparacao",
+        title: "Preparação dos pedidos",
         paragraphs: [
-          "Confira o endereço e os dados do destinatário antes de finalizar uma compra. O fluxo de pedidos está preparado para registrar a situação do envio. O acompanhamento com código de rastreio depende da modalidade e da operação de transporte que forem definidas.",
-          "O processo em caso de tentativa sem sucesso, devolução ao remetente ou alteração de endereço deverá ser definido antes da abertura da loja, preservando a oferta e os direitos do consumidor.",
+          "Como trabalhamos com artistas e produtores independentes, alguns produtos podem exigir prazos específicos de preparação.",
+          "O prazo aplicável será informado antes da conclusão da compra.",
+        ],
+      },
+      {
+        id: "acompanhamento",
+        title: "Envio e rastreamento",
+        paragraphs: [
+          "Após a postagem, a COLLAB disponibilizará as informações de acompanhamento da entrega, quando fornecidas pela transportadora.",
+        ],
+      },
+      {
+        id: "remessas",
+        title: "Pedidos com produtos de diferentes artistas",
+        paragraphs: [
+          "Os prazos de preparação e as necessidades de embalagem podem variar conforme os produtos selecionados.",
+          "Caso seja necessário realizar remessas separadas, o cliente será informado das condições e dos custos aplicáveis antes de confirmar o pedido.",
         ],
       },
       {
         id: "problemas",
-        title: "Atraso, extravio ou avaria",
+        title: "Atrasos e problemas na entrega",
         paragraphs: [
-          "Se uma entrega comercial não ocorrer como ofertada, guarde o comprovante e procure o fornecedor pelo canal indicado para o pedido. Em caso de descumprimento da oferta, você pode escolher exigir seu cumprimento, aceitar equivalente ou rescindir e receber a restituição cabível. Para avaria ou item diferente, consulte também as condições de troca e devolução.",
+          "Em caso de atraso, extravio ou avaria, o cliente poderá entrar em contato com a COLLAB.",
+          "A loja acompanhará a ocorrência junto ao serviço de transporte e adotará as providências cabíveis conforme a legislação.",
         ],
         references: [cdc],
       },
+      ...(deliveryContact
+        ? [
+            {
+              id: "retirada",
+              title: "Retirada presencial",
+              paragraphs: [deliveryContact.pickupAddress],
+            },
+            {
+              id: "atendimento",
+              title: "Atendimento",
+              paragraphs: [
+                "Para dúvidas relacionadas a entregas, fale com a COLLAB pelo WhatsApp.",
+              ],
+              references: [deliveryContact.whatsapp],
+            },
+          ]
+        : []),
     ],
     related: ["returns", "support", "terms"],
   },

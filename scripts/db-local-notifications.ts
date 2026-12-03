@@ -575,9 +575,9 @@ async function main() {
       "Autorização técnica da 0008 ausente ou incompatível.",
     );
   }
-  const migrations: VerifiedMigration[] = await loadVerifiedMigrations(
-    path.join(projectRoot, "drizzle"),
-  );
+  const migrations: VerifiedMigration[] = (
+    await loadVerifiedMigrations(path.join(projectRoot, "drizzle"))
+  ).slice(0, 9);
   requireCondition(
     migrations.length === 9 &&
       migrations.every(({ id }, index) =>

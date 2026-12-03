@@ -6,20 +6,22 @@ import {
   ProductCardCartButton,
 } from "@/components/commerce/product-commerce-actions";
 import { formatPrice } from "@/lib/format";
-import type { PublicProductSummary } from "@/types/public-catalog";
+import type { PublicProductListing } from "@/types/public-catalog";
 
 type ProductCardProps = {
-  product: PublicProductSummary;
+  product: PublicProductListing;
   eager?: boolean;
 };
 
 export function ProductCard({ product, eager = false }: ProductCardProps) {
   const category = product.categories[0];
+  const hasPrice = product.priceInCents !== null;
+  const productHref = `/produtos/${product.slug}`;
 
   return (
     <article className="product-card group rounded-[1.5rem] border border-brand/10 bg-surface p-2 pb-5">
       <div className="relative aspect-[4/5] overflow-hidden rounded-[1.05rem] bg-sand">
-        <Link className="absolute inset-0" href={`/produtos/${product.slug}`}>
+        <Link className="absolute inset-0" href={productHref}>
           <CatalogImage
             image={product.image}
             eager={eager}
@@ -30,11 +32,13 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
         <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-3 py-1 text-[0.65rem] font-bold uppercase tracking-[0.12em] text-brand backdrop-blur">
           {category?.name ?? "COLLAB"}
         </span>
-        <FavoriteButton
-          productId={product.id}
-          productName={product.name}
-          className="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-surface/90 text-brand backdrop-blur hover:bg-brand hover:text-cream disabled:opacity-50"
-        />
+        {hasPrice && (
+          <FavoriteButton
+            productId={product.id}
+            productName={product.name}
+            className="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-surface/90 text-brand backdrop-blur hover:bg-brand hover:text-cream disabled:opacity-50"
+          />
+        )}
       </div>
 
       <div className="px-2 pt-4">
@@ -42,15 +46,12 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
           className="text-xs font-bold uppercase tracking-[0.13em] text-brand hover:underline"
           href={`/artistas/${product.artist.pathSegment}`}
         >
-          {product.artist.name}
+          {product.artist.brandName ?? product.artist.name}
         </Link>
         <div className="mt-1 flex items-start justify-between gap-4">
           <div>
             <h3 className="font-display text-2xl leading-tight text-ink">
-              <Link
-                className="hover:text-brand"
-                href={`/produtos/${product.slug}`}
-              >
+              <Link className="hover:text-brand" href={productHref}>
                 {product.name}
               </Link>
             </h3>
@@ -58,23 +59,27 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
               {product.shortDescription}
             </p>
           </div>
-          <ProductCardCartButton
-            productId={product.id}
-            productName={product.name}
-            productSlug={product.slug}
-            defaultVariation={product.defaultVariation}
-          />
+          {hasPrice && (
+            <ProductCardCartButton
+              productId={product.id}
+              productName={product.name}
+              productSlug={product.slug}
+              defaultVariation={product.defaultVariation}
+            />
+          )}
         </div>
         <p className="mt-3 text-base font-bold text-brand">
-          {formatPrice(product.priceInCents)}
+          {product.priceInCents === null
+            ? "Preço em breve"
+            : formatPrice(product.priceInCents)}
         </p>
-        <p className="mt-1 text-xs text-ink/50">
-          {product.source === "demo"
-            ? "Disponibilidade demonstrativa"
-            : (product.availableQuantity ?? 0) > 0
-              ? `${product.availableQuantity} em estoque local`
+        {hasPrice && product.source !== "demo" && (
+          <p className="mt-1 text-xs text-ink/50">
+            {(product.availableQuantity ?? 0) > 0
+              ? `${product.availableQuantity} em estoque`
               : "Esgotado"}
-        </p>
+          </p>
+        )}
       </div>
     </article>
   );

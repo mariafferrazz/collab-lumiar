@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { isDemoShowcase } from "@/lib/demo-showcase";
 import { formatPrice } from "@/lib/format";
 import { formatBrazilianPostalCode } from "@/lib/shipping/validation";
 import type { StoredCartItem } from "@/types/commerce";
@@ -14,12 +15,19 @@ type ShippingQuoteCalculatorProps = {
   items: StoredCartItem[];
   defaultPostalCode?: string;
   compact?: boolean;
+  unavailableReason?: string;
 };
 
-export function ShippingQuoteCalculator({
+export function ShippingQuoteCalculator(props: ShippingQuoteCalculatorProps) {
+  if (isDemoShowcase) return null;
+  return <LiveShippingQuoteCalculator {...props} />;
+}
+
+function LiveShippingQuoteCalculator({
   items,
   defaultPostalCode = "",
   compact = false,
+  unavailableReason,
 }: ShippingQuoteCalculatorProps) {
   const [postalCode, setPostalCode] = useState(() =>
     formatBrazilianPostalCode(defaultPostalCode),
@@ -38,7 +46,7 @@ export function ShippingQuoteCalculator({
   }, [itemSignature]);
 
   async function calculate() {
-    if (loading || items.length < 1) return;
+    if (loading || unavailableReason || items.length < 1) return;
     setLoading(true);
     setMessage("");
     setQuote(null);
@@ -106,7 +114,11 @@ export function ShippingQuoteCalculator({
         />
         <button
           type="button"
-          disabled={loading || postalCode.replace(/\D/gu, "").length !== 8}
+          disabled={
+            loading ||
+            Boolean(unavailableReason) ||
+            postalCode.replace(/\D/gu, "").length !== 8
+          }
           onClick={calculate}
           className="button-secondary min-h-11 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -149,7 +161,7 @@ export function ShippingQuoteCalculator({
         className="mt-3 min-h-5 text-xs leading-5 text-ink/60"
         aria-live="polite"
       >
-        {message}
+        {unavailableReason ?? message}
       </p>
     </section>
   );

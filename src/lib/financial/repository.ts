@@ -14,8 +14,8 @@ import { productVariations } from "@/db/schema/inventory";
 import { AdminOperationError } from "@/lib/admin/types";
 import {
   calculateCommercialSplit,
-  calculateGrossedUpPrice,
-  FINANCIAL_CALCULATION_VERSION,
+  calculateFixedMarginPrice,
+  NET_MARGIN_CALCULATION_VERSION,
 } from "@/lib/financial/calculation";
 import type {
   FinancialChargeRuleInput,
@@ -212,10 +212,11 @@ export async function getProductFinancialPricing(
 }
 
 async function readApprovedRule(
-  database: FinancialDatabase,
-  id: string,
+  database: Pick<FinancialDatabase, "select">,
+  id: string | null,
   kind: "payment_fee" | "tax",
 ) {
+  if (!id) return null;
   const rows = await database
     .select()
     .from(financialChargeRules)
@@ -270,8 +271,9 @@ export async function saveProductFinancialPricing(
         "A taxa de pagamento não está aprovada e vigente.",
       );
     if (
-      paymentRule?.paymentMethod?.toLowerCase() !==
-      input.paymentMethod.toLowerCase()
+      paymentRule &&
+      paymentRule.paymentMethod?.toLowerCase() !==
+        input.paymentMethod.toLowerCase()
     ) {
       throw new AdminOperationError(
         "INVALID_INPUT",
@@ -299,75 +301,95 @@ export async function saveProductFinancialPricing(
         policyId: input.policyId,
         ...commercial,
       };
-      const costRows = existing[0]
-        ? await tx
-            .update(productFinancialCosts)
-            .set(values)
-            .where(eq(productFinancialCosts.id, existing[0].id))
-            .returning()
-        : await tx.insert(productFinancialCosts).values(values).returning();
+      const currentCost = existing[0];
+      const costRows =
+        currentCost?.artistCostInCents === input.artistCostInCents &&
+        currentCost.policyId === input.policyId
+          ? [currentCost]
+          : currentCost
+            ? await tx
+                .update(productFinancialCosts)
+                .set(values)
+                .where(eq(productFinancialCosts.id, existing[0].id))
+                .returning()
+            : await tx.insert(productFinancialCosts).values(values).returning();
       const cost = costRows[0];
       if (!cost)
         throw new AdminOperationError("INVALID_INPUT", "Custo não salvo.");
 
-      let scenario = null;
-      if (paymentRule && taxRule) {
-        const result = calculateGrossedUpPrice({
-          artistCostInCents: input.artistCostInCents,
-          rules: [paymentRule, taxRule],
-          context: "per_item",
-        });
-        if (input.isDefault) {
-          await tx
-            .update(productPricingScenarios)
-            .set({ isDefault: false })
-            .where(
-              and(
-                eq(productPricingScenarios.costId, cost.id),
-                eq(productPricingScenarios.isDefault, true),
-              ),
-            );
-        }
-        const scenarioRows = await tx
-          .insert(productPricingScenarios)
-          .values({
-            costId: cost.id,
-            paymentMethod: input.paymentMethod,
-            paymentFeeRuleId: paymentRule.id,
-            taxRuleId: taxRule.id,
-            expectedPaymentFeeInCents: result.paymentFeeInCents,
-            expectedTaxInCents: result.taxInCents,
-            calculationResidualInCents: result.calculationResidualInCents,
-            finalMerchandisePriceInCents: result.finalMerchandisePriceInCents,
-            status: "pending_validation",
-            isDefault: input.isDefault,
-            calculationVersion: FINANCIAL_CALCULATION_VERSION,
-          })
-          .onConflictDoUpdate({
-            target: [
-              productPricingScenarios.costId,
-              productPricingScenarios.paymentMethod,
-            ],
-            set: {
-              paymentFeeRuleId: paymentRule.id,
-              taxRuleId: taxRule.id,
-              expectedPaymentFeeInCents: result.paymentFeeInCents,
-              expectedTaxInCents: result.taxInCents,
-              calculationResidualInCents: result.calculationResidualInCents,
-              finalMerchandisePriceInCents: result.finalMerchandisePriceInCents,
-              status: "pending_validation",
-              isDefault: input.isDefault,
-              calculationVersion: FINANCIAL_CALCULATION_VERSION,
-              validatedAt: null,
-              validatedByUserId: null,
-            },
-          })
-          .returning();
-        scenario = scenarioRows[0] ?? null;
+      const result = calculateFixedMarginPrice(
+        input.artistCostInCents,
+        [paymentRule, taxRule].filter((rule) => rule !== null),
+      );
+      const [currentScenario] = await tx
+        .select()
+        .from(productPricingScenarios)
+        .where(
+          and(
+            eq(productPricingScenarios.costId, cost.id),
+            eq(productPricingScenarios.paymentMethod, input.paymentMethod),
+            eq(
+              productPricingScenarios.calculationVersion,
+              NET_MARGIN_CALCULATION_VERSION,
+            ),
+          ),
+        )
+        .limit(1);
+      if (currentScenario?.status === "validated") {
+        throw new AdminOperationError(
+          "INVALID_INPUT",
+          "Este cenário de margem já está validado.",
+        );
       }
+      if (input.isDefault) {
+        await tx
+          .update(productPricingScenarios)
+          .set({ isDefault: false })
+          .where(
+            and(
+              eq(productPricingScenarios.costId, cost.id),
+              eq(
+                productPricingScenarios.calculationVersion,
+                NET_MARGIN_CALCULATION_VERSION,
+              ),
+              eq(productPricingScenarios.status, "pending_validation"),
+              eq(productPricingScenarios.isDefault, true),
+            ),
+          );
+      }
+      const scenarioValues = {
+        paymentFeeRuleId: paymentRule?.id ?? null,
+        taxRuleId: taxRule?.id ?? null,
+        expectedPaymentFeeInCents: result.paymentFeeInCents,
+        expectedTaxInCents: result.taxInCents,
+        calculationResidualInCents: result.calculationResidualInCents,
+        finalMerchandisePriceInCents: result.finalMerchandisePriceInCents,
+        status: "pending_validation" as const,
+        isDefault: input.isDefault,
+      };
+      const [scenario] = await tx
+        .insert(productPricingScenarios)
+        .values({
+          ...scenarioValues,
+          costId: cost.id,
+          paymentMethod: input.paymentMethod,
+          calculationVersion: NET_MARGIN_CALCULATION_VERSION,
+        })
+        .onConflictDoUpdate({
+          target: [
+            productPricingScenarios.costId,
+            productPricingScenarios.paymentMethod,
+            productPricingScenarios.calculationVersion,
+          ],
+          set: scenarioValues,
+          setWhere: eq(productPricingScenarios.status, "pending_validation"),
+        })
+        .returning();
+      if (!scenario)
+        throw new AdminOperationError("CONFLICT", "O cenário já foi validado.");
       await tx.insert(financialAuditEvents).values({
         actorUserId,
-        action: scenario ? "pricing.calculated" : "pricing.incomplete",
+        action: "pricing.calculated",
         entityType: "product_financial_cost",
         entityId: cost.id,
         details: {
@@ -396,14 +418,16 @@ export async function validateProductPricingScenario(
         .where(eq(productPricingScenarios.id, scenarioId))
         .limit(1);
       const scenario = scenarioRows[0];
-      if (
-        !scenario?.isDefault ||
-        !scenario.paymentFeeRuleId ||
-        !scenario.taxRuleId
-      ) {
+      if (!scenario?.isDefault || scenario.status !== "pending_validation") {
         throw new AdminOperationError(
           "INVALID_INPUT",
-          "O cenário padrão está incompleto.",
+          "Selecione um cenário padrão que aguarda validação.",
+        );
+      }
+      if (scenario.calculationVersion !== NET_MARGIN_CALCULATION_VERSION) {
+        throw new AdminOperationError(
+          "INVALID_INPUT",
+          "Valide um cenário v2 para atualizar o preço.",
         );
       }
       const costRows = await tx
@@ -436,28 +460,32 @@ export async function validateProductPricingScenario(
         );
       }
       const [paymentRule, taxRule] = await Promise.all([
-        readApprovedRule(database, scenario.paymentFeeRuleId, "payment_fee"),
-        readApprovedRule(database, scenario.taxRuleId, "tax"),
+        readApprovedRule(tx, scenario.paymentFeeRuleId, "payment_fee"),
+        readApprovedRule(tx, scenario.taxRuleId, "tax"),
       ]);
-      if (!paymentRule || !taxRule)
+      if (
+        (scenario.paymentFeeRuleId && !paymentRule) ||
+        (scenario.taxRuleId && !taxRule)
+      ) {
         throw new AdminOperationError(
           "INVALID_INPUT",
-          "As regras precisam estar aprovadas e vigentes.",
+          "As regras selecionadas precisam estar aprovadas e vigentes.",
         );
+      }
       if (
+        paymentRule &&
         paymentRule.paymentMethod?.toLowerCase() !==
-        scenario.paymentMethod.toLowerCase()
+          scenario.paymentMethod.toLowerCase()
       ) {
         throw new AdminOperationError(
           "INVALID_INPUT",
           "A modalidade do cenário diverge da taxa aprovada.",
         );
       }
-      const result = calculateGrossedUpPrice({
-        artistCostInCents: cost.artistCostInCents,
-        rules: [paymentRule, taxRule],
-        context: "per_item",
-      });
+      const result = calculateFixedMarginPrice(
+        cost.artistCostInCents,
+        [paymentRule, taxRule].filter((rule) => rule !== null),
+      );
       const rows = await tx
         .update(productPricingScenarios)
         .set({
@@ -487,7 +515,7 @@ export async function validateProductPricingScenario(
         action: "pricing.validated",
         entityType: "product_pricing_scenario",
         entityId: scenarioId,
-        details: { calculationVersion: FINANCIAL_CALCULATION_VERSION },
+        details: { calculationVersion: scenario.calculationVersion },
       });
       return rows[0];
     });

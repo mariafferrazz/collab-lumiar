@@ -23,6 +23,11 @@ export type FinancialReconciliationInput = {
   actualPaymentFeeInCents: number;
   actualTaxInCents: number;
   netReceivedInCents: number;
+  netMargin?: {
+    withholdingInCents: number;
+    operatingExpenseInCents: number;
+    fiscalReference: string;
+  };
   confirmedAt: Date;
   reference: string;
 };
@@ -92,12 +97,49 @@ export function validateFinancialReconciliationInput(
   if (reference.length < 3 || reference.length > 200)
     addError(errors, "reference", "Use uma referência de 3 a 200 caracteres.");
 
+  let netMargin: FinancialReconciliationInput["netMargin"];
+  if (
+    [input.withholding, input.operatingExpense, input.fiscalReference].some(
+      (value) => text(value),
+    )
+  ) {
+    const withholdingInCents = parsePriceInCents(input.withholding);
+    const operatingExpenseInCents = parsePriceInCents(input.operatingExpense);
+    const fiscalReference = text(input.fiscalReference);
+    if (withholdingInCents === null)
+      addError(
+        errors,
+        "withholding",
+        "Informe a retenção comprovada, inclusive zero quando confirmado.",
+      );
+    if (operatingExpenseInCents === null)
+      addError(
+        errors,
+        "operatingExpense",
+        "Informe a despesa comprovada, inclusive zero quando confirmado.",
+      );
+    if (fiscalReference.length < 3 || fiscalReference.length > 200)
+      addError(
+        errors,
+        "fiscalReference",
+        "Informe a referência da apuração fiscal completa.",
+      );
+    if (withholdingInCents !== null && operatingExpenseInCents !== null) {
+      netMargin = {
+        withholdingInCents,
+        operatingExpenseInCents,
+        fiscalReference,
+      };
+    }
+  }
+
   return finish(errors, {
     snapshotId,
     idempotencyKey,
     actualPaymentFeeInCents: actualPaymentFeeInCents ?? 0,
     actualTaxInCents: actualTaxInCents ?? 0,
     netReceivedInCents: netReceivedInCents ?? 0,
+    ...(netMargin ? { netMargin } : {}),
     confirmedAt: confirmedAt ?? new Date(0),
     reference,
   });

@@ -3,16 +3,18 @@ import Link from "next/link";
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { ProductPurchaseControls } from "@/components/commerce/product-purchase-controls";
 import { ProductGrid } from "@/components/product/product-grid";
+import { ProductImageCarousel } from "@/components/product/product-image-carousel";
+import { ShippingQuoteCalculator } from "@/components/shipping/shipping-quote-calculator";
 import { formatPrice } from "@/lib/format";
 import type {
   AdminProductPreview,
   PublicProductDetail,
-  PublicProductSummary,
+  PublicProductListing,
 } from "@/types/public-catalog";
 
 type ProductDetailViewProps = {
-  product: PublicProductDetail | AdminProductPreview;
-  relatedProducts?: PublicProductSummary[];
+  product: PublicProductListing<PublicProductDetail> | AdminProductPreview;
+  relatedProducts?: PublicProductListing[];
   preview?: boolean;
 };
 
@@ -36,6 +38,13 @@ export function ProductDetailView({
   const isDemo = product.source === "demo";
   const availableQuantity = product.availableQuantity ?? 0;
   const previewProduct = preview ? (product as AdminProductPreview) : null;
+  const presentation = product.presentation;
+  const showCarousel =
+    images.length > 1 && (!preview || presentation?.gallery === "carousel");
+  const hasPrice = product.priceInCents !== null;
+  const pendingPrice = previewProduct
+    ? "Preço pendente de validação"
+    : "Preço em breve";
 
   return (
     <main id="conteudo">
@@ -81,40 +90,40 @@ export function ProductDetailView({
         </nav>
 
         <div className="mt-7 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
-          <section
-            aria-label="Galeria do produto"
-            className="grid gap-3 sm:grid-cols-2"
-          >
-            {images.map((image, index) => (
-              <div
-                key={`${image.src ?? "imagem-persistida"}-${image.alt}`}
-                className={`relative overflow-hidden rounded-[1.6rem] bg-sand ${
-                  index === 0 ? "aspect-[4/5] sm:row-span-2" : "aspect-square"
-                }`}
-              >
-                <CatalogImage
-                  image={image}
-                  eager={index === 0}
-                  sizes={
-                    index === 0
-                      ? "(max-width: 1024px) 92vw, 40vw"
-                      : "(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 20vw"
-                  }
-                />
-              </div>
-            ))}
-          </section>
+          {showCarousel ? (
+            <ProductImageCarousel key={product.id} images={images} />
+          ) : (
+            <section
+              aria-label="Galeria do produto"
+              className="grid gap-3 sm:grid-cols-2"
+            >
+              {images.map((image, index) => (
+                <div
+                  key={`${image.src ?? "imagem-persistida"}-${image.alt}`}
+                  className={`relative overflow-hidden rounded-[1.6rem] bg-sand ${
+                    index === 0 ? "aspect-[4/5] sm:row-span-2" : "aspect-square"
+                  }`}
+                >
+                  <CatalogImage
+                    image={image}
+                    eager={index === 0}
+                    sizes={
+                      index === 0
+                        ? "(max-width: 1024px) 92vw, 40vw"
+                        : "(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 20vw"
+                    }
+                  />
+                </div>
+              ))}
+            </section>
+          )}
 
           <section
             aria-labelledby="product-title"
             className="lg:sticky lg:top-28 lg:self-start"
           >
             <p className="eyebrow">
-              {preview
-                ? "Prévia administrativa"
-                : isDemo
-                  ? "Peça autoral · conteúdo demonstrativo"
-                  : "Peça autoral · catálogo local"}
+              {preview ? "Prévia administrativa" : "Peça autoral"}
             </p>
             <h1
               id="product-title"
@@ -130,17 +139,19 @@ export function ProductDetailView({
             </Link>
             <p className="mt-7 text-2xl font-bold text-ink">
               {product.priceInCents === null
-                ? "Preço pendente de validação"
+                ? pendingPrice
                 : formatPrice(product.priceInCents)}
             </p>
-            <p className="mt-3 text-sm font-bold text-brand">
-              {isDemo
-                ? "Disponibilidade apenas demonstrativa"
-                : availableQuantity > 0
-                  ? `Disponível · ${availableQuantity} em estoque local`
+            {hasPrice && !isDemo && (
+              <p className="mt-3 text-sm font-bold text-brand">
+                {availableQuantity > 0
+                  ? `Disponível · ${availableQuantity} em estoque`
                   : "Esgotado"}
-            </p>
-            <p className="mt-6 text-base leading-8 text-ink/70">
+              </p>
+            )}
+            <p
+              className={`mt-6 text-base leading-8 text-ink/70${presentation ? " whitespace-pre-line" : ""}`}
+            >
               {product.description || "Descrição ainda não preenchida."}
             </p>
 
@@ -158,7 +169,7 @@ export function ProductDetailView({
               </div>
             ) : null}
 
-            {!preview ? (
+            {!preview && hasPrice ? (
               <ProductPurchaseControls
                 productId={product.id}
                 productName={product.name}
@@ -174,6 +185,18 @@ export function ProductDetailView({
                   ? `Embalagem cadastrada: ${product.logistics.packageWeightGrams} g, ${product.logistics.packageHeightCm} × ${product.logistics.packageWidthCm} × ${product.logistics.packageLengthCm} cm.`
                   : "Perfil logístico ainda não disponível. Nenhuma cotação é realizada nesta etapa."}
               </p>
+              {previewProduct && presentation && (
+                <>
+                  <p className="mt-2 text-xs text-ink/65">
+                    CEP de origem: {presentation.shippingOriginPostalCode}.
+                  </p>
+                  <ShippingQuoteCalculator
+                    compact
+                    items={[]}
+                    unavailableReason="A cotação fica indisponível na prévia. Para liberar o frete, cadastre o preço, o estoque e os dados da embalagem."
+                  />
+                </>
+              )}
             </div>
           </section>
         </div>

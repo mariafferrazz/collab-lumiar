@@ -45,6 +45,16 @@
       "id": "0008_collab_transactional_notifications",
       "file": "0008_collab_transactional_notifications.sql",
       "sha256": "ea330d00c1d4ca40f4fb4b6cc18bf4489b99215fdc212b3533f04a532079126c"
+    },
+    {
+      "id": "0009_collab_whatsapp_notification_targets",
+      "file": "0009_collab_whatsapp_notification_targets.sql",
+      "sha256": "186019f6f0724fb544cee81fe4d680e491875f0231aaf5d3a7e811a88132b424"
+    },
+    {
+      "id": "0010_collab_net_margin",
+      "file": "0010_collab_net_margin.sql",
+      "sha256": "86b4f2b4d771f9a3db405515fe5589b8949323a29aa48aac66d4f72dd0782149"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { isUuid } from "@/lib/admin/validation";
+import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
 import { readMediaVariant } from "@/lib/server/media/repository";
 import { getVerifiedPrivateMediaBytes } from "@/lib/server/media/storage";
 
@@ -27,7 +28,10 @@ export async function GET(
       headers: {
         "Content-Type": metadata.contentType,
         "Content-Length": String(bytes.byteLength),
-        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+        "Cache-Control":
+          resolvePublicCatalogSource(process.env) === "persisted-local"
+            ? "private, no-store"
+            : "public, max-age=3600, stale-while-revalidate=86400",
         ETag: `"${metadata.sha256}"`,
         "X-Content-Type-Options": "nosniff",
       },

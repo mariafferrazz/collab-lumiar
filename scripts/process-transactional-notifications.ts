@@ -4,16 +4,17 @@ async function main() {
     return;
   }
 
-  const { readResendEmailConfiguration } = await import(
-    "@/lib/server/auth-settings"
-  );
-  try {
-    const configuration = readResendEmailConfiguration();
-    if (new URL(configuration.trustedOrigin).protocol !== "https:") {
-      throw new Error("HTTPS obrigatório.");
-    }
-  } catch {
-    console.info("Envio transacional indisponível. Verifique a configuração.");
+  const {
+    readAdministrativeEmailConfiguration,
+    readAdministrativeWhatsAppConfiguration,
+  } = await import("@/lib/server/administrative-notification-settings");
+  if (
+    !readAdministrativeEmailConfiguration() &&
+    !readAdministrativeWhatsAppConfiguration()
+  ) {
+    console.info(
+      "Envio administrativo desabilitado ou configuração incompleta.",
+    );
     return;
   }
 

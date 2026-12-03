@@ -19,6 +19,10 @@ const fiscalMigrationFile = "0007_collab_fiscal.sql";
 const notificationsMigrationFile =
   "0008_collab_transactional_notifications.sql";
 
+const whatsAppMigrationFile = "0009_collab_whatsapp_notification_targets.sql";
+
+const netMarginMigrationFile = "0010_collab_net_margin.sql";
+
 interface MigrationManifest {
   formatVersion: number;
   migrations: Array<{
@@ -43,6 +47,8 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     operationalFinancialSql,
     fiscalSql,
     notificationsSql,
+    whatsAppSql,
+    netMarginSql,
     manifestContents,
   ] = await Promise.all([
     readFile(path.join(migrationsDirectory, catalogMigrationFile)),
@@ -54,6 +60,8 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     readFile(path.join(migrationsDirectory, operationalFinancialMigrationFile)),
     readFile(path.join(migrationsDirectory, fiscalMigrationFile)),
     readFile(path.join(migrationsDirectory, notificationsMigrationFile)),
+    readMigration(whatsAppMigrationFile),
+    readMigration(netMarginMigrationFile),
     readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
   ]);
   const manifest = JSON.parse(manifestContents) as MigrationManifest;
@@ -77,6 +85,11 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
         id: "0008_collab_transactional_notifications",
         file: notificationsMigrationFile,
       },
+      {
+        id: "0009_collab_whatsapp_notification_targets",
+        file: whatsAppMigrationFile,
+      },
+      { id: "0010_collab_net_margin", file: netMarginMigrationFile },
     ],
   );
   assert.equal(
@@ -118,6 +131,14 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
   assert.equal(
     manifest.migrations[8]?.sha256,
     createHash("sha256").update(notificationsSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[9]?.sha256,
+    createHash("sha256").update(whatsAppSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[10]?.sha256,
+    createHash("sha256").update(netMarginSql).digest("hex"),
   );
 });
 

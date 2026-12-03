@@ -7,6 +7,7 @@ import {
   getProductBySlug,
 } from "@/data/catalog";
 import { isSafePublicImageReference } from "@/lib/catalog/source-config";
+import { isDemoShowcase } from "@/lib/demo-showcase";
 import type { Product } from "@/types/catalog";
 import type { PublicCommerceProduct } from "@/types/commerce";
 import type {
@@ -84,6 +85,9 @@ function demoProductSummary(product: Product): PublicProductSummary {
     throw new Error("Fixture demonstrativa do catálogo está inconsistente.");
   }
 
+  const variations = demoProductVariations(product);
+  const firstVariation = variations[0];
+
   return {
     id: `demo-product-${product.slug}`,
     slug: product.slug,
@@ -97,11 +101,16 @@ function demoProductSummary(product: Product): PublicProductSummary {
     },
     categories: [{ id: category.id, slug: category.slug, name: category.name }],
     image: demoImage(product.image),
-    availableQuantity: null,
-    defaultVariation: product.variations[0]
+    availableQuantity: isDemoShowcase
+      ? variations.reduce(
+          (total, variation) => total + variation.availableQuantity,
+          0,
+        )
+      : null,
+    defaultVariation: firstVariation
       ? {
-          id: `demo-variation-${product.slug}-0`,
-          availableQuantity: 0,
+          id: firstVariation.id,
+          availableQuantity: firstVariation.availableQuantity,
         }
       : null,
     source: "demo",
@@ -114,7 +123,12 @@ function demoProductVariations(product: Product) {
     label,
     color: null,
     size: null,
-    availableQuantity: 0,
+    availableQuantity:
+      isDemoShowcase && product.slug !== "vaso-neblina"
+        ? index === 0
+          ? 4
+          : 2
+        : 0,
     priceInCents: product.priceInCents,
     isDefault: index === 0,
   }));
@@ -139,6 +153,13 @@ function compareDemoProducts(
     Number(demoProducts.find((item) => item.slug === right.slug)?.featured) -
     Number(demoProducts.find((item) => item.slug === left.slug)?.featured);
   return featuredDifference || left.name.localeCompare(right.name, "pt-BR");
+}
+
+export function listDemoProducts(artistId?: string): PublicProductSummary[] {
+  return demoProducts
+    .map(demoProductSummary)
+    .filter((product) => !artistId || product.artist.id === artistId)
+    .sort((left, right) => compareDemoProducts(left, right, "newest"));
 }
 
 export function searchDemoProducts(
@@ -169,7 +190,11 @@ export function searchDemoProducts(
       ) {
         return false;
       }
-      return input.availability === "all";
+      if (input.availability === "all") return true;
+      if (product.availableQuantity === null) return false;
+      return input.availability === "in-stock"
+        ? product.availableQuantity > 0
+        : product.availableQuantity === 0;
     })
     .sort((left, right) => compareDemoProducts(left, right, input.sort));
 

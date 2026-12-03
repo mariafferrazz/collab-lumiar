@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { readMercadoPagoSellerDeductions } from "@/lib/payments/seller-deductions";
 import type {
   MercadoPagoEnvironment,
   MercadoPagoPreference,
@@ -180,6 +181,7 @@ function parsePayment(rawBody: string): VerifiedMercadoPagoPayment {
     paymentMethodId: optionalText(payment.payment_method_id, 80),
     paymentTypeId: optionalText(payment.payment_type_id, 80),
     actualPaymentFeeInCents: paymentFeeInCents(payment.fee_details),
+    sellerDeductions: readMercadoPagoSellerDeductions(payment, collectorId),
     netReceivedInCents: nonnegativeMoneyInCents(
       transactionDetails?.net_received_amount,
     ),

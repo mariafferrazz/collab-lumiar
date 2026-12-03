@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { CatalogModeNotice } from "@/components/catalog/catalog-mode-notice";
+import { CatalogCategories } from "@/components/catalog/catalog-categories";
 import { ProductGrid } from "@/components/product/product-grid";
 import { SearchIcon } from "@/components/ui/icons";
 import { readPublicProductSearchInput } from "@/lib/catalog/public-query";
@@ -47,71 +47,19 @@ async function ProductsContent({
     publicCatalog.searchProducts(input),
     publicCatalog.categories(),
   ]);
-  const source = publicCatalog.source();
 
   return (
     <main id="conteudo">
-      <section className="page-shell py-12 sm:py-20">
-        <p className="eyebrow">
-          {source === "demo" ? "Catálogo demonstrativo" : "Catálogo publicado"}
-        </p>
-        <div className="mt-4 grid gap-7 border-b border-brand/20 pb-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
-          <h1 className="max-w-4xl font-display text-6xl leading-[0.87] tracking-[-0.055em] text-ink sm:text-8xl">
-            Feito por aqui, para ficar com você.
-          </h1>
-          <p className="max-w-xl text-lg leading-8 text-ink/65 lg:justify-self-end">
-            Descubra peças autorais por artista, categoria e disponibilidade. O
-            preço apresentado é o valor final aprovado da mercadoria.
-          </p>
-        </div>
-      </section>
-
-      <section className="page-shell pb-14" aria-labelledby="categorias-title">
-        <h2 id="categorias-title" className="sr-only">
-          Categorias
-        </h2>
-        <div className="grid gap-3 md:grid-cols-3">
-          {categories.map((category, index) => (
-            <Link
-              key={category.slug}
-              className="rounded-[1.4rem] border border-brand/12 bg-surface p-5"
-              href={`/categorias/${category.slug}`}
-            >
-              <span className="text-xs font-bold text-brand">
-                {String(index + 1).padStart(2, "0")}
-                {category.parentSlug ? " · subcategoria" : ""}
-              </span>
-              <h3 className="mt-4 font-display text-3xl text-ink">
-                {category.name}
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-ink/60">
-                {category.description ?? "Categoria da curadoria COLLAB."}
-              </p>
-              <p className="mt-3 text-xs font-bold text-brand">
-                {category.productCount}{" "}
-                {category.productCount === 1
-                  ? "produto publicado"
-                  : "produtos publicados"}
-              </p>
-            </Link>
-          ))}
-        </div>
-        {categories.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-brand/20 p-6 text-sm text-ink/60">
-            Nenhuma categoria possui produtos públicos neste catálogo.
-          </p>
-        ) : null}
-      </section>
-
-      <section id="catalogo" className="bg-sand/45 py-14 sm:py-20">
+      <section
+        id="catalogo"
+        className="bg-sand/45 py-10 sm:py-14"
+        aria-labelledby="produtos-lista-title"
+      >
         <div className="page-shell">
-          <div className="mb-9 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="eyebrow">Todos os produtos</p>
-              <h2 className="mt-3 font-display text-4xl text-ink sm:text-5xl">
-                {result.total} {result.total === 1 ? "criação" : "criações"}
-              </h2>
-            </div>
+          <div className="mb-7 space-y-4">
+            <h1 id="produtos-lista-title" className="eyebrow">
+              TODOS OS PRODUTOS
+            </h1>
 
             <form
               action="/produtos"
@@ -178,9 +126,6 @@ async function ProductsContent({
               </button>
             </form>
           </div>
-          <div className="mb-8">
-            <CatalogModeNotice source={source} />
-          </div>
           {result.rows.length ? (
             <ProductGrid products={result.rows} eagerFirstImage />
           ) : (
@@ -221,6 +166,8 @@ async function ProductsContent({
           ) : null}
         </div>
       </section>
+
+      <CatalogCategories categories={categories} headingId="categorias-title" />
     </main>
   );
 }

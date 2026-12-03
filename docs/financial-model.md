@@ -1,5 +1,32 @@
 # Modelo financeiro da COLLAB LUMIAR
 
+## Regra vigente para novos pedidos
+
+A regra `collab-pricing-v2` fixa a mercadoria no valor-base do artista
+acrescido de 40%. A cotação do Melhor Envio compõe o total separadamente.
+As regras opcionais continuam úteis como previsão e não elevam o preço.
+Valide o cenário v2 antes de aceitar um novo pedido. O preço pode ser validado
+sem previsões de taxas e tributos. Cenários v1 preservam a precificação
+original e ficam disponíveis para consulta.
+
+Na conciliação, confira os débitos do recebedor, as retenções explícitas e o
+líquido no extrato. Informe o tributo adicional após considerar retenções já
+apuradas e confirme as despesas aplicáveis uma vez por pedido. Indique a
+referência da apuração fiscal completa. Valores desconhecidos ficam pendentes.
+A liberação e o registro de repasses exigem uma aprovação contábil registrada
+em **Admin → Fiscal** para a configuração vigente. O ADMIN encaminha a
+configuração para análise e registra a decisão com o responsável contábil,
+a data e a referência do parecer. A trilha de auditoria registra o
+administrador e o horário. Rejeições, alterações posteriores e aprovações
+anteriores sem evidência da versão vigente mantêm os repasses bloqueados.
+Uma conciliação inconsistente, um reembolso ou margem insuficiente exige revisão.
+A base devida ao artista é preservada e cada colaboradora recebe metade da
+margem líquida apurada, com o centavo indivisível registrado separadamente.
+
+A `0010_collab_net_margin` deve anteceder a publicação da nova aplicação.
+A migração preserva os registros anteriores. A preparação local não aplica a
+migração fora do banco descartável. As regras abaixo descrevem a versão legada.
+
 ## Estado e limites
 
 O módulo implementa formação de preço, configuração versionada e auditoria

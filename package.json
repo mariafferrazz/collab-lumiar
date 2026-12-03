@@ -6,6 +6,9 @@
     "dev": "next dev",
     "build": "node scripts/build-isolated.mjs",
     "start": "next start",
+    "build:showcase": "node scripts/showcase.mjs build",
+    "start:showcase": "node scripts/showcase.mjs start",
+    "test:showcase": "node scripts/showcase.mjs test",
     "lint": "biome check .",
     "typecheck": "node scripts/typecheck-isolated.mjs",
     "test": "tsx --test tests/**/*.test.ts",
@@ -60,7 +63,8 @@
     "react-dom": "19.3.0",
     "resend": "^6.38.1",
     "server-only": "^0.0.1",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "tsx": "4.23.15"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
@@ -69,7 +73,6 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "tailwindcss": "4.3.3",
-    "tsx": "4.23.15",
     "typescript": "^5"
   }
 }

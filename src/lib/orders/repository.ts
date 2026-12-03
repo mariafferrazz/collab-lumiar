@@ -22,6 +22,7 @@ import {
   orders,
   stockReservations,
 } from "@/db/schema/orders";
+import { NET_MARGIN_CALCULATION_VERSION } from "@/lib/financial/calculation";
 import {
   type AdminOrderSummary,
   type OrderCreationResult,
@@ -228,6 +229,10 @@ async function readOrderableItem(
           : eq(productFinancialCosts.variationId, candidate.variationId),
         eq(productPricingScenarios.status, "validated"),
         eq(productPricingScenarios.isDefault, true),
+        eq(
+          productPricingScenarios.calculationVersion,
+          NET_MARGIN_CALCULATION_VERSION,
+        ),
       ),
     )
     .limit(1);
@@ -242,7 +247,7 @@ async function readOrderableItem(
   ) {
     throw new OrderOperationError(
       "INVALID_PRICE",
-      "O preço público precisa ser validado novamente.",
+      "O preço precisa ser validado na nova regra de margem antes da compra.",
     );
   }
 

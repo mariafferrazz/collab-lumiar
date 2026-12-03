@@ -241,7 +241,7 @@ export type FiscalDocumentEventKind =
 export type FiscalDocumentEventSource =
   (typeof fiscalDocumentEventSource.enumValues)[number];
 
-export const transactionalEmailKind = pgEnum("transactional_email_kind", [
+export const emailNotificationKinds = [
   "order_awaiting_payment",
   "payment_confirmed",
   "payment_not_completed",
@@ -250,6 +250,16 @@ export const transactionalEmailKind = pgEnum("transactional_email_kind", [
   "order_delivered",
   "order_cancelled",
   "refund_confirmed",
+] as const;
+
+export const WHATSAPP_PAYMENT_NOTIFICATION_KINDS = [
+  "payment_confirmed_whatsapp_1",
+  "payment_confirmed_whatsapp_2",
+] as const;
+
+export const transactionalEmailKind = pgEnum("transactional_email_kind", [
+  ...emailNotificationKinds,
+  ...WHATSAPP_PAYMENT_NOTIFICATION_KINDS,
 ]);
 
 export const transactionalEmailStatus = pgEnum("transactional_email_status", [
@@ -266,7 +276,8 @@ export const transactionalEmailAttemptResult = pgEnum(
   ["accepted", "temporary_failure", "permanent_failure", "ambiguous"],
 );
 
-export type TransactionalEmailKind =
+export type TransactionalEmailKind = (typeof emailNotificationKinds)[number];
+export type TransactionalNotificationKind =
   (typeof transactionalEmailKind.enumValues)[number];
 export type TransactionalEmailStatus =
   (typeof transactionalEmailStatus.enumValues)[number];

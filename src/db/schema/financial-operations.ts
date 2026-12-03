@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   jsonb,
@@ -72,6 +73,16 @@ export const financialOrderSnapshots = pgTable(
     }),
     actualTaxInCents: bigint("actual_tax_in_cents", { mode: "number" }),
     netReceivedInCents: bigint("net_received_in_cents", { mode: "number" }),
+    providerWithholdingInCents: bigint("provider_withholding_in_cents", {
+      mode: "number",
+    }),
+    operatingExpenseInCents: bigint("operating_expense_in_cents", {
+      mode: "number",
+    }),
+    settledMarginInCents: bigint("settled_margin_in_cents", { mode: "number" }),
+    providerChargesNeedReview: boolean("provider_charges_need_review")
+      .default(false)
+      .notNull(),
     refundedAmountInCents: bigint("refunded_amount_in_cents", {
       mode: "number",
     })
@@ -114,6 +125,23 @@ export const financialOrderSnapshots = pgTable(
     check(
       "financial_order_snapshots_actuals_nonnegative",
       sql`coalesce(${table.expectedPaymentFeeInCents}, 0) >= 0 AND coalesce(${table.expectedTaxInCents}, 0) >= 0 AND coalesce(${table.actualPaymentFeeInCents}, 0) >= 0 AND coalesce(${table.actualTaxInCents}, 0) >= 0 AND coalesce(${table.netReceivedInCents}, 0) >= 0 AND ${table.refundedAmountInCents} BETWEEN 0 AND ${table.transactionAmountInCents}`,
+    ),
+    check(
+      "financial_order_snapshots_net_margin",
+      sql`coalesce(${table.providerWithholdingInCents}, 0) >= 0
+        AND coalesce(${table.operatingExpenseInCents}, 0) >= 0
+        AND (${table.calculationVersion} <> 'collab-pricing-v2' OR ${table.reconciliationStatus} <> 'reconciled' OR (
+          ${table.actualPaymentFeeInCents} IS NOT NULL AND ${table.actualTaxInCents} IS NOT NULL
+          AND ${table.providerWithholdingInCents} IS NOT NULL AND ${table.operatingExpenseInCents} IS NOT NULL
+          AND ${table.settledMarginInCents} IS NOT NULL AND ${table.settledMarginInCents} >= 0
+          AND ${table.settledMarginInCents} = ${table.commercialAdditionInCents}
+            - ${table.actualPaymentFeeInCents} - ${table.actualTaxInCents} - ${table.operatingExpenseInCents}
+          AND ${table.actualTaxInCents} >= ${table.providerWithholdingInCents}
+          AND ${table.netReceivedInCents} IS NOT NULL
+          AND ${table.netReceivedInCents} = ${table.transactionAmountInCents}
+            - ${table.actualPaymentFeeInCents} - ${table.providerWithholdingInCents}
+          AND ${table.refundedAmountInCents} = 0 AND NOT ${table.providerChargesNeedReview}
+        ))`,
     ),
     check(
       "financial_order_snapshots_integrity",

@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { ArtistCard } from "@/components/artist/artist-card";
 
 import {
+  getDemoArtistBySegment,
   getDemoProductBySlug,
   searchDemoProducts,
 } from "@/lib/catalog/demo-catalog";
@@ -13,6 +18,34 @@ import {
   PublicCatalogConfigurationError,
   resolvePublicCatalogSource,
 } from "@/lib/catalog/source-config";
+
+test("o card inclui imagem, nome e chamada no único link ao artista", () => {
+  const demo = getDemoArtistBySegment("ana-bruma");
+  assert.ok(demo);
+  const persistedId = "6531bd58-d895-41fc-9f66-b69d8fc104fc";
+  const persisted = {
+    ...demo,
+    id: persistedId,
+    pathSegment: persistedId,
+    name: "Artista de teste",
+    image: { src: null, alt: "Imagem do artista de teste" },
+  };
+
+  for (const artist of [demo, persisted]) {
+    const html = renderToStaticMarkup(createElement(ArtistCard, { artist }));
+    const links = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gu);
+    assert.equal(links?.length, 1);
+    const link = links?.[0] ?? "";
+    assert.ok(link.includes(`href="/artistas/${artist.pathSegment}"`));
+    assert.ok(
+      link.includes(`aria-label="Conhecer o perfil de ${artist.name}"`),
+    );
+    assert.ok(link.includes(`>${artist.name}</h3>`));
+    assert.ok(link.includes(artist.image.alt));
+    assert.ok(link.includes("Conhecer o perfil"));
+    assert.doesNotMatch(link, /<(?:button|input)\b/u);
+  }
+});
 
 const localCatalogEnvironment = {
   CATALOG_DATA_SOURCE: "persisted-local",

@@ -2,7 +2,7 @@
 
 ## Estado desta etapa
 
-A aplicação possui oito templates comerciais responsivos em HTML e texto:
+A fila existente registra oito tipos de eventos do pedido.
 
 1. pedido aguardando pagamento;
 2. pagamento confirmado;
@@ -13,10 +13,12 @@ A aplicação possui oito templates comerciais responsivos em HTML e texto:
 7. pedido cancelado;
 8. reembolso registrado.
 
-Os templates usam a identidade vinho e creme da COLLAB LUMIAR. O conteúdo é
-limitado ao número e estado do pedido, itens, quantidades, total público e, se
-necessário, cidade/UF. Custos internos, margens, repasses, credenciais e dados
-financeiros privados não são incluídos.
+O processador administrativo envia e-mail somente na criação do pedido e
+na confirmação verificada do pagamento. Cada aviso é enviado às duas
+administradoras na mesma chamada ao Resend. A mensagem em HTML e texto inclui
+a referência do pedido, o total e um link para a página protegida no painel.
+O Gmail oficial recebe as respostas por meio do campo `Reply-To`.
+Os e-mails de autenticação mantêm sua configuração própria.
 
 O envio real permanece desabilitado. A migration
 `0008_collab_transactional_notifications` está aplicada exclusivamente ao
@@ -28,7 +30,7 @@ checksum antes da aplicação.
 
 O PostgreSQL grava a notificação na mesma transação do evento comercial.
 Somente depois do commit o processador consegue ler a fila e chamar o provedor.
-Os eventos elegíveis são:
+Os eventos registrados na fila têm as seguintes origens.
 
 - criação idempotente do pedido gera “aguardando pagamento”;
 - confirmação de pagamento usa somente o resultado verificado no provedor;
@@ -47,7 +49,8 @@ de pagamento é enfileirado no commit depois que o webhook foi confirmado como
 processado e vinculado à tentativa correspondente.
 
 Antes de processar os envios, o comando busca até 50 notificações ausentes a
-partir dos históricos confirmados posteriores à instalação da `0008`. Essa
+partir dos históricos de criação e pagamento confirmado posteriores à instalação
+da `0008`. Essa
 recuperação só insere na fila e preserva os registros comerciais. Eventos
 anteriores à instalação ficam fora da recuperação automática para evitar
 disparos retroativos.
@@ -88,23 +91,32 @@ Depois da aplicação autorizada da migration e da verificação do domínio, um
 operador autorizado pode agendar `npm run notifications:process -- --send` em
 um ambiente privado com as dependências e as variáveis documentadas. Cada
 execução processa um lote limitado, inclusive retentativas vencidas, e imprime
-somente contagens. Sem `--send`, o comando termina sem consultar o banco ou
-chamar o provedor. A etapa atual não agenda esse comando.
+somente contagens. Revise antes da ativação os avisos de criação e pagamento
+que já estão pendentes ou podem ser recuperados. Sem `--send` ou com a
+integração desativada, o comando termina sem consultar o banco ou chamar o
+provedor.
 
 ## Configuração server-only
 
-A integração reutiliza as variáveis já existentes:
+O envio administrativo fica desativado por padrão. A URL deve ser a origem
+HTTPS da loja, o remetente deve usar um domínio verificado no Resend, e os
+endereços das administradoras devem ser distintos.
 
 ```dotenv
+ADMIN_NOTIFICATIONS_ENABLED=false
+ADMIN_NOTIFICATIONS_FROM=
+ADMIN_NOTIFICATIONS_REPLY_TO=
+ADMIN_NOTIFICATIONS_RECIPIENT_1=
+ADMIN_NOTIFICATIONS_RECIPIENT_2=
 BETTER_AUTH_URL=
-AUTH_EMAIL_PROVIDER=
-AUTH_EMAIL_FROM=
 RESEND_API_KEY=
 ```
 
-`AUTH_EMAIL_PROVIDER=resend` só deve ser usado depois da validação oficial.
-Todas as variáveis são server-only, sem prefixo `NEXT_PUBLIC_`. Chaves reais
-pertencem ao gerenciador seguro do ambiente autorizado, nunca ao Git.
+Preencha `ADMIN_NOTIFICATIONS_REPLY_TO` com o Gmail oficial. Após verificar o
+domínio e obter autorização para o envio, configure
+`ADMIN_NOTIFICATIONS_ENABLED=true` e agende o comando acima. As variáveis são
+lidas no servidor. Armazene a chave no gerenciador de segredos do ambiente
+autorizado.
 
 ## Preparação futura do domínio
 
@@ -123,3 +135,48 @@ Quando a proprietária tiver o domínio oficial e autorizar a ativação:
 
 Nenhum domínio, registro DNS, chave, remetente ou envio real é criado por esta
 etapa.
+
+## WhatsApp administrativo
+
+O processador usa a WhatsApp Business Cloud API exclusivamente para pagamentos
+confirmados. A migration `0009_collab_whatsapp_notification_targets` acrescenta
+duas entregas individuais na outbox existente, cada uma com suas próprias
+tentativas e deduplicação. O Resend continua com os eventos e a configuração da
+Etapa 1. O painel do pedido mantém a visualização dos avisos por e-mail.
+
+Use um template aprovado pela Meta, sem botões nem cabeçalho com parâmetros.
+Configure parâmetros posicionais no corpo. `{{1}}` é a referência do pedido,
+`{{2}}` é o valor em BRL e `{{3}}` é o link HTTPS protegido pelo login de ADMIN.
+Um texto para submeter à aprovação é “O pagamento do pedido {{1}}, no valor de
+{{2}}, foi confirmado. Acompanhe o pedido no painel da COLLAB em {{3}} quando
+precisar consultar os detalhes.”
+
+```dotenv
+ADMIN_WHATSAPP_ENABLED=false
+ADMIN_WHATSAPP_ACCESS_TOKEN=
+ADMIN_WHATSAPP_PHONE_NUMBER_ID=
+ADMIN_WHATSAPP_API_VERSION=
+ADMIN_WHATSAPP_TEMPLATE_NAME=
+ADMIN_WHATSAPP_TEMPLATE_LANGUAGE=
+ADMIN_WHATSAPP_RECIPIENT_1=
+ADMIN_WHATSAPP_RECIPIENT_2=
+BETTER_AUTH_URL=
+```
+
+Depois de provisionar o número de envio na conta oficial da Meta, configure o
+ID do número, um token com `whatsapp_business_messaging`, uma versão ativa da
+Graph API e o nome do template aprovado. O idioma padrão é `pt_BR`. As duas
+administradoras devem ter consentido em receber os avisos e ter números distintos
+em formato internacional. Guarde o token no gerenciador de segredos. Configure
+a origem HTTPS do painel em `BETTER_AUTH_URL`.
+
+A ativação requer autorização para aplicar a `0009` no destino e ligar
+`ADMIN_WHATSAPP_ENABLED=true` no ambiente do processador existente. Revise as
+confirmações pendentes desde a aplicação da migration, pois ela delimita o início
+dos pagamentos elegíveis. Use `npm run notifications:process -- --send` no mesmo
+agendamento do Resend. Mantenha cada número no seu próprio slot. Revise as
+entregas pendentes antes de substituir um número. Sem a flag ou com a
+configuração incompleta, o WhatsApp fica desativado. O aceite da API não confirma
+a entrega.
+Respostas incertas ficam para reconciliação e o sistema não repete automaticamente
+essas tentativas.

@@ -9,6 +9,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 import * as schema from "@/db/schema";
+import { WHATSAPP_PAYMENT_NOTIFICATION_KINDS } from "@/db/schema/enums";
 import {
   addProductImageMetadata,
   createArtist,
@@ -45,18 +46,27 @@ import {
   updateCustomerProfile,
 } from "@/lib/customer-account/repository";
 import { CustomerAccountOperationError } from "@/lib/customer-account/types";
+import { calculateGrossedUpPrice } from "@/lib/financial/calculation";
 import {
   createFinancialChargeRule,
   createFinancialPolicy,
   saveProductFinancialPricing,
   validateProductPricingScenario,
 } from "@/lib/financial/repository";
+import { ADMINISTRATIVE_NOTIFICATION_KINDS } from "@/lib/notifications/administrative-email";
 import { processTransactionalEmailQueue } from "@/lib/notifications/processor";
 import {
   createTransactionalEmailQueue,
+  listOrderNotificationStates,
   reconcileMissingTransactionalEmails,
+  reconcileMissingWhatsAppNotifications,
+  whatsAppNotificationsSchemaAvailable,
 } from "@/lib/notifications/repository";
 import { TransactionalEmailTransportError } from "@/lib/notifications/transport";
+import {
+  createWhatsAppPaymentSender,
+  resolveAdministrativeWhatsAppConfiguration,
+} from "@/lib/notifications/whatsapp";
 import {
   cancelCustomerOrder,
   confirmOrderPayment,
@@ -307,6 +317,8 @@ test(
           "0006_collab_financial_operations",
           "0007_collab_fiscal",
           "0008_collab_transactional_notifications",
+          "0009_collab_whatsapp_notification_targets",
+          "0010_collab_net_margin",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -320,6 +332,8 @@ test(
           "0006_collab_financial_operations",
           "0007_collab_fiscal",
           "0008_collab_transactional_notifications",
+          "0009_collab_whatsapp_notification_targets",
+          "0010_collab_net_margin",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -542,7 +556,9 @@ test(
         // A aplicação pode cair após o commit: nenhum callback é necessário.
         assert.equal(await countOutbox(sql, orderId), 1);
         const database = drizzle({ client: sql, schema });
-        const queue = createTransactionalEmailQueue(database, "https://collab.example");
+        const queueForPayments = createTransactionalEmailQueue(database, "https://collab.example", ["payment_confirmed"]);
+        assert.equal(await queueForPayments.claim(new Date()), null);
+        const queue = createTransactionalEmailQueue(database, "https://collab.example", ADMINISTRATIVE_NOTIFICATION_KINDS);
         const processAccepted = () =>
           processTransactionalEmailQueue({
             queue,
@@ -640,7 +656,7 @@ test(
         });
         assert.equal(await countOutbox(sql, missedId), 0);
         const recoveries = await Promise.all(
-          [database, database].map(reconcileMissingTransactionalEmails),
+          [database, database].map((connection) => reconcileMissingTransactionalEmails(connection, ADMINISTRATIVE_NOTIFICATION_KINDS)),
         );
         assert.deepEqual(recoveries.sort(), [0, 1]);
         assert.equal(await countOutbox(sql, missedId), 1);
@@ -3157,15 +3173,37 @@ test(
             adminId,
           );
           assert.ok(financial.scenario);
-          await validateProductPricingScenario(
-            database,
-            financial.scenario.id,
-            adminId,
-          );
+          const legacy = calculateGrossedUpPrice({
+            artistCostInCents: 10_000, rules: [paymentRule, taxRule], context: "per_item",
+          });
+          const legacyId = randomUUID();
+          await sql`
+            INSERT INTO product_pricing_scenarios (
+              id, cost_id, payment_method, payment_fee_rule_id, tax_rule_id,
+              expected_payment_fee_in_cents, expected_tax_in_cents, calculation_residual_in_cents,
+              final_merchandise_price_in_cents, status, is_default, calculation_version,
+              validated_by_user_id, validated_at
+            ) VALUES (
+              ${legacyId}, ${financial.cost.id}, 'pix', ${paymentRule.id}, ${taxRule.id},
+              ${legacy.paymentFeeInCents}, ${legacy.taxInCents}, ${legacy.calculationResidualInCents},
+              ${legacy.finalMerchandisePriceInCents}, 'validated', true, 'collab-pricing-v1',
+              ${adminId}, now()
+            )
+          `;
+          await sql`UPDATE products SET price_in_cents = ${legacy.finalMerchandisePriceInCents} WHERE id = ${product.id}`;
           await setProductPublicationStatus(database, product.id, "published");
+          await validateProductPricingScenario(database, financial.scenario.id, adminId);
+          const [legacyPricing] = await sql<{ calculation_version: string; final_merchandise_price_in_cents: number }[]>`
+            SELECT calculation_version, final_merchandise_price_in_cents
+            FROM product_pricing_scenarios WHERE id = ${legacyId}
+          `;
+          assert.deepEqual(legacyPricing, {
+            calculation_version: "collab-pricing-v1",
+            final_merchandise_price_in_cents: legacy.finalMerchandisePriceInCents,
+          });
           const published = await getProductDetail(database, product.id);
           const unitPrice = published?.product.priceInCents ?? 0;
-          assert.ok(unitPrice > 0);
+          assert.equal(unitPrice, 14_000);
 
           const request = {
             addressId,
@@ -3430,6 +3468,44 @@ test(
             "order_delivered",
             "refund_confirmed",
           ]);
+          assert.ok(await whatsAppNotificationsSchemaAvailable(database));
+          const whatsapp = resolveAdministrativeWhatsAppConfiguration({
+            enabled: "true", accessToken: "fixture-meta-token", phoneNumberId: "1234567890",
+            apiVersion: "v25.0", templateName: "pagamento_confirmado_teste",
+            recipientOne: "12025550101", recipientTwo: "12025550102", baseURL: "https://collab.example.invalid",
+          });
+          assert.ok(whatsapp);
+          const recovers = await Promise.all([0, 1].map(() => reconcileMissingWhatsAppNotifications(database)));
+          assert.deepEqual(recovers.sort(), [0, 2]);
+          const acceptedPhones: string[] = [];
+          const attempts: string[] = [];
+          const paymentJobs = (recipient: 0 | 1, now?: Date) => processTransactionalEmailQueue({
+            queue: createTransactionalEmailQueue(database, whatsapp.trustedOrigin, [WHATSAPP_PAYMENT_NOTIFICATION_KINDS[recipient]]),
+            now,
+            sendJob: createWhatsAppPaymentSender(whatsapp, recipient, async (_, request) => {
+              const { to } = JSON.parse(String(request?.body));
+              assert.equal(to, whatsapp.recipients[recipient]);
+              const previousAttempts = attempts.filter((entry) => entry === to).length;
+              attempts.push(to);
+              if (recipient === 0 && previousAttempts === 0) {
+                return Response.json({ error: { code: 130429 } }, { status: 429 });
+              }
+              acceptedPhones.push(to);
+              return Response.json({ messages: [{ id: `wamid.synthetic_${recipient}` }] });
+            }),
+          });
+          const emailStatesBefore = await listOrderNotificationStates(database, paidOrderId);
+          assert.deepEqual(emailStatesBefore.map(({ kind }) => kind).sort(), fulfillmentNotifications.map(({ kind }) => kind).sort());
+          const whatsappReports = await Promise.all([paymentJobs(0), paymentJobs(0), paymentJobs(1)]);
+          assert.equal(whatsappReports.reduce((sum, report) => sum + report.processed, 0), 2);
+          assert.deepEqual(acceptedPhones, [whatsapp.recipients[1]]);
+          assert.equal(await reconcileMissingWhatsAppNotifications(database), 0);
+          const afterRetryDelay = new Date(Date.now() + 6 * 60_000);
+          assert.equal((await paymentJobs(0, afterRetryDelay)).accepted, 1);
+          assert.equal((await paymentJobs(1, afterRetryDelay)).processed, 0);
+          assert.equal((await paymentJobs(0, afterRetryDelay)).processed, 0);
+          assert.deepEqual(acceptedPhones, [whatsapp.recipients[1], whatsapp.recipients[0]]);
+          assert.deepEqual(await listOrderNotificationStates(database, paidOrderId), emailStatesBefore);
           const [stockAfterRefund] = await sql<{ available_quantity: number }[]>`
             SELECT available_quantity FROM product_variations WHERE id = ${variation.id}
           `;

@@ -12,6 +12,7 @@ const adminNavigation = [
   { href: "/admin/pedidos", label: "Pedidos" },
   { href: "/admin/financeiro", label: "Financeiro" },
   { href: "/admin/fiscal", label: "Fiscal" },
+  { href: "/admin/seguranca", label: "Segurança" },
 ];
 
 function AdminNavigation({ mobile = false }: { mobile?: boolean }) {
@@ -58,7 +59,7 @@ export function AdminShell({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside className="sticky top-28 hidden h-[calc(100vh-9rem)] rounded-[1.75rem] bg-brand p-5 text-cream lg:flex lg:flex-col">
+        <aside className="sticky top-28 hidden h-[calc(100vh-9rem)] rounded-[1.75rem] bg-brand p-5 text-cream lg:flex lg:flex-col lg:overflow-y-auto">
           <Link
             className="rounded-xl bg-cream p-3"
             href="/"

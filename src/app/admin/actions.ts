@@ -25,6 +25,7 @@ import {
 import {
   validateFiscalDocumentDraftInput,
   validateFiscalSettingsInput,
+  validateFiscalSettingsReviewInput,
   validateProductFiscalProfileInput,
 } from "@/lib/fiscal/validation";
 import { OrderOperationError } from "@/lib/orders/types";
@@ -572,6 +573,9 @@ export async function reconcileFinancialSnapshotAction(
     idempotencyKey: formData.get("idempotencyKey"),
     actualPaymentFee: formData.get("actualPaymentFee"),
     actualTax: formData.get("actualTax"),
+    withholding: formData.get("withholding"),
+    operatingExpense: formData.get("operatingExpense"),
+    fiscalReference: formData.get("fiscalReference"),
     netReceived: formData.get("netReceived"),
     confirmedAt: formData.get("confirmedAt"),
     reference: formData.get("reference"),
@@ -583,6 +587,24 @@ export async function reconcileFinancialSnapshotAction(
       session.user.id,
     );
     revalidatePath("/admin/financeiro");
+    if ("reviewReason" in operation && operation.reviewReason) {
+      const reasons: Record<string, string> = {
+        PAYMENT_NOT_AVAILABLE:
+          "O pagamento está indisponível ou exige revisão manual.",
+        REFUND: "O pagamento tem reembolso e exige revisão manual.",
+        NET_MISMATCH:
+          "O líquido ou os encargos divergem dos valores confirmados.",
+        INSUFFICIENT_MARGIN:
+          "A margem é insuficiente para os encargos informados.",
+        INVALID_AMOUNTS: "Os valores precisam de revisão.",
+      };
+      return {
+        status: "error",
+        message:
+          reasons[operation.reviewReason] ??
+          "A conciliação exige revisão manual.",
+      };
+    }
     return {
       status: "success",
       message: operation.idempotent
@@ -653,6 +675,7 @@ export async function saveFiscalSettingsAction(
   try {
     await fiscalService.saveSettings(result.data, session.user.id);
     revalidatePath("/admin/fiscal");
+    revalidatePath("/admin/financeiro");
     return {
       status: "success",
       message:
@@ -661,6 +684,38 @@ export async function saveFiscalSettingsAction(
           : "Rascunho fiscal salvo sem ativar emissão.",
     };
   } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function recordFiscalSettingsReviewAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const session = await requireAdminSession();
+  const result = validateFiscalSettingsReviewInput({
+    revision: formData.get("revision"),
+    decision: formData.get("decision"),
+    accountant: formData.get("accountant"),
+    reviewedOn: formData.get("reviewedOn"),
+    reference: formData.get("reference"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    await fiscalService.recordSettingsReview(result.data, session.user.id);
+    revalidatePath("/admin/fiscal");
+    revalidatePath("/admin/financeiro");
+    return {
+      status: "success",
+      message:
+        result.data.decision === "approved"
+          ? "Aprovação fiscal registrada."
+          : "Rejeição fiscal registrada. A configuração pode ser corrigida para nova análise.",
+    };
+  } catch (error) {
+    if (error instanceof AdminOperationError && error.code === "CONFLICT") {
+      revalidatePath("/admin/fiscal");
+    }
     return operationError(error);
   }
 }

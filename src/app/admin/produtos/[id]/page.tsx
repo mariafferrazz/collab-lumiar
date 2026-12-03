@@ -191,10 +191,13 @@ export default async function ProductDetailPage({
                     </p>
                     <p className="mt-1 text-xs text-muted">
                       Encargos{" "}
-                      {formatPrice(
-                        (scenario.expectedPaymentFeeInCents ?? 0) +
-                          (scenario.expectedTaxInCents ?? 0),
-                      )}{" "}
+                      {scenario.expectedPaymentFeeInCents === null ||
+                      scenario.expectedTaxInCents === null
+                        ? "Pendente"
+                        : formatPrice(
+                            scenario.expectedPaymentFeeInCents +
+                              scenario.expectedTaxInCents,
+                          )}{" "}
                       · preço calculado{" "}
                       {formatPrice(scenario.finalMerchandisePriceInCents ?? 0)}{" "}
                       · {scenario.status}

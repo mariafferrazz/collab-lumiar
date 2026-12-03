@@ -1,8 +1,13 @@
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, type SQLWrapper, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type * as schema from "@/db/schema";
 import { user } from "@/db/schema/auth";
+import {
+  type TransactionalEmailKind,
+  type TransactionalNotificationKind,
+  WHATSAPP_PAYMENT_NOTIFICATION_KINDS,
+} from "@/db/schema/enums";
 import {
   transactionalEmailAttempts,
   transactionalEmailOutbox,
@@ -18,6 +23,17 @@ import type {
 
 export type NotificationDatabase = PostgresJsDatabase<typeof schema>;
 
+const [whatsAppOne, whatsAppTwo] = WHATSAPP_PAYMENT_NOTIFICATION_KINDS;
+
+function filterKinds(
+  column: SQLWrapper,
+  kinds?: readonly TransactionalNotificationKind[],
+) {
+  return kinds
+    ? inArray(column, [...kinds])
+    : sql`${column}::text NOT IN (${whatsAppOne}, ${whatsAppTwo})`;
+}
+
 export async function notificationsSchemaAvailable(
   database: NotificationDatabase,
 ): Promise<boolean> {
@@ -32,6 +48,7 @@ export async function notificationsSchemaAvailable(
 
 export async function reconcileMissingTransactionalEmails(
   database: NotificationDatabase,
+  kinds?: readonly TransactionalEmailKind[],
 ): Promise<number> {
   const rows = await database.execute<{ total: number }>(sql`
     WITH missing AS (
@@ -40,7 +57,7 @@ export async function reconcileMissingTransactionalEmails(
       JOIN public.collab_schema_migrations migration
         ON migration.migration_id = '0008_collab_transactional_notifications'
         AND event.event_at >= migration.applied_at
-      WHERE NOT EXISTS (
+      WHERE ${filterKinds(sql`event.kind`, kinds)} AND NOT EXISTS (
         SELECT 1 FROM public.transactional_email_outbox outbox
         WHERE outbox.order_id = event.order_id AND outbox.kind = event.kind
       )
@@ -62,6 +79,54 @@ export async function reconcileMissingTransactionalEmails(
   return rows[0]?.total ?? 0;
 }
 
+export async function whatsAppNotificationsSchemaAvailable(
+  database: NotificationDatabase,
+) {
+  const rows = await database.execute<{ ready: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM public.collab_schema_migrations
+      WHERE migration_id = '0009_collab_whatsapp_notification_targets'
+    ) AS ready
+  `);
+  return rows[0]?.ready === true;
+}
+
+export async function reconcileMissingWhatsAppNotifications(
+  database: NotificationDatabase,
+) {
+  const rows = await database.execute<{ total: number }>(sql`
+    WITH targets(kind) AS (VALUES
+      (${whatsAppOne}::transactional_email_kind),
+      (${whatsAppTwo}::transactional_email_kind)
+    ), missing AS (
+      SELECT source.order_id, source.customer_user_id, source.order_status_history_id, targets.kind
+      FROM public.transactional_email_outbox source
+      JOIN public.order_status_history history ON history.id = source.order_status_history_id
+      JOIN public.collab_schema_migrations migration
+        ON migration.migration_id = '0009_collab_whatsapp_notification_targets'
+        AND history.created_at >= migration.applied_at
+      CROSS JOIN targets
+      WHERE source.kind = 'payment_confirmed' AND NOT EXISTS (
+        SELECT 1 FROM public.transactional_email_outbox queued
+        WHERE queued.order_id = source.order_id AND queued.kind = targets.kind
+      )
+      ORDER BY history.created_at, source.order_id, targets.kind
+      LIMIT 100
+    ), recovered AS (
+      INSERT INTO public.transactional_email_outbox (
+        id, order_id, customer_user_id, order_status_history_id, kind
+      )
+      SELECT md5('collab-transactional:' || order_id::text || ':' || kind::text)::uuid,
+        order_id, customer_user_id, order_status_history_id, kind
+      FROM missing
+      ON CONFLICT (order_id, kind) DO NOTHING
+      RETURNING id
+    )
+    SELECT count(*)::integer AS total FROM recovered
+  `);
+  return rows[0]?.total ?? 0;
+}
+
 export async function listOrderNotificationStates(
   database: NotificationDatabase,
   orderId: string,
@@ -70,7 +135,7 @@ export async function listOrderNotificationStates(
   return database
     .select({
       id: transactionalEmailOutbox.id,
-      kind: transactionalEmailOutbox.kind,
+      kind: sql<TransactionalEmailKind>`${transactionalEmailOutbox.kind}`,
       status: transactionalEmailOutbox.status,
       attemptsCount: transactionalEmailOutbox.attemptsCount,
       lastErrorCode: transactionalEmailOutbox.lastErrorCode,
@@ -78,7 +143,12 @@ export async function listOrderNotificationStates(
       updatedAt: transactionalEmailOutbox.updatedAt,
     })
     .from(transactionalEmailOutbox)
-    .where(eq(transactionalEmailOutbox.orderId, orderId))
+    .where(
+      and(
+        eq(transactionalEmailOutbox.orderId, orderId),
+        filterKinds(transactionalEmailOutbox.kind),
+      ),
+    )
     .orderBy(asc(transactionalEmailOutbox.createdAt));
 }
 
@@ -92,6 +162,7 @@ async function claimJob(
   database: NotificationDatabase,
   trustedOrigin: string,
   now: Date,
+  kinds?: readonly TransactionalNotificationKind[],
 ): Promise<TransactionalEmailJob | null> {
   const nowIso = now.toISOString();
   return database.transaction(async (transaction) => {
@@ -100,6 +171,7 @@ async function claimJob(
         SELECT id
         FROM transactional_email_outbox
         WHERE status IN ('pending', 'retry_scheduled')
+          AND ${filterKinds(sql`kind`, kinds)}
           AND next_attempt_at <= ${nowIso}
         ORDER BY next_attempt_at, created_at, id
         FOR UPDATE SKIP LOCKED
@@ -151,7 +223,10 @@ async function claimJob(
       .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
     return {
       id: row.id,
-      kind: row.kind,
+      kind:
+        row.kind === whatsAppOne || row.kind === whatsAppTwo
+          ? "payment_confirmed"
+          : row.kind,
       recipient: row.recipient,
       recipientVerified: row.recipientVerified,
       customerName: row.customerName,
@@ -222,6 +297,7 @@ async function completeJob(
 async function reconcileStale(
   database: NotificationDatabase,
   now: Date,
+  kinds?: readonly TransactionalNotificationKind[],
 ): Promise<number> {
   const staleBefore = new Date(now.getTime() - 15 * 60_000);
   const rows = await database
@@ -233,6 +309,7 @@ async function reconcileStale(
     .where(
       and(
         eq(transactionalEmailOutbox.status, "processing"),
+        filterKinds(transactionalEmailOutbox.kind, kinds),
         lt(transactionalEmailOutbox.processingStartedAt, staleBefore),
       ),
     )
@@ -243,10 +320,11 @@ async function reconcileStale(
 export function createTransactionalEmailQueue(
   database: NotificationDatabase,
   trustedOrigin: string,
+  kinds?: readonly TransactionalNotificationKind[],
 ): TransactionalEmailQueue {
   return {
-    reconcileStale: (now) => reconcileStale(database, now),
-    claim: (now) => claimJob(database, trustedOrigin, now),
+    reconcileStale: (now) => reconcileStale(database, now, kinds),
+    claim: (now) => claimJob(database, trustedOrigin, now, kinds),
     complete: (job, outcome) => completeJob(database, job, outcome),
   };
 }

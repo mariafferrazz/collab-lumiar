@@ -1,3 +1,5 @@
+import type { CreateEmailOptions } from "resend";
+
 import type {
   ResendEmailClient,
   ResendEmailConfiguration,
@@ -55,7 +57,7 @@ export function createResendTransactionalEmailTransport(options: {
   client: {
     emails: {
       send(
-        message: Parameters<ResendEmailClient["emails"]["send"]>[0],
+        message: CreateEmailOptions,
         options: { idempotencyKey: string },
       ): ReturnType<ResendEmailClient["emails"]["send"]>;
     };
@@ -69,6 +71,7 @@ export function createResendTransactionalEmailTransport(options: {
           {
             from: options.configuration.from,
             to: message.to,
+            ...(message.replyTo ? { replyTo: message.replyTo } : {}),
             subject: message.subject,
             html: message.html,
             text: message.text,

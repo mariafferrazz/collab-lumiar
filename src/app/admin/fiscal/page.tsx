@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import {
   createFiscalDocumentDraftAction,
+  recordFiscalSettingsReviewAction,
   saveFiscalSettingsAction,
   saveProductFiscalProfileAction,
 } from "@/app/admin/actions";
@@ -17,6 +18,7 @@ import {
 import {
   FiscalDocumentDraftForm,
   FiscalSettingsForm,
+  FiscalSettingsReviewForm,
   ProductFiscalProfileForm,
 } from "@/components/admin/fiscal-forms";
 import { formatPrice } from "@/lib/format";
@@ -52,6 +54,7 @@ const documentTypeLabels = {
 export default async function FiscalAdminPage() {
   await requireAdminSession();
   const dashboard = await fiscalService.dashboard();
+  const { settings, settingsReview, settingsRevision } = dashboard;
 
   return (
     <div className="grid gap-6">
@@ -124,17 +127,68 @@ export default async function FiscalAdminPage() {
                 </p>
               </div>
               <span className="rounded-full bg-brand/8 px-3 py-1 text-xs font-bold text-brand">
-                {dashboard.settings
-                  ? configurationLabels[dashboard.settings.status]
-                  : "Não cadastrada"}
+                {settingsReview?.decision === "rejected"
+                  ? "Rejeitada"
+                  : settings?.status === "validated" && !settingsReview
+                    ? "Aprovação sem evidência cadastrada"
+                    : settings
+                      ? configurationLabels[settings.status]
+                      : "Não cadastrada"}
               </span>
             </div>
             <div className="mt-6">
               <FiscalSettingsForm
                 action={saveFiscalSettingsAction}
-                settings={dashboard.settings}
+                settings={settings}
               />
             </div>
+            {settings?.status === "pending_accounting_validation" &&
+            settingsRevision ? (
+              <div className="mt-6 border-t border-brand/12 pt-5">
+                <h3 className="text-lg font-bold text-brand">
+                  Validação contábil
+                </h3>
+                <p className="mb-4 mt-2 text-sm text-muted">
+                  Registre a decisão do contador sobre a configuração salva.
+                </p>
+                <FiscalSettingsReviewForm
+                  action={recordFiscalSettingsReviewAction}
+                  revision={settingsRevision}
+                />
+              </div>
+            ) : null}
+            {settingsReview ? (
+              <dl className="mt-6 grid gap-3 rounded-xl bg-brand/5 p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-muted">Responsável contábil</dt>
+                  <dd>{settingsReview.accountant}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Data da análise</dt>
+                  <dd>
+                    {settingsReview.reviewedOn.split("-").reverse().join("/")}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Referência do parecer</dt>
+                  <dd className="break-words">{settingsReview.reference}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Registro no ADMIN</dt>
+                  <dd>
+                    {settingsReview.recordedBy} ·{" "}
+                    {settingsReview.recordedAt.toLocaleString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                    })}
+                  </dd>
+                </div>
+              </dl>
+            ) : settings?.status === "validated" ? (
+              <p className="mt-4 text-sm text-muted">
+                Encaminhe a configuração para análise para registrar a evidência
+                da aprovação.
+              </p>
+            ) : null}
           </section>
 
           <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">

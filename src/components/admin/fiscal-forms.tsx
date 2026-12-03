@@ -164,6 +164,50 @@ export function FiscalSettingsForm({
   );
 }
 
+export function FiscalSettingsReviewForm({
+  action,
+  revision,
+}: {
+  action: FormAction;
+  revision: string;
+}) {
+  return (
+    <AdminActionForm action={action} submitLabel="Registrar decisão contábil">
+      <input name="revision" type="hidden" value={revision} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <AdminSelectField
+          label="Decisão do contador *"
+          name="decision"
+          required
+        >
+          <option value="">Selecione</option>
+          <option value="approved">Aprovada</option>
+          <option value="rejected">Rejeitada</option>
+        </AdminSelectField>
+        <AdminTextField
+          label="Responsável contábil *"
+          name="accountant"
+          maxLength={160}
+          required
+        />
+        <AdminTextField
+          label="Data da análise contábil *"
+          name="reviewedOn"
+          type="date"
+          required
+        />
+        <AdminTextField
+          label="Referência do parecer *"
+          name="reference"
+          maxLength={200}
+          hint="Informe o identificador da evidência mantida pela contabilidade."
+          required
+        />
+      </div>
+    </AdminActionForm>
+  );
+}
+
 export function ProductFiscalProfileForm({
   action,
   product,

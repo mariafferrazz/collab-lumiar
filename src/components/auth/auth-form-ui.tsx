@@ -1,5 +1,8 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 
+export const authInputClassName =
+  "min-h-12 rounded-xl border border-border bg-background px-4 text-base text-ink outline-none transition placeholder:text-muted/65 focus:border-brand focus:ring-2 focus:ring-brand/20";
+
 interface AuthFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   hint?: string;
@@ -15,7 +18,7 @@ export function AuthField({ label, hint, id, ...props }: AuthFieldProps) {
         {...props}
         id={id}
         aria-describedby={hintId}
-        className="min-h-12 rounded-xl border border-border bg-background px-4 text-base text-ink outline-none transition placeholder:text-muted/65 focus:border-brand focus:ring-2 focus:ring-brand/20"
+        className={authInputClassName}
       />
       {hint ? (
         <span id={hintId} className="text-xs font-normal leading-5 text-muted">

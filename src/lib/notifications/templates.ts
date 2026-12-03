@@ -1,6 +1,12 @@
 import type { TransactionalEmailKind } from "@/db/schema/enums";
+import {
+  ADMINISTRATIVE_NOTIFICATION_KINDS,
+  type AdministrativeEmailConfiguration,
+} from "@/lib/notifications/administrative-email";
 import type {
   TransactionalEmailContent,
+  TransactionalEmailJob,
+  TransactionalEmailMessage,
   TransactionalEmailTemplateInput,
 } from "@/lib/notifications/types";
 
@@ -195,4 +201,49 @@ Consultar pedido: ${input.orderUrl}
 Esta mensagem reflete somente eventos confirmados no histórico da COLLAB. Não responda com senhas ou dados bancários.`;
 
   return { subject: copy.subject, html, text };
+}
+
+export function administrativeOrderDetails(
+  job: Pick<TransactionalEmailJob, "orderId" | "totalAmountInCents">,
+  trustedOrigin: string,
+) {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(
+      job.orderId,
+    )
+  ) {
+    throw new Error("Identificador inválido para notificação administrativa.");
+  }
+  return {
+    reference: job.orderId.slice(0, 8).toUpperCase(),
+    amount: money(job.totalAmountInCents),
+    url: new URL(`/admin/pedidos/${job.orderId}`, trustedOrigin).toString(),
+  };
+}
+
+export function buildAdministrativeEmail(
+  job: Pick<TransactionalEmailJob, "kind" | "orderId" | "totalAmountInCents">,
+  configuration: Pick<
+    AdministrativeEmailConfiguration,
+    "recipients" | "replyTo" | "trustedOrigin"
+  >,
+): TransactionalEmailMessage {
+  if (!ADMINISTRATIVE_NOTIFICATION_KINDS.some((kind) => kind === job.kind)) {
+    throw new Error("Evento inválido para notificação administrativa.");
+  }
+  const title =
+    job.kind === "order_awaiting_payment"
+      ? "Novo pedido"
+      : "Pagamento confirmado";
+  const { reference, amount, url } = administrativeOrderDetails(
+    job,
+    configuration.trustedOrigin,
+  );
+  return {
+    subject: `${title} · Pedido ${reference} — COLLAB LUMIAR`,
+    text: `COLLAB LUMIAR\n\n${title}\nPedido ${reference}\nTotal de ${amount}\n\nAbrir pedido no painel: ${url}`,
+    html: `<html lang="pt-BR"><body style="font-family:Arial,sans-serif;color:#302323;background:#fbf4e9;padding:24px"><p style="color:#890e19;font-weight:bold">COLLAB LUMIAR</p><h1>${title}</h1><p>Pedido ${reference}</p><p>Total de ${escapeHtml(amount)}</p><p><a href="${escapeHtml(url)}" style="color:#890e19">Abrir pedido no painel</a></p></body></html>`,
+    to: [...configuration.recipients],
+    replyTo: configuration.replyTo,
+  };
 }

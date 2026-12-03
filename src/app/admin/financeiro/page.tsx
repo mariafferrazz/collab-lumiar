@@ -20,6 +20,7 @@ import {
   FinancialPolicyForm,
   FinancialReconciliationForm,
 } from "@/components/admin/financial-forms";
+import { NET_MARGIN_CALCULATION_VERSION } from "@/lib/financial/calculation";
 import { parseOperationalFinancialFilters } from "@/lib/financial/operations-validation";
 import { formatPrice } from "@/lib/format";
 import { requireAdminSession } from "@/lib/server/auth-session";
@@ -223,96 +224,149 @@ export default async function FinancialAdminPage({
             </h2>
             {operations.snapshots.length ? (
               <div className="mt-5 grid gap-4">
-                {operations.snapshots.map((snapshot) => (
-                  <article
-                    className="rounded-2xl border border-brand/12 bg-background p-4"
-                    key={snapshot.id}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wide text-muted">
-                          Pedido {snapshot.orderId.slice(0, 8)}
-                        </p>
-                        <h3 className="mt-1 font-display text-2xl text-brand">
-                          {formatPrice(snapshot.transactionAmountInCents)}
-                        </h3>
-                      </div>
-                      <span className="rounded-full bg-brand/8 px-3 py-1 text-xs font-bold text-brand">
-                        {reconciliationLabels[snapshot.reconciliationStatus]}
-                      </span>
-                    </div>
-                    <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                      <div>
-                        <dt className="text-muted">Mercadoria</dt>
-                        <dd className="font-bold">
-                          {formatPrice(snapshot.merchandiseAmountInCents)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Frete</dt>
-                        <dd className="font-bold">
-                          {formatPrice(snapshot.shippingAmountInCents)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Taxa efetiva</dt>
-                        <dd>
-                          <KnownAmount
-                            value={snapshot.actualPaymentFeeInCents}
-                          />
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Tributo efetivo</dt>
-                        <dd>
-                          <KnownAmount value={snapshot.actualTaxInCents} />
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Custo dos artistas</dt>
-                        <dd className="font-bold">
-                          {formatPrice(snapshot.artistCostInCents)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Proprietária</dt>
-                        <dd className="font-bold">
-                          {formatPrice(snapshot.ownerShareInCents)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">Organizadora</dt>
-                        <dd className="font-bold">
-                          {formatPrice(snapshot.organizerShareInCents)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted">
-                          Residual de arredondamento
-                        </dt>
-                        <dd className="font-bold">
-                          {formatPrice(snapshot.roundingResidualInCents)}
-                        </dd>
-                      </div>
-                    </dl>
-                    {new Set(["pending", "review_required"]).has(
-                      snapshot.reconciliationStatus,
-                    ) ? (
-                      <details className="mt-5 rounded-xl border border-brand/10 p-4">
-                        <summary className="cursor-pointer text-sm font-bold text-brand">
-                          Conciliar valores confirmados
-                        </summary>
-                        <div className="mt-4">
-                          <FinancialReconciliationForm
-                            action={reconcileFinancialSnapshotAction}
-                            idempotencyKey={randomUUID()}
-                            snapshotId={snapshot.id}
-                          />
+                {operations.snapshots.map((snapshot) => {
+                  const usesNetMargin =
+                    snapshot.calculationVersion ===
+                    NET_MARGIN_CALCULATION_VERSION;
+                  const margin = snapshot.settledMarginInCents;
+                  const partyShare = usesNetMargin
+                    ? margin === null
+                      ? null
+                      : Math.floor(margin / 2)
+                    : null;
+                  return (
+                    <article
+                      className="rounded-2xl border border-brand/12 bg-background p-4"
+                      key={snapshot.id}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                            Pedido {snapshot.orderId.slice(0, 8)}
+                          </p>
+                          <h3 className="mt-1 font-display text-2xl text-brand">
+                            {formatPrice(snapshot.transactionAmountInCents)}
+                          </h3>
                         </div>
-                      </details>
-                    ) : null}
-                  </article>
-                ))}
+                        <span className="rounded-full bg-brand/8 px-3 py-1 text-xs font-bold text-brand">
+                          {reconciliationLabels[snapshot.reconciliationStatus]}
+                        </span>
+                      </div>
+                      <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                          <dt className="text-muted">Mercadoria</dt>
+                          <dd className="font-bold">
+                            {formatPrice(snapshot.merchandiseAmountInCents)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Frete</dt>
+                          <dd className="font-bold">
+                            {formatPrice(snapshot.shippingAmountInCents)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Taxa efetiva</dt>
+                          <dd>
+                            <KnownAmount
+                              value={snapshot.actualPaymentFeeInCents}
+                            />
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Tributo efetivo</dt>
+                          <dd>
+                            <KnownAmount value={snapshot.actualTaxInCents} />
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Custo dos artistas</dt>
+                          <dd className="font-bold">
+                            {formatPrice(snapshot.artistCostInCents)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Proprietária</dt>
+                          <dd className="font-bold">
+                            {usesNetMargin ? (
+                              <KnownAmount value={partyShare} />
+                            ) : (
+                              formatPrice(snapshot.ownerShareInCents)
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">Organizadora</dt>
+                          <dd className="font-bold">
+                            {usesNetMargin ? (
+                              <KnownAmount value={partyShare} />
+                            ) : (
+                              formatPrice(snapshot.organizerShareInCents)
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted">
+                            Residual de arredondamento
+                          </dt>
+                          <dd className="font-bold">
+                            {usesNetMargin ? (
+                              <KnownAmount
+                                value={margin === null ? null : margin % 2}
+                              />
+                            ) : (
+                              formatPrice(snapshot.roundingResidualInCents)
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+                      {usesNetMargin ? (
+                        <p className="mt-4 text-sm text-muted">
+                          Retenções confirmadas no provedor{" "}
+                          <KnownAmount
+                            value={snapshot.providerWithholdingInCents}
+                          />
+                          {" · "}Despesas apuradas{" "}
+                          <KnownAmount
+                            value={snapshot.operatingExpenseInCents}
+                          />
+                        </p>
+                      ) : null}
+                      {usesNetMargin && snapshot.providerChargesNeedReview ? (
+                        <p className="mt-2 text-sm text-muted">
+                          Confira a cobrança no extrato do Mercado Pago.
+                        </p>
+                      ) : null}
+                      {(!usesNetMargin || margin === null) &&
+                      new Set(["pending", "review_required"]).has(
+                        snapshot.reconciliationStatus,
+                      ) ? (
+                        <details className="mt-5 rounded-xl border border-brand/10 p-4">
+                          <summary className="cursor-pointer text-sm font-bold text-brand">
+                            Conciliar valores confirmados
+                          </summary>
+                          <div className="mt-4">
+                            <FinancialReconciliationForm
+                              action={reconcileFinancialSnapshotAction}
+                              idempotencyKey={randomUUID()}
+                              snapshotId={snapshot.id}
+                              provider={
+                                usesNetMargin
+                                  ? {
+                                      fee: snapshot.actualPaymentFeeInCents,
+                                      withholding:
+                                        snapshot.providerWithholdingInCents,
+                                      net: snapshot.netReceivedInCents,
+                                    }
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        </details>
+                      ) : null}
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <AdminEmptyState

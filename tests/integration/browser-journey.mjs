@@ -74,6 +74,145 @@ async function connectPage(port) {
   };
 }
 
+async function verifyPasswordFlow({
+  flow,
+  visit,
+  layout,
+  storeSession,
+  evaluate,
+  send,
+  click,
+}) {
+  const fill = (name, value) =>
+    evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(`input[name="${name}"]`)});
+      if (!field) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(value)});
+      field.dispatchEvent(new Event("input", {bubbles: true}));
+      return true;
+    })()`);
+  const fieldState = (name) =>
+    evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(`input[name="${name}"]`)});
+      const button = field?.parentElement?.querySelector("button");
+      return field && button && {type: field.type, label: button.getAttribute("aria-label"), control: button.getAttribute("aria-controls") === field.id, submits: button.type !== "button", length: field.value.length};
+    })()`);
+  async function toggle(name, byKeyboard = false) {
+    await evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(`input[name="${name}"]`)});
+      const button = field?.parentElement?.querySelector("button");
+      button.focus();
+      if (!${byKeyboard}) button.click();
+    })()`);
+    if (byKeyboard) {
+      await send("Page.bringToFront");
+      assert.ok(
+        await evaluate(
+          'document.activeElement?.getAttribute("aria-controls") != null',
+        ),
+      );
+      const space = {
+        key: " ",
+        code: "Space",
+        windowsVirtualKeyCode: 32,
+        nativeVirtualKeyCode: 32,
+      };
+      await send("Input.dispatchKeyEvent", {
+        ...space,
+        type: "keyDown",
+        text: " ",
+        unmodifiedText: " ",
+      });
+      await send("Input.dispatchKeyEvent", { ...space, type: "keyUp" });
+    }
+  }
+  async function verifyVisibility(name, value, byKeyboard = false) {
+    assert.ok(await fill(name, value));
+    assert.deepEqual(await fieldState(name), {
+      type: "password",
+      label: "Mostrar senha",
+      control: true,
+      submits: false,
+      length: value.length,
+    });
+    await until(async () => {
+      if ((await fieldState(name))?.type === "text") return true;
+      await toggle(name);
+      return (await fieldState(name))?.type === "text";
+    }, "mostrar senha");
+    assert.deepEqual(await fieldState(name), {
+      type: "text",
+      label: "Ocultar senha",
+      control: true,
+      submits: false,
+      length: value.length,
+    });
+    await toggle(name, byKeyboard);
+    await until(
+      async () => (await fieldState(name))?.type === "password",
+      "ocultar senha",
+    );
+    assert.equal((await fieldState(name))?.length, value.length);
+  }
+  const publicStatus = (text) =>
+    evaluate(
+      `document.querySelector("main")?.textContent.includes(${JSON.stringify(text)})`,
+    );
+  const submit = () => click("main form button[type=submit]");
+
+  await visit("/entrar");
+  await layout();
+  await verifyVisibility("password", flow.legacyPassword, true);
+  await visit("/redefinir-senha?token=fixture");
+  await layout();
+  await verifyVisibility("password", flow.nextPassword);
+  await verifyVisibility("passwordConfirmation", flow.legacyPassword);
+  await until(
+    () => publicStatus("4 de 4 requisitos atendidos"),
+    "requisitos em tempo real",
+  );
+  await until(submit, "enviar redefinição inválida");
+  await until(
+    () => publicStatus("As senhas não coincidem."),
+    "mensagem no campo de confirmação",
+  );
+  assert.ok(
+    await evaluate(
+      'document.querySelector(\'input[name="passwordConfirmation"]\').getAttribute("aria-invalid") === "true"',
+    ),
+  );
+
+  await visit("/admin/seguranca", undefined, "/entrar");
+  await storeSession(flow.customerCookie);
+  await visit("/admin/seguranca", undefined, "/minha-conta");
+  await storeSession(flow.adminCookie);
+  await visit("/admin/seguranca", "Alterar senha");
+  await layout();
+  await verifyVisibility("currentPassword", flow.wrongPassword);
+  await verifyVisibility("password", flow.nextPassword);
+  await verifyVisibility("passwordConfirmation", flow.nextPassword);
+  await until(submit, "enviar senha atual incorreta");
+  await until(
+    () => publicStatus("A senha atual está incorreta."),
+    "verificação da senha atual",
+  );
+
+  assert.ok(await fill("currentPassword", flow.browserPassword));
+  await until(submit, "salvar senha autorizada");
+  await until(
+    () => publicStatus("Senha alterada com sucesso."),
+    "confirmação de alteração",
+  );
+  await until(
+    () =>
+      evaluate(
+        'Array.from(document.querySelectorAll("main input")).every(input => input.value === "" && input.type === "password")',
+      ),
+    "campos limpos",
+  );
+  await visit("/admin/seguranca", "Alterar senha");
+}
+
 export async function runBrowserJourney(input) {
   const db = new URL(input.databaseUrl);
   assert.equal(db.hostname, "127.0.0.1");
@@ -160,6 +299,7 @@ export async function runBrowserJourney(input) {
       [
         "--headless=new",
         "--disable-gpu",
+        "--hide-scrollbars",
         "--no-first-run",
         "--disable-background-networking",
         "--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
@@ -243,6 +383,19 @@ export async function runBrowserJourney(input) {
       assert.ok(result.success, "Sessão da fixture não aceita pelo navegador.");
     };
     await send("Page.enable");
+    if (input.passwordFlow) {
+      await verifyPasswordFlow({
+        flow: input.passwordFlow,
+        visit,
+        layout,
+        storeSession,
+        evaluate,
+        send,
+        click,
+      });
+      assert.deepEqual(layoutIssues, []);
+      return;
+    }
     await visit("/");
     assert.ok(
       await evaluate(

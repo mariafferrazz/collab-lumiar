@@ -33,3 +33,43 @@ export function reconciliationStatusForPayment(input: {
     ? "reconciled"
     : "pending";
 }
+
+export function calculateNetMargin(input: {
+  commercialAdditionInCents: number;
+  transactionAmountInCents: number;
+  paymentFeeInCents: number;
+  withholdingInCents: number;
+  additionalTaxInCents: number;
+  operatingExpenseInCents: number;
+  netReceivedInCents: number;
+  refundedAmountInCents: number;
+}) {
+  if (
+    Object.values(input).some(
+      (amount) => !Number.isSafeInteger(amount) || amount < 0,
+    )
+  ) {
+    return { reason: "INVALID_AMOUNTS" } as const;
+  }
+  if (input.refundedAmountInCents > 0) return { reason: "REFUND" } as const;
+  const expectedNet =
+    input.transactionAmountInCents -
+    input.paymentFeeInCents -
+    input.withholdingInCents;
+  if (expectedNet !== input.netReceivedInCents)
+    return { reason: "NET_MISMATCH" } as const;
+  const margin =
+    input.commercialAdditionInCents -
+    input.paymentFeeInCents -
+    input.withholdingInCents -
+    input.additionalTaxInCents -
+    input.operatingExpenseInCents;
+  if (!Number.isSafeInteger(margin) || margin < 0)
+    return { reason: "INSUFFICIENT_MARGIN" } as const;
+  const partyShareInCents = Math.floor(margin / 2);
+  return {
+    marginInCents: margin,
+    partyShareInCents,
+    residualInCents: margin - partyShareInCents * 2,
+  };
+}
