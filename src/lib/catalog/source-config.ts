@@ -1,5 +1,11 @@
 import type { PublicCatalogSource } from "@/types/public-catalog";
 
+export type PublicCatalogMode = PublicCatalogSource | "persisted-railway";
+
+export const RAILWAY_HOMOLOGATION_ENVIRONMENT = "homologacao";
+export const RAILWAY_HOMOLOGATION_MARKER =
+  /^COLLAB_RAILWAY_HOMOLOGACAO_[A-Z0-9_]{3,52}$/u;
+
 const LOCAL_DATABASE_NAME = "collab_local_admin";
 const LOCAL_DATABASE_USER = "collab_local_admin";
 const LOCAL_DATABASE_PORT = "55432";
@@ -13,13 +19,13 @@ export class PublicCatalogConfigurationError extends Error {
 
 export function resolvePublicCatalogSource(
   environment: Record<string, string | undefined>,
-): PublicCatalogSource {
+): PublicCatalogMode {
   const source = environment.CATALOG_DATA_SOURCE?.trim() || "demo";
 
-  if (source === "demo") return source;
+  if (source === "demo" || source === "persisted-railway") return source;
   if (source !== "persisted-local") {
     throw new PublicCatalogConfigurationError(
-      "CATALOG_DATA_SOURCE deve ser demo ou persisted-local.",
+      "CATALOG_DATA_SOURCE deve ser demo, persisted-local ou persisted-railway.",
     );
   }
 

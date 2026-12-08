@@ -149,6 +149,10 @@ export async function verifyPaymentJourney(
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target));
+    if (url.origin === "https://api.mercadolibre.com") {
+      assert.equal(url.pathname, "/users/me");
+      return Response.json({ id: collector, tags: ["test_user"] });
+    }
     assert.equal(url.origin, "https://api.mercadopago.com");
     if (url.pathname === "/checkout/preferences" && init?.method === "POST") {
       const payload = JSON.parse(String(init.body));
@@ -156,8 +160,7 @@ export async function verifyPaymentJourney(
       assert.equal(payload.shipments.cost, input.shipping / 100);
       return Response.json({
         id: "synthetic-preference",
-        sandbox_init_point:
-          "https://sandbox.mercadopago.com.br/checkout/fixture",
+        init_point: "https://www.mercadopago.com.br/checkout/fixture",
       });
     }
     assert.equal(url.pathname, `/v1/payments/${resourceId}`);
@@ -311,13 +314,13 @@ export async function verifyPaymentJourney(
       .where(eq(financialOrderSnapshots.orderId, input.orderId));
     assert.equal(snapshots.length, 1);
     const [snapshot] = snapshots;
-    assert.equal(snapshot?.artistCostInCents, 10_000);
-    assert.equal(snapshot.commercialAdditionInCents, 4_000);
-    assert.equal(snapshot.ownerShareInCents, 2_000);
-    assert.equal(snapshot.organizerShareInCents, 2_000);
+    assert.equal(snapshot?.artistCostInCents, 9_600);
+    assert.equal(snapshot.commercialAdditionInCents, 6_400);
+    assert.equal(snapshot.ownerShareInCents, 3_200);
+    assert.equal(snapshot.organizerShareInCents, 3_200);
     assert.equal(snapshot.shippingAmountInCents, input.shipping);
     assert.equal(snapshot.actualTaxInCents, null);
-    assert.equal(snapshot.calculationVersion, "collab-pricing-v2");
+    assert.equal(snapshot.calculationVersion, "collab-pricing-v3");
     assert.equal(snapshot.actualPaymentFeeInCents, fee);
     assert.deepEqual(
       (
@@ -394,7 +397,7 @@ export async function verifyPaymentJourney(
             idempotencyKey: randomUUID(),
             netMargin: {
               ...reconcile.netMargin,
-              operatingExpenseInCents: 4_001,
+              operatingExpenseInCents: 6_401,
             },
           },
           input.adminId,
@@ -402,6 +405,22 @@ export async function verifyPaymentJourney(
       ).reviewReason,
       "INSUFFICIENT_MARGIN",
     );
+    const [negative] = await database
+      .select()
+      .from(financialOrderSnapshots)
+      .where(eq(financialOrderSnapshots.id, snapshot.id));
+    assert.equal(negative.reconciliationStatus, "review_required");
+    assert.equal(negative.settledMarginInCents, null);
+    const pending = await database
+      .select({
+        status: financialPayables.status,
+        amount: financialPayables.amountInCents,
+      })
+      .from(financialPayables)
+      .where(eq(financialPayables.snapshotId, snapshot.id));
+    assert.deepEqual(pending, [
+      { status: "pending_reconciliation", amount: 9_600 },
+    ]);
     assert.deepEqual(
       await reconcileFinancialSnapshot(database, reconcile, input.adminId),
       { idempotent: false },
@@ -424,10 +443,10 @@ export async function verifyPaymentJourney(
       (await payables()).find((item) => item.beneficiaryKind === "owner"),
       (await payables()).find((item) => item.beneficiaryKind === "organizer"),
     ];
-    assert.equal(artist?.amountInCents, 10_000);
+    assert.equal(artist?.amountInCents, 9_600);
     assert.equal(
       owner?.amountInCents,
-      Math.floor((4_000 - fee - 30 - 70 - 50) / 2),
+      Math.floor((6_400 - fee - 30 - 70 - 50) / 2),
     );
     assert.equal(organizer?.amountInCents, owner?.amountInCents);
     for (const next of [

@@ -55,6 +55,66 @@
       "id": "0010_collab_net_margin",
       "file": "0010_collab_net_margin.sql",
       "sha256": "86b4f2b4d771f9a3db405515fe5589b8949323a29aa48aac66d4f72dd0782149"
+    },
+    {
+      "id": "0011_collab_sales_channels",
+      "file": "0011_collab_sales_channels.sql",
+      "sha256": "b1e3290aa4b80989dced5c7bdf567e70d585c8522ef70e990a6f8266ff320960"
+    },
+    {
+      "id": "0012_collab_tiktok_shop_authorization",
+      "file": "0012_collab_tiktok_shop_authorization.sql",
+      "sha256": "829954403a4a5ae0a8b8c48da8b972987003ea9e5df56146eba719d8b3675d8c"
+    },
+    {
+      "id": "0013_collab_tiktok_shop_webhooks",
+      "file": "0013_collab_tiktok_shop_webhooks.sql",
+      "sha256": "09b76ab365f74f647f46f275b445a04fb78c33359871d7a66a3d7d2527d37928"
+    },
+    {
+      "id": "0014_collab_tiktok_shop_catalog",
+      "file": "0014_collab_tiktok_shop_catalog.sql",
+      "sha256": "fafa2c18af4a465c3559b908d3d3a6eab629ffbe84e3c3c2712e9431f87339c8"
+    },
+    {
+      "id": "0015_collab_multichannel_stock",
+      "file": "0015_collab_multichannel_stock.sql",
+      "sha256": "5baec4c40b294e7b073d489fbf5b32efc148659928aefdbfa36df98a0a74ebea"
+    },
+    {
+      "id": "0016_collab_tiktok_shop_orders",
+      "file": "0016_collab_tiktok_shop_orders.sql",
+      "sha256": "7b3971cf7701ac26f156abbd32691dc21cab8457fdfff2bac0d68b63dfc93e83"
+    },
+    {
+      "id": "0017_collab_tiktok_shop_after_sales",
+      "file": "0017_collab_tiktok_shop_after_sales.sql",
+      "sha256": "b879a9d89ddde253afd9ca32a15053a51c474bd902772e43f6ed5ccc34075abd"
+    },
+    {
+      "id": "0018_collab_tiktok_shop_dispatches",
+      "file": "0018_collab_tiktok_shop_dispatches.sql",
+      "sha256": "f61a25502dda7fbf8c5c33f8c331ab31884e7c89ba575532d6ca073fd8edd93c"
+    },
+    {
+      "id": "0019_collab_tiktok_shop_finance",
+      "file": "0019_collab_tiktok_shop_finance.sql",
+      "sha256": "6992ad93db0aaaaa28144fb4df1d7254400bb57f4d40ce2450f201b1d24f61e2"
+    },
+    {
+      "id": "0020_collab_tiktok_shop_reconciliation",
+      "file": "0020_collab_tiktok_shop_reconciliation.sql",
+      "sha256": "3501268dddf50c9a3a33d0e1b5c6edc244aff973f6a1f96d5b522d8c2a43e1c8"
+    },
+    {
+      "id": "0021_collab_tiktok_shop_notifications",
+      "file": "0021_collab_tiktok_shop_notifications.sql",
+      "sha256": "5e17569a1184f3f3f8caa99c00048a45b6426200b06982112ef49f1570abc9fa"
+    },
+    {
+      "id": "0022_collab_site_pricing_v3",
+      "file": "0022_collab_site_pricing_v3.sql",
+      "sha256": "2c4e02562bb6922b929f6803b1696ca141b4ba034890790f06a0ee34e5a7011a"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,10 +31,13 @@ import { MemoryAuthEmailTransport } from "@/lib/auth/email";
 import { createCollabAuth } from "@/lib/auth/server-factory";
 import {
   getPersistedActiveArtistBySegment,
+  getPersistedProductListingBySlug,
   getPersistedProductPreviewById,
   getPersistedPublishedProductBySlug,
+  listPersistedProductListings,
   listPersistedPublishedProducts,
   listPersistedVisibleCategories,
+  searchPersistedProductListings,
   searchPersistedPublishedProducts,
 } from "@/lib/catalog/public-catalog-repository";
 import {
@@ -77,13 +81,30 @@ import {
 import { OrderOperationError } from "@/lib/orders/types";
 import { beginWebhookEvent } from "@/lib/payments/repository";
 import {
+  applyStockChannelCommand,
+  StockChannelError,
+} from "@/lib/server/multichannel-stock";
+import {
   assertIsolatedTestTarget,
   MigrationRunnerError,
   runMigrations,
 } from "../../scripts/lib/migration-runner";
+import { checkChannelRouting } from "./channel-routing";
+import { checkMultichannelStock, mapStockFixture } from "./multichannel-stock";
+import { checkSalesChannelMigration } from "./sales-channel-migration";
+import { checkTikTokAfterSalesWithMock } from "./tiktok-shop-after-sales";
+import { checkTikTokShopAuthorizationWithMock } from "./tiktok-shop-authorization";
+import { checkTikTokShopCatalogWithMock } from "./tiktok-shop-catalog";
+import { checkTikTokFinance } from "./tiktok-shop-finance";
+import { checkTikTokShopOrdersWithMock } from "./tiktok-shop-orders";
+import { checkTikTokReconciliation } from "./tiktok-shop-reconciliation";
+import { checkTikTokShopWebhooksWithMock } from "./tiktok-shop-webhooks";
 
 const databaseUrl = process.env.COLLAB_TEST_DATABASE_URL;
 const journeyOnly = process.env.COLLAB_E2E_JOURNEY_ONLY === "true";
+const salesChannelsOnly = process.env.COLLAB_SALES_CHANNELS_ONLY === "true";
+const financeOnly = process.env.COLLAB_SITE_FINANCE_ONLY === "true";
+const catalogOnly = process.env.COLLAB_CATALOG_ONLY === "true";
 const integrationEnabled =
   process.env.DATABASE_ENVIRONMENT === "test" &&
   process.env.MIGRATION_TARGET === "isolated-postgres" &&
@@ -140,7 +161,12 @@ async function assertIsolationMarker(sql: Sql) {
 
 async function attachReadyProductMedia(
   sql: Sql | TransactionSql,
-  input: { productId: string; productImageId: string; actorUserId: string },
+  input: {
+    productId: string;
+    productImageId: string;
+    actorUserId: string;
+    largeHeight?: number;
+  },
 ) {
   const assetId = randomUUID();
   const checksum = createHash("sha256").update(assetId).digest("hex");
@@ -164,7 +190,7 @@ async function attachReadyProductMedia(
       ) VALUES (
         ${assetId}, ${kind},
         ${`private/product/${input.productId}/${assetId}/${kind}.webp`},
-        'image/webp', 96, 320, 240, ${checksum}
+        'image/webp', 96, 320, ${kind === "large" ? (input.largeHeight ?? 240) : 240}, ${checksum}
       )
     `;
   }
@@ -277,13 +303,13 @@ function readSessionCookie(response: Response): string {
 test(
   "migration e runner funcionam em PostgreSQL isolado",
   {
-    only: journeyOnly,
+    only: journeyOnly || salesChannelsOnly || financeOnly || catalogOnly,
     skip: integrationEnabled
       ? false
       : "PostgreSQL descartável não foi provisionado.",
   },
   async (t) => {
-    if (journeyOnly) t.runOnly(true);
+    if (journeyOnly || salesChannelsOnly || financeOnly || catalogOnly) t.runOnly(true);
     assert.ok(databaseUrl);
     assertIsolatedTestTarget(process.env.DATABASE_ENVIRONMENT, process.env.MIGRATION_TARGET, databaseUrl);
     const sql = postgres(databaseUrl, {
@@ -301,7 +327,16 @@ test(
     try {
       await assertIsolationMarker(sql);
 
-      await t.test("executa a migration uma vez e registra o ledger", async () => {
+      await t.test(
+        "evolui o schema 0010 com vínculos multicanal e preserva dados legados",
+        { only: salesChannelsOnly },
+        async () => {
+          await resetIsolatedDatabase(sql);
+          await checkSalesChannelMigration(sql, runnerOptions());
+        },
+      );
+
+      await t.test("executa a migration uma vez e registra o ledger", { only: salesChannelsOnly }, async () => {
         await resetIsolatedDatabase(sql);
 
         const firstRun = await runMigrations(runnerOptions());
@@ -319,6 +354,18 @@ test(
           "0008_collab_transactional_notifications",
           "0009_collab_whatsapp_notification_targets",
           "0010_collab_net_margin",
+          "0011_collab_sales_channels",
+          "0012_collab_tiktok_shop_authorization",
+          "0013_collab_tiktok_shop_webhooks",
+          "0014_collab_tiktok_shop_catalog",
+          "0015_collab_multichannel_stock",
+          "0016_collab_tiktok_shop_orders",
+          "0017_collab_tiktok_shop_after_sales",
+          "0018_collab_tiktok_shop_dispatches",
+          "0019_collab_tiktok_shop_finance",
+          "0020_collab_tiktok_shop_reconciliation",
+          "0021_collab_tiktok_shop_notifications",
+          "0022_collab_site_pricing_v3",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -334,6 +381,18 @@ test(
           "0008_collab_transactional_notifications",
           "0009_collab_whatsapp_notification_targets",
           "0010_collab_net_margin",
+          "0011_collab_sales_channels",
+          "0012_collab_tiktok_shop_authorization",
+          "0013_collab_tiktok_shop_webhooks",
+          "0014_collab_tiktok_shop_catalog",
+          "0015_collab_multichannel_stock",
+          "0016_collab_tiktok_shop_orders",
+          "0017_collab_tiktok_shop_after_sales",
+          "0018_collab_tiktok_shop_dispatches",
+          "0019_collab_tiktok_shop_finance",
+          "0020_collab_tiktok_shop_reconciliation",
+          "0021_collab_tiktok_shop_notifications",
+          "0022_collab_site_pricing_v3",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -381,9 +440,31 @@ test(
             "product_pricing_scenarios",
             "product_variations",
             "products",
+            "sales_channel_connections",
+            "sales_channel_orders",
+            "sales_channel_products",
+            "sales_channel_skus",
+            "sales_channel_sync_state",
+            "sales_channels",
             "session",
             "shipping_profiles",
+            "stock_channel_commands",
+            "stock_channel_policies",
+            "stock_movements",
             "stock_reservations",
+            "tiktok_after_sale_items",
+            "tiktok_after_sale_refunds",
+            "tiktok_after_sale_stock_decisions",
+            "tiktok_after_sales",
+            "tiktok_financial_entries",
+            "tiktok_financial_reviews",
+            "tiktok_financial_statements",
+            "tiktok_package_dispatches",
+            "tiktok_shop_authorization_states",
+            "tiktok_shop_authorizations",
+            "tiktok_shop_listing_drafts",
+            "tiktok_shop_webhook_events",
+            "tiktok_stock_allocations",
             "transactional_email_attempts",
             "transactional_email_outbox",
             "user",
@@ -404,7 +485,12 @@ test(
             "collab_assert_product_financially_publishable",
             "collab_assert_product_media_publishable",
             "collab_assert_product_publishable",
+            "collab_assert_stock_exclusivity",
+            "collab_enqueue_tiktok_notification",
             "collab_enqueue_transactional_email_event",
+            "collab_log_site_available",
+            "collab_log_site_reservation",
+            "collab_log_tiktok_allocation",
             "collab_prevent_category_cycle",
             "collab_prevent_financial_event_mutation",
             "collab_prevent_fiscal_audit_mutation",
@@ -415,8 +501,16 @@ test(
             "collab_protect_financial_history",
             "collab_protect_order_item_snapshot",
             "collab_protect_validated_cost",
+            "collab_queue_tiktok_order_import",
             "collab_record_order_status",
+            "collab_require_site_payment_attempt",
             "collab_set_updated_at",
+            "collab_tiktok_import_failure_notifications",
+            "collab_tiktok_order_notifications",
+            "collab_tiktok_stock_notifications",
+            "collab_tiktok_suppress_authorization_reminders",
+            "collab_tiktok_sync_notifications",
+            "collab_tiktok_webhook_failure_notifications",
             "collab_validate_artist_media_ownership",
             "collab_validate_financial_payable_mutation",
             "collab_validate_financial_payout",
@@ -431,6 +525,7 @@ test(
             "collab_validate_product_dependencies",
             "collab_validate_product_financial_dependencies",
             "collab_validate_product_media_dependencies",
+            "collab_validate_stock_policy",
             "collab_validate_stock_reservation",
             "collab_validate_stock_reservation_transition",
             "collab_validate_transactional_email_outbox",
@@ -446,7 +541,7 @@ test(
             AND NOT pg_trigger.tgisinternal
           ORDER BY pg_trigger.tgname
         `;
-        assert.equal(triggers.length, 67);
+        assert.equal(triggers.length, 89);
 
         const indexes = await sql<{ indexname: string }[]>`
           SELECT indexname
@@ -518,6 +613,85 @@ test(
           },
         ]);
       });
+
+      await t.test(
+        "autoriza e renova a loja TikTok Shop com API oficial simulada [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkTikTokShopAuthorizationWithMock(sql);
+        },
+      );
+
+      await t.test(
+        "recebe e processa webhooks TikTok Shop com falhas injetadas [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkTikTokShopWebhooksWithMock(sql);
+        },
+      );
+
+      await t.test(
+        "configura, vincula e envia o catálogo para aprovação com TikTok Shop simulado [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkTikTokShopCatalogWithMock(sql, attachReadyProductMedia);
+        },
+      );
+
+      await t.test(
+        "protege a última unidade e reconcilia estoque TikTok com API simulada",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkMultichannelStock(sql);
+        },
+      );
+
+      await t.test(
+        "importa pedidos TikTok uma vez e concilia reservas por item [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkTikTokShopOrdersWithMock(sql);
+        },
+      );
+
+      await t.test(
+        "concilia pós-venda TikTok parcial e protege estoque e reembolsos contra duplicidade [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkTikTokAfterSalesWithMock(sql);
+        },
+      );
+
+      await t.test(
+        "isola pagamento, frete e etiquetas entre site e TikTok Shop [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkChannelRouting(sql);
+        },
+      );
+
+      await t.test(
+        "concilia extratos e apura parcelas TikTok com centavos, ajustes e reembolsos [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkTikTokFinance(sql);
+        },
+      );
+
+      await t.test(
+        "recupera eventos ausentes e retoma a reconciliação TikTok após falha [MOCK]",
+        { only: salesChannelsOnly },
+        async () => {
+          await checkTikTokReconciliation(sql);
+        },
+      );
+
+      if (!salesChannelsOnly && !journeyOnly) {
+        await t.test("isola as fixtures do marketplace das regressões do site", async () => {
+          await resetIsolatedDatabase(sql);
+          await runMigrations(runnerOptions());
+        });
+      }
 
       await t.test("grava, recupera e processa a outbox de forma atômica e concorrente", async () => {
         const customerId = randomUUID();
@@ -2447,6 +2621,7 @@ test(
 
       await t.test(
         "executa CRUD administrativo com integridade e autorização em banco isolado",
+        { only: catalogOnly },
         async () => {
           await resetIsolatedDatabase(sql);
           await runMigrations(runnerOptions());
@@ -2573,7 +2748,28 @@ test(
             INSERT INTO "user" (id, name, email, email_verified, role)
             VALUES (${financialActorId}, 'Admin Financeiro Teste', ${`finance-admin-${financialActorId}@example.com`}, true, 'ADMIN')
           `;
-          await attachReadyProductMedia(sql, {
+          const draftImage = await addProductImageMetadata(database, {
+            productId: draftProduct.id,
+            filePath: `catalog/${draftProduct.id}/rascunho.webp`,
+            altText: "Imagem sintética de rascunho",
+            displayOrder: 0,
+            isPrimary: true,
+          });
+          const draftAsset = await attachReadyProductMedia(sql, {
+            productId: draftProduct.id,
+            productImageId: draftImage.id,
+            actorUserId: financialActorId,
+          });
+          const { readMediaVariant } = await import("@/lib/server/media/repository");
+          const publicMedia = (assetId: string) =>
+            readMediaVariant({ assetId, kind: "gallery", access: "public" }, database);
+          const adminMedia = (assetId: string) =>
+            readMediaVariant({ assetId, kind: "gallery", access: "admin" }, database);
+          assert.equal(await publicMedia(draftAsset), null);
+          assert.ok(await adminMedia(draftAsset));
+          const privatePreview = await getPersistedProductPreviewById(database, draftProduct.id);
+          assert.equal(privatePreview?.images[0]?.src, `/media/admin/${draftAsset}/gallery`);
+          const publicAsset = await attachReadyProductMedia(sql, {
             productId: product.id,
             productImageId: productImage.id,
             actorUserId: financialActorId,
@@ -2743,6 +2939,7 @@ test(
             WHERE id = ${variation.id}
           `;
           await setProductPublicationStatus(database, product.id, "published");
+          assert.ok(await publicMedia(publicAsset));
           const published = await getProductDetail(database, product.id);
           assert.equal(published?.product.publicationStatus, "published");
           assert.equal(published?.images.length, 1);
@@ -2777,7 +2974,7 @@ test(
             displayOrder: 0,
             isPrimary: true,
           });
-          await attachReadyProductMedia(sql, {
+          const secondAsset = await attachReadyProductMedia(sql, {
             productId: secondProduct.id,
             productImageId: secondProductImage.id,
             actorUserId: financialActorId,
@@ -2813,6 +3010,12 @@ test(
             new Set(publicItems.map((item) => item.id)),
             new Set([product.id, secondProduct.id]),
           );
+          assert.deepEqual(
+            new Set((await listPersistedProductListings(database, artist.id)).map(({ id }) => id)),
+            new Set([product.id, secondProduct.id]),
+          );
+          assert.equal(await getPersistedProductListingBySlug(database, draftProduct.slug), null);
+          assert.ok(await publicMedia(secondAsset));
           assert.equal("artistCostInCents" in publicItems[0], false);
           assert.equal("ownerShareInCents" in publicItems[0], false);
           assert.equal("organizerShareInCents" in publicItems[0], false);
@@ -2841,6 +3044,15 @@ test(
               category: parent.slug,
             });
           assert.equal(parentCategoryProducts.total, 2);
+          const categoryListings = await searchPersistedProductListings(database, {
+            ...searchBase,
+            category: parent.slug,
+          });
+          assert.equal(categoryListings.total, 2);
+          assert.deepEqual(
+            new Set(categoryListings.rows.map(({ id }) => id)),
+            new Set([product.id, secondProduct.id]),
+          );
           const artistProducts = await searchPersistedPublishedProducts(
             database,
             { ...searchBase, artist: artist.id },
@@ -2911,6 +3123,9 @@ test(
             secondProduct.id,
             "archived",
           );
+          assert.equal(await getPersistedProductListingBySlug(database, secondProduct.slug), null);
+          assert.equal(await publicMedia(secondAsset), null);
+          assert.ok(await adminMedia(secondAsset));
           assert.deepEqual(
             (await listPersistedPublishedProducts(database)).map((item) => item.id),
             [product.id],
@@ -3021,8 +3236,10 @@ test(
       );
 
       await t.test(
-        "liga conta, frete simulado, última unidade, webhook, entrega e conciliação",
-        { only: journeyOnly },
+        financeOnly
+          ? "precifica o site pela regra 60/20/20 e concilia a liquidação simulada do Mercado Pago"
+          : "liga conta, frete simulado, última unidade, webhook, entrega e conciliação",
+        { only: journeyOnly || financeOnly },
         async () => {
           await resetIsolatedDatabase(sql);
           await runMigrations(runnerOptions());
@@ -3043,6 +3260,7 @@ test(
             const { user } = await auth.api.createUser({
               body: { name, email, password, role, data: { emailVerified: true } },
             });
+            if (financeOnly) return { id: user.id, cookie: "" };
             const response = await authRequest(auth, "/sign-in/email", { body: { email, password }, ipAddress });
             assert.equal(response.status, 200);
             return { id: user.id, cookie: readSessionCookie(response) };
@@ -3050,8 +3268,10 @@ test(
           const customer = await fixtureAccount("Cliente Pedido", "CUSTOMER", "192.0.2.21");
           const other = await fixtureAccount("Outro Cliente", "CUSTOMER", "192.0.2.22");
           const admin = await fixtureAccount("Admin Pedido", "ADMIN", "192.0.2.23");
-          assert.equal((await authRequest(auth, "/admin/list-users", { method: "GET", cookie: customer.cookie })).status, 403);
-          assert.equal((await authRequest(auth, "/admin/list-users", { method: "GET", cookie: admin.cookie })).status, 200);
+          if (!financeOnly) {
+            assert.equal((await authRequest(auth, "/admin/list-users", { method: "GET", cookie: customer.cookie })).status, 403);
+            assert.equal((await authRequest(auth, "/admin/list-users", { method: "GET", cookie: admin.cookie })).status, 200);
+          }
           const customerId = customer.id, otherCustomerId = other.id, adminId = admin.id;
           async function addressFor(account: typeof customer, recipientName: string, street: string) {
             await createCustomerAddress(database, account.id, {
@@ -3190,8 +3410,21 @@ test(
               ${adminId}, now()
             )
           `;
-          await sql`UPDATE products SET price_in_cents = ${legacy.finalMerchandisePriceInCents} WHERE id = ${product.id}`;
+          const oldScenarioId = randomUUID();
+          await sql`
+            INSERT INTO product_pricing_scenarios (id, cost_id, payment_method, calculation_residual_in_cents,
+              final_merchandise_price_in_cents, status, is_default, calculation_version, validated_by_user_id, validated_at)
+            VALUES (${oldScenarioId}, ${financial.cost.id}, 'pix', 0, 14000, 'validated', true, 'collab-pricing-v2', ${adminId}, now())
+          `;
+          await sql`UPDATE products SET price_in_cents = 14000 WHERE id = ${product.id}`;
           await setProductPublicationStatus(database, product.id, "published");
+          assert.equal(await getPersistedProductListingBySlug(database, product.slug), null);
+          const request = {
+            addressId,
+            idempotencyKey: randomUUID(),
+            items: [{ productId: product.id, variationId: variation.id, quantity: 1 }],
+          };
+          await assert.rejects(createOrderReservation(database, customerId, request), { code: "INVALID_PRICE" });
           await validateProductPricingScenario(database, financial.scenario.id, adminId);
           const [legacyPricing] = await sql<{ calculation_version: string; final_merchandise_price_in_cents: number }[]>`
             SELECT calculation_version, final_merchandise_price_in_cents
@@ -3203,13 +3436,21 @@ test(
           });
           const published = await getProductDetail(database, product.id);
           const unitPrice = published?.product.priceInCents ?? 0;
-          assert.equal(unitPrice, 14_000);
-
-          const request = {
-            addressId,
-            idempotencyKey: randomUUID(),
-            items: [{ productId: product.id, variationId: variation.id, quantity: 1 }],
-          };
+          assert.equal(unitPrice, 16_000);
+          const [oldScenario] = await sql`SELECT final_merchandise_price_in_cents FROM product_pricing_scenarios WHERE id = ${oldScenarioId}`;
+          assert.equal(oldScenario?.final_merchandise_price_in_cents, 14_000);
+          if (financeOnly) {
+            const { verifyPaymentJourney } = await import("./commerce-journey");
+            const quotedAt = new Date();
+            const { orderId } = await createOrderReservation(database, customerId, request, {
+              trustedShipping: { amountInCents: 1475, serviceId: "fixture:fin", quotedAt, expiresAt: new Date(quotedAt.getTime() + 60 * 60_000) },
+            });
+            await verifyPaymentJourney(database, {
+              orderId, buyerId: customerId, otherId: otherCustomerId, adminId,
+              unitPrice, shipping: 1475,
+            });
+            return;
+          }
           await sql`UPDATE products SET publication_status = 'archived' WHERE id = ${product.id}`;
           await assert.rejects(
             createOrderReservation(database, customerId, request),
@@ -3518,6 +3759,79 @@ test(
               adminCookie: admin.cookie, buyerCookie: buyer.cookie, otherCookie: nonBuyer.cookie,
             });
           }
+          await sql`UPDATE product_variations SET available_quantity = 1 WHERE id = ${variation.id}`;
+          const { target, connectionId } = await mapStockFixture(sql, product.id, variation.id);
+          if (journeyOnly) {
+            const checkoutSku = await createVariation(database, {
+              productId: product.id, sku: "RAILWAY-CHECKOUT", color: null, size: null,
+              availableQuantity: 1, specificPriceInCents: null, isActive: true, isDefault: false,
+            });
+            const incompatibleSku = await createVariation(database, {
+              productId: product.id, sku: "RAILWAY-LEGACY", color: null, size: null,
+              availableQuantity: 4, specificPriceInCents: null, isActive: true, isDefault: false,
+            });
+            await setProductPublicationStatus(database, product.id, "draft");
+            const legacySkuPricing = await saveProductFinancialPricing(database, {
+              productId: null, variationId: incompatibleSku.id, artistCostInCents: 10_000,
+              policyId: policy.id, paymentMethod: "pix", paymentFeeRuleId: paymentRule.id,
+              taxRuleId: taxRule.id, isDefault: true,
+            }, adminId);
+            await sql`
+              INSERT INTO product_pricing_scenarios (id, cost_id, payment_method, calculation_residual_in_cents,
+                final_merchandise_price_in_cents, status, is_default, calculation_version, validated_by_user_id, validated_at)
+              VALUES (${randomUUID()}, ${legacySkuPricing.cost.id}, 'pix', 0, 14000, 'validated', true, 'collab-pricing-v2', ${adminId}, now())
+            `;
+            await sql`UPDATE product_variations SET specific_price_in_cents = 14000 WHERE id = ${incompatibleSku.id}`;
+            await setProductPublicationStatus(database, product.id, "published");
+            await upsertShippingProfile(database, {
+              productId: product.id, variationId: null, itemWeightGrams: 500,
+              itemHeightCm: 12, itemWidthCm: 12, itemLengthCm: 12, packageWeightGrams: 650,
+              packageHeightCm: 16, packageWidthCm: 16, packageLengthCm: 16,
+              isFragile: false, shipsSeparately: false, unitsPerPackage: 1,
+            });
+            await sql`COMMENT ON DATABASE collab_test_catalog IS 'COLLAB_RAILWAY_HOMOLOGACAO_FIXTURE'`;
+            try {
+              const runtime = spawnSync(process.execPath, [
+                "--conditions=react-server", "--experimental-test-module-mocks", "--import", "tsx",
+                "--test", "--test-reporter=tap", "tests/integration/railway-catalog-runtime.test.ts",
+              ], {
+                env: { ...process.env, NODE_TEST_CONTEXT: undefined, COLLAB_RAILWAY_TEST_FIXTURE: JSON.stringify({
+                  slug: product.slug, productId: product.id, variationId: variation.id, connectionId,
+                  checkoutSkuId: checkoutSku.id, incompatibleSkuId: incompatibleSku.id, customerId, addressId,
+                }) },
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "inherit"],
+              });
+              assert.ifError(runtime.error);
+              process.stdout.write(runtime.stdout);
+              assert.equal(runtime.status, 0, "O cenário de runtime Railway precisa passar.");
+              assert.match(runtime.stdout, /^# pass 1$/mu);
+            } finally {
+              await sql`COMMENT ON DATABASE collab_test_catalog IS 'COLLAB_ISOLATED_TEST_DATABASE'`;
+            }
+          }
+          const [site, shop] = await Promise.allSettled([
+            createOrderReservation(
+              database, customerId, { ...request, idempotencyKey: randomUUID() },
+              { trustedShipping: await mockShippingQuote() },
+            ),
+            applyStockChannelCommand(database, adminId, {
+              id: randomUUID(), variationId: variation.id, kind: "allocate",
+              warehouseId: "201", exclusive: true, quantity: 1,
+            }, target),
+          ]);
+          assert.equal(Number(site.status === "fulfilled") + Number(shop.status === "fulfilled"), 1);
+          if (site.status === "rejected") assert.ok(site.reason instanceof OrderOperationError);
+          if (shop.status === "rejected") assert.ok(shop.reason instanceof StockChannelError);
+          const [channelBalance] = await sql`
+            SELECT site_available, site_reserved::int, tiktok_held, physical_quantity::int
+            FROM stock_balances WHERE variation_id = ${variation.id}
+          `;
+          assert.deepEqual(channelBalance, {
+            site_available: 0, physical_quantity: 1,
+            site_reserved: Number(site.status === "fulfilled"),
+            tiktok_held: Number(shop.status === "fulfilled"),
+          });
         },
       );
 

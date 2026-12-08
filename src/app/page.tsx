@@ -99,8 +99,8 @@ async function HomeHeroMedia() {
     >
       {!hasVideo ? (
         <Image
-          src="/images/hero-serra.webp"
-          alt="Ateliê com cerâmicas, tecidos e gravuras diante das montanhas de Nova Friburgo"
+          src="/images/collab-hero-poster.webp"
+          alt=""
           fill
           preload
           sizes="(max-width: 1024px) 96vw, 54vw"

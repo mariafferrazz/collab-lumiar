@@ -13,9 +13,9 @@ import {
 import { productVariations } from "@/db/schema/inventory";
 import { AdminOperationError } from "@/lib/admin/types";
 import {
+  CURRENT_PRICING_VERSION,
   calculateCommercialSplit,
   calculateFixedMarginPrice,
-  NET_MARGIN_CALCULATION_VERSION,
 } from "@/lib/financial/calculation";
 import type {
   FinancialChargeRuleInput,
@@ -320,6 +320,7 @@ export async function saveProductFinancialPricing(
       const result = calculateFixedMarginPrice(
         input.artistCostInCents,
         [paymentRule, taxRule].filter((rule) => rule !== null),
+        CURRENT_PRICING_VERSION,
       );
       const [currentScenario] = await tx
         .select()
@@ -330,7 +331,7 @@ export async function saveProductFinancialPricing(
             eq(productPricingScenarios.paymentMethod, input.paymentMethod),
             eq(
               productPricingScenarios.calculationVersion,
-              NET_MARGIN_CALCULATION_VERSION,
+              CURRENT_PRICING_VERSION,
             ),
           ),
         )
@@ -350,7 +351,7 @@ export async function saveProductFinancialPricing(
               eq(productPricingScenarios.costId, cost.id),
               eq(
                 productPricingScenarios.calculationVersion,
-                NET_MARGIN_CALCULATION_VERSION,
+                CURRENT_PRICING_VERSION,
               ),
               eq(productPricingScenarios.status, "pending_validation"),
               eq(productPricingScenarios.isDefault, true),
@@ -373,7 +374,7 @@ export async function saveProductFinancialPricing(
           ...scenarioValues,
           costId: cost.id,
           paymentMethod: input.paymentMethod,
-          calculationVersion: NET_MARGIN_CALCULATION_VERSION,
+          calculationVersion: CURRENT_PRICING_VERSION,
         })
         .onConflictDoUpdate({
           target: [
@@ -424,10 +425,10 @@ export async function validateProductPricingScenario(
           "Selecione um cenário padrão que aguarda validação.",
         );
       }
-      if (scenario.calculationVersion !== NET_MARGIN_CALCULATION_VERSION) {
+      if (scenario.calculationVersion !== CURRENT_PRICING_VERSION) {
         throw new AdminOperationError(
           "INVALID_INPUT",
-          "Valide um cenário v2 para atualizar o preço.",
+          "Calcule um cenário da regra vigente para atualizar o preço.",
         );
       }
       const costRows = await tx
@@ -485,6 +486,7 @@ export async function validateProductPricingScenario(
       const result = calculateFixedMarginPrice(
         cost.artistCostInCents,
         [paymentRule, taxRule].filter((rule) => rule !== null),
+        CURRENT_PRICING_VERSION,
       );
       const rows = await tx
         .update(productPricingScenarios)

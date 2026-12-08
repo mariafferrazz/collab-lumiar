@@ -789,6 +789,11 @@ export async function listStock(
   database: AdminDatabase,
   input: AdminListInput,
 ) {
+  const [schema] = await database.execute<{ ready: boolean }>(sql`
+    SELECT to_regclass('public.stock_balances') IS NOT NULL
+      AND to_regclass('public.tiktok_stock_allocations') IS NOT NULL AS ready
+  `);
+  const channelReady = schema?.ready === true;
   const where = and(
     input.query
       ? or(
@@ -800,7 +805,12 @@ export async function listStock(
       ? eq(productVariations.availableQuantity, 0)
       : input.status === "available"
         ? sql`${productVariations.availableQuantity} > 0`
-        : undefined,
+        : input.status === "divergent"
+          ? channelReady
+            ? sql`EXISTS (SELECT 1 FROM tiktok_stock_allocations a
+            WHERE a.variation_id = ${productVariations.id} AND a.state <> 'closed' AND a.divergence IS NOT NULL)`
+            : sql`false`
+          : undefined,
   );
   const offset = (input.page - 1) * input.pageSize;
   const [rows, totals] = await Promise.all([
@@ -829,7 +839,35 @@ export async function listStock(
       .innerJoin(products, eq(productVariations.productId, products.id))
       .where(where),
   ]);
-  return { rows, total: totals[0]?.total ?? 0 };
+  const positions =
+    channelReady && rows.length
+      ? await database.execute<{
+          variation_id: string;
+          site_reserved: number;
+          tiktok_available: number;
+          tiktok_reserved: number;
+          observed_available: number | null;
+          divergence: string | null;
+        }>(sql`
+    SELECT b.variation_id, b.site_reserved::int,
+      COALESCE(to_jsonb(b)->>'tiktok_available', b.tiktok_held::text)::int AS tiktok_available,
+      COALESCE(to_jsonb(b)->>'tiktok_reserved', '0')::int AS tiktok_reserved,
+      a.observed_available::int, a.divergence
+    FROM stock_balances b LEFT JOIN tiktok_stock_allocations a ON a.variation_id = b.variation_id AND a.state <> 'closed'
+    WHERE b.variation_id IN (${sql.join(
+      rows.map(({ id }) => sql`${id}`),
+      sql`, `,
+    )})
+  `)
+      : [];
+  return {
+    rows,
+    total: totals[0]?.total ?? 0,
+    channelReady,
+    positions: new Map(
+      positions.map((position) => [position.variation_id, position]),
+    ),
+  };
 }
 
 export async function addProductImageMetadata(

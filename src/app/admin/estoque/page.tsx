@@ -41,7 +41,7 @@ async function StockContent({
         ]}
       />
       <AdminPageHeader
-        description="Atualizações usam controle otimista pelo timestamp da variação para evitar sobrescrever uma alteração concorrente."
+        description="Confira os saldos por canal e abra cada SKU para gerenciar alocações e movimentações."
         eyebrow="Operação"
         title="Estoque"
       />
@@ -50,15 +50,13 @@ async function StockContent({
         query={input.query}
         status={input.status}
         statusOptions={[
-          { value: "available", label: "Disponível" },
-          { value: "empty", label: "Zerado" },
+          { value: "available", label: "Disponível no site" },
+          { value: "empty", label: "Zerado no site" },
+          ...(result.channelReady
+            ? [{ value: "divergent", label: "Divergência no TikTok" }]
+            : []),
         ]}
       />
-      <p className="rounded-xl border border-brand/15 bg-brand/5 p-4 text-xs leading-5 text-muted">
-        O schema atual não possui histórico de movimentações. Os ajustes alteram
-        somente a quantidade atual; auditoria de estoque, reservas e baixa por
-        pedidos exigem uma etapa futura e migration própria.
-      </p>
       {result.rows.length ? (
         <div className="overflow-x-auto rounded-2xl border border-brand/12 bg-surface">
           <table className="min-w-full text-left text-sm">
@@ -67,48 +65,93 @@ async function StockContent({
                 <th className="px-5 py-4">Produto / SKU</th>
                 <th className="px-5 py-4">Atributos</th>
                 <th className="px-5 py-4">Status</th>
-                <th className="px-5 py-4">Ajuste autorizado</th>
+                <th className="px-5 py-4">Saldo livre no site</th>
+                {result.channelReady && (
+                  <th className="px-5 py-4">Estoque TikTok Shop</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-brand/10">
-              {result.rows.map((variation) => (
-                <tr key={variation.id}>
-                  <td className="px-5 py-4">
-                    <Link
-                      className="font-bold hover:text-brand"
-                      href={`/admin/produtos/${variation.productId}`}
-                    >
-                      {variation.productName}
-                    </Link>
-                    <p className="mt-1 text-xs text-muted">
-                      {variation.sku}
-                      {variation.isDefault ? " · padrão" : ""}
-                    </p>
-                  </td>
-                  <td className="px-5 py-4 text-muted">
-                    {[variation.color, variation.size]
-                      .filter(Boolean)
-                      .join(" · ") || "Sem atributos"}
-                  </td>
-                  <td className="px-5 py-4">
-                    {variation.availableQuantity === 0 ? (
-                      <AdminStatusBadge status="empty" />
-                    ) : (
-                      <span className="font-bold text-success">
-                        {variation.availableQuantity} disponível(is)
-                      </span>
+              {result.rows.map((variation) => {
+                const position = result.positions.get(variation.id);
+                return (
+                  <tr key={variation.id}>
+                    <td className="px-5 py-4">
+                      <Link
+                        className="font-bold hover:text-brand"
+                        href={`/admin/produtos/${variation.productId}`}
+                      >
+                        {variation.productName}
+                      </Link>
+                      <p className="mt-1 text-xs text-muted">
+                        {variation.sku}
+                        {variation.isDefault ? " · padrão" : ""}
+                      </p>
+                      <Link
+                        className="text-link text-xs"
+                        href={`/admin/estoque/${variation.id}`}
+                      >
+                        Estoque por canal
+                      </Link>
+                    </td>
+                    <td className="px-5 py-4 text-muted">
+                      {[variation.color, variation.size]
+                        .filter(Boolean)
+                        .join(" · ") || "Sem atributos"}
+                    </td>
+                    <td className="px-5 py-4">
+                      {variation.availableQuantity === 0 ? (
+                        <AdminStatusBadge status="empty" />
+                      ) : (
+                        <span className="font-bold text-success">
+                          {variation.availableQuantity} disponível(is)
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-4">
+                      <StockAdjustmentForm
+                        action={updateStockAction}
+                        quantity={variation.availableQuantity}
+                        updatedAt={variation.updatedAt}
+                        variationId={variation.id}
+                      />
+                      {position && (
+                        <p className="mt-1 text-xs text-muted">
+                          {position.site_reserved} em reserva
+                        </p>
+                      )}
+                    </td>
+                    {result.channelReady && (
+                      <td className="px-5 py-4">
+                        {position && (
+                          <>
+                            <p>
+                              {position.tiktok_available} livres na alocação
+                            </p>
+                            <p className="mt-1 text-xs text-muted">
+                              {position.tiktok_reserved} em reserva
+                            </p>
+                            {position.observed_available !== null && (
+                              <p className="mt-1 text-xs text-muted">
+                                {position.observed_available} livres na última
+                                leitura do TikTok
+                              </p>
+                            )}
+                            {position.divergence && (
+                              <Link
+                                className="mt-2 inline-block text-link text-xs"
+                                href={`/admin/estoque/${variation.id}`}
+                              >
+                                Conferir divergência
+                              </Link>
+                            )}
+                          </>
+                        )}
+                      </td>
                     )}
-                  </td>
-                  <td className="px-5 py-4">
-                    <StockAdjustmentForm
-                      action={updateStockAction}
-                      quantity={variation.availableQuantity}
-                      updatedAt={variation.updatedAt}
-                      variationId={variation.id}
-                    />
-                  </td>
-                </tr>
-              ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

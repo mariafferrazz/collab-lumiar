@@ -100,8 +100,26 @@ async function discoverPublishedEndpoint(environment) {
 }
 
 function runIntegrationTests(environment) {
-  const authOnly = process.argv.includes("--auth");
-  const journeyOnly = !authOnly && process.argv.includes("--journey");
+  const dedicatedTest = process.argv.includes("--homologacao")
+    ? "tests/integration/homologation-migrations.test.ts"
+    : process.argv.includes("--auth")
+      ? "tests/integration/auth-passwords.test.ts"
+      : undefined;
+  const salesChannelsOnly =
+    !dedicatedTest && process.argv.includes("--sales-channels");
+  const financeOnly =
+    !dedicatedTest && !salesChannelsOnly && process.argv.includes("--finance");
+  const catalogOnly =
+    !dedicatedTest &&
+    !salesChannelsOnly &&
+    !financeOnly &&
+    process.argv.includes("--catalog");
+  const journeyOnly =
+    !dedicatedTest &&
+    !salesChannelsOnly &&
+    !financeOnly &&
+    !catalogOnly &&
+    process.argv.includes("--journey");
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
@@ -110,14 +128,20 @@ function runIntegrationTests(environment) {
         "--import",
         "tsx",
         "--test",
-        ...(journeyOnly ? ["--test-only"] : []),
-        authOnly
-          ? "tests/integration/auth-passwords.test.ts"
-          : "tests/integration/postgres-migrations.test.ts",
+        ...(journeyOnly || salesChannelsOnly || financeOnly || catalogOnly
+          ? ["--test-only"]
+          : []),
+        dedicatedTest ?? "tests/integration/postgres-migrations.test.ts",
       ],
       {
         cwd: process.cwd(),
-        env: { ...environment, COLLAB_E2E_JOURNEY_ONLY: String(journeyOnly) },
+        env: {
+          ...environment,
+          COLLAB_E2E_JOURNEY_ONLY: String(journeyOnly),
+          COLLAB_SALES_CHANNELS_ONLY: String(salesChannelsOnly),
+          COLLAB_SITE_FINANCE_ONLY: String(financeOnly),
+          COLLAB_CATALOG_ONLY: String(catalogOnly),
+        },
         stdio: "inherit",
       },
     );
@@ -178,6 +202,24 @@ async function main() {
     console.log(
       `[db:integration] PostgreSQL isolado ${sqlReadiness.version} respondeu SQL após ${sqlReadiness.attempts} tentativa(s).`,
     );
+
+    if (process.argv.includes("--homologacao")) {
+      const container = dockerCompose(
+        ["ps", "--quiet", "postgres-test"],
+        environment,
+        "pipe",
+      );
+      const containerId = container.stdout?.trim();
+      if (
+        container.status !== 0 ||
+        !/^[0-9a-f]{64}$/u.test(containerId ?? "")
+      ) {
+        throw new Error(
+          "O contêiner descartável do backup não foi identificado.",
+        );
+      }
+      environment.COLLAB_TEST_POSTGRES_CONTAINER_ID = containerId;
+    }
 
     process.exitCode = await runIntegrationTests({
       ...environment,

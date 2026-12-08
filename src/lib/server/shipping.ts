@@ -3,9 +3,13 @@ import "server-only";
 import { inArray, or } from "drizzle-orm";
 
 import { shippingProfiles } from "@/db/schema/logistics";
+import { resolveCommerceProviderMode } from "@/lib/commerce/provider-environment";
 import { validateCommerceState } from "@/lib/commerce/validation";
 import { publicCatalog } from "@/lib/server/catalog";
-import { database } from "@/lib/server/database";
+import {
+  assertConfiguredRailwayDatabase,
+  database,
+} from "@/lib/server/database";
 import { getOptionalServerEnvironmentVariable } from "@/lib/server/env";
 import {
   MelhorEnvioClient,
@@ -80,8 +84,8 @@ function environment(): MelhorEnvioEnvironment {
     );
   }
   if (
-    (value === "production" && process.env.NODE_ENV !== "production") ||
-    (value === "sandbox" && process.env.NODE_ENV === "production")
+    (value === "sandbox" ? "test" : "production") !==
+    resolveCommerceProviderMode(process.env)
   ) {
     throw new ShippingQuoteError(
       "CONFIGURATION_ERROR",
@@ -133,17 +137,14 @@ function createClient() {
 async function shippingLines(
   input: ShippingQuoteRequest,
 ): Promise<ShippingLineForQuote[]> {
-  if (publicCatalog.source() !== "persisted-local") {
+  if (publicCatalog.source() === "demo") {
     throw new ShippingQuoteError(
       "CONFIGURATION_ERROR",
-      "A cotação exige o catálogo persistido local da COLLAB.",
+      "A cotação exige o catálogo persistido da COLLAB.",
     );
   }
   const productIds = [
     ...new Set(input.items.map(({ productId }) => productId)),
-  ];
-  const variationIds = [
-    ...new Set(input.items.map(({ variationId }) => variationId)),
   ];
   const products = await publicCatalog.commerceProductsByIds(productIds);
   const validated = validateCommerceState(
@@ -163,7 +164,30 @@ async function shippingLines(
       "Revise a disponibilidade dos itens antes de calcular o frete.",
     );
   }
-  const rows = await database
+  return attachShippingProfiles(
+    database,
+    validated.cart.map((line) => ({
+      productId: line.productId,
+      variationId: line.variationId,
+      quantity: line.quantity,
+      unitPriceInCents: line.unitPriceInCents,
+    })),
+  );
+}
+
+export async function attachShippingProfiles(
+  db: Pick<typeof database, "select">,
+  items: Array<
+    Omit<ShippingLineForQuote, "profile" | "unitPriceInCents"> & {
+      unitPriceInCents: number | null;
+    }
+  >,
+): Promise<ShippingLineForQuote[]> {
+  const productIds = [...new Set(items.map(({ productId }) => productId))];
+  const variationIds = [
+    ...new Set(items.map(({ variationId }) => variationId)),
+  ];
+  const rows = await db
     .select({
       productId: shippingProfiles.productId,
       variationId: shippingProfiles.variationId,
@@ -188,24 +212,26 @@ async function shippingLines(
     if (row.variationId) variationProfiles.set(row.variationId, row);
     if (row.productId) productProfiles.set(row.productId, row);
   }
-  return validated.cart.map((line) => {
+  return items.map((item) => {
     const profile =
-      variationProfiles.get(line.variationId) ??
-      productProfiles.get(line.productId);
-    if (!profile || line.unitPriceInCents === null) {
+      variationProfiles.get(item.variationId) ??
+      productProfiles.get(item.productId);
+    if (!profile || item.unitPriceInCents === null) {
       throw new ShippingQuoteError(
         "PROFILE_MISSING",
         "Um item ainda não possui embalagem aprovada para envio.",
       );
     }
-    return {
-      productId: line.productId,
-      variationId: line.variationId,
-      quantity: line.quantity,
-      unitPriceInCents: line.unitPriceInCents,
-      profile,
-    };
+    return { ...item, unitPriceInCents: item.unitPriceInCents, profile };
   });
+}
+
+export async function quoteKnownMelhorEnvioPackage(
+  input: Parameters<MelhorEnvioClient["quote"]>[0],
+) {
+  const client = createClient();
+  await assertConfiguredRailwayDatabase();
+  return client.quote(input);
 }
 
 export async function quoteShipping(
@@ -217,7 +243,7 @@ export async function quoteShipping(
   const destinationPostalCode = normalizeBrazilianPostalCode(input.postalCode);
   const volumes = buildShippingVolumes(await shippingLines(input));
   try {
-    const providerOptions = await createClient().quote({
+    const providerOptions = await quoteKnownMelhorEnvioPackage({
       originPostalCode,
       destinationPostalCode,
       volumes,

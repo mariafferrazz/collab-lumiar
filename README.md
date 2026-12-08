@@ -69,11 +69,12 @@ fluxo centralizado para descoberta e compra.
   duas entregas individuais na fila existente e ativação independente do Resend;
 - painel administrativo protegido para artistas, categorias, produtos,
   variações, estoque, metadados de imagens e logística;
-- módulo financeiro administrativo com custo do artista, adicional fixo de 40%,
+- módulo financeiro administrativo do site com custo do artista, precificação versionada,
   divisão igualitária, regras versionadas de encargos e validação explícita,
   revisado contra um clone descartável de backup antes da migration remota;
-- precificação de pedidos futuros com preço-base do artista + 40%, frete
-  separado e rateio da margem líquida após conciliação documentada e aprovação fiscal;
+- precificação com frete separado e apuração documentada após aprovação fiscal.
+  No TikTok Shop, o preço-base recebe acréscimo de 60% e a parcela de 60% do
+  artista é protegida. Os encargos reduzem igualmente as duas parcelas de 20%;
 - fluxo administrativo de aprovação fiscal com parecer contábil rastreável por revisão;
 - estrutura fiscal administrativa preparada para configuração do emitente,
   classificação opcional de produtos, rascunhos vinculados a pedidos e trilha
@@ -295,6 +296,37 @@ com `npm ci --omit=dev`. Consulte
   real é executada.
 - **Melhor Envio:** cotação server-only preparada sobre os perfis logísticos;
   credenciais e contratação real permanecem desativadas.
+- **TikTok Shop Brasil:** cliente server-only com assinatura da Open API,
+  autorização, webhooks e catálogo com vínculo de anúncios e prévia por SKU.
+  Em **Admin → Estoque → Estoque por canal**, o saldo físico, as reservas,
+  as alocações exclusivas ou por quantidade e o histórico são consultados no
+  PostgreSQL. O worker sincroniza alocações com `TIKTOK_SHOP_STOCK_SYNC_ENABLED=true`.
+  Os pedidos recebidos por webhook entram em **Admin → Pedidos** com o canal
+  TikTok Shop quando `TIKTOK_SHOP_ORDER_IMPORT_ENABLED=true`.
+  O detalhe do pedido TikTok acompanha pós-venda, reembolsos confirmados e
+  vistorias com `TIKTOK_SHOP_AFTER_SALES_ENABLED=true`.
+  O checkout do site usa Mercado Pago e cota pelo Melhor Envio. O pedido
+  TikTok usa pagamento do marketplace. O painel consulta pacotes, etiquetas
+  oficiais e rastreio e registra despachos pela API TikTok Shop. A logística
+  externa exige `TIKTOK_SHOP_LOGISTICS_ENABLED=true` e uma confirmação da
+  modalidade da loja em `TIKTOK_SHOP_LOGISTICS_CONFIRMATION`. O bloqueio segue
+  ativo até a confirmação da conta COLLAB.
+  Em **Admin → Financeiro → Financeiro TikTok Shop**, a flag
+  `TIKTOK_SHOP_FINANCE_ENABLED=true` permite importar extratos em reais e
+  registrar a apuração manual por pedido, mediante aprovação fiscal.
+  A reconciliação periódica usa `TIKTOK_SHOP_RECONCILIATION_ENABLED=true`
+  e o worker `npm run notifications:process -- --tiktok-shop --watch`.
+  Em **Admin → TikTok Shop**, acompanhe a conexão, gerencie anúncios e
+  solicite reconciliação pela fila. Pedidos e financeiro têm filtros de canal,
+  e **Estoque** mostra os saldos do site e do TikTok por SKU.
+  Os avisos administrativos do TikTok reutilizam os e-mails da COLLAB.
+  Com a migração `0021` aplicada e o Resend configurado, o worker
+  `npm run notifications:process -- --tiktok-shop --watch --send` processa
+  tanto os eventos do marketplace quanto a fila de envio. Assine
+  `UPCOMING_AUTHORIZATION_EXPIRATION` no Partner Center para receber os
+  avisos de vencimento da autorização.
+  [Configuração e progresso](docs/progresso-tiktok-shop.md) ·
+  [Plano de ativação na Railway](docs/progresso-tiktok-shop.md#plano-de-ativação-progressiva-na-railway).
 
 ## Organização principal
 
@@ -380,10 +412,11 @@ Banco, Better Auth, e-mail, Mercado Pago, Melhor Envio e Instagram são
 exclusivamente server-side. Nenhuma credencial de autenticação utiliza o prefixo
 `NEXT_PUBLIC_`.
 
-`CATALOG_DATA_SOURCE` aceita somente `demo` ou `persisted-local`. O comando
-`local:start` seleciona o segundo modo e valida obrigatoriamente o banco local em
-`127.0.0.1:55432`; ele não aceita uma conexão Railway. Consulte
-[Integração do catálogo público](docs/public-catalog-integration.md).
+`CATALOG_DATA_SOURCE` aceita `demo`, `persisted-local` ou `persisted-railway`.
+`local:start` usa `persisted-local` e valida o banco em `127.0.0.1:55432`.
+O modo Railway usa o `DATABASE_URL` privado em runtime e exige o marcador e o
+manifesto do PostgreSQL aprovado. Consulte o
+[registro da TTS 21.1](docs/progresso-tiktok-shop.md#tts-211--catálogo-persistido-na-railway).
 
 ### Scripts
 
@@ -399,6 +432,7 @@ exclusivamente server-side. Nenhuma credencial de autenticação utiliza o prefi
 | `npm run db:check`               | executa somente `SELECT 1` pelo túnel development  |
 | `npm run db:migrations:check`    | confere manifesto e checksums sem conectar         |
 | `npm run db:migrations:plan`     | simula offline o plano da migration                |
+| `npm run db:migrate:homologacao -- --dry-run` | confere o PostgreSQL privado, o ledger e as pendências de homologação |
 | `npm run local:setup`            | prepara PostgreSQL 18 persistente e migrations     |
 | `npm run local:admin:create`     | provisiona uma única conta ADMIN local             |
 | `npm run local:start`            | inicia ou reconhece a única instância gerenciada   |

@@ -4,30 +4,29 @@ import {
   TransactionalEmailTransportError,
 } from "@/lib/notifications/transport";
 import type {
+  EmailDeliveryJob,
+  NotificationAttempt,
   TransactionalEmailAttemptOutcome,
   TransactionalEmailJob,
   TransactionalEmailMessage,
 } from "@/lib/notifications/types";
+import {
+  drainPersistentQueue,
+  MAX_QUEUE_ATTEMPTS,
+  nextQueueAttemptAt,
+} from "@/lib/queues/processor";
 
-const MAX_ATTEMPTS = 5;
-
-export interface TransactionalEmailQueue {
+export interface TransactionalEmailQueue<
+  Job extends EmailDeliveryJob = TransactionalEmailJob,
+> {
   reconcileStale(now: Date): Promise<number>;
-  claim(now: Date): Promise<TransactionalEmailJob | null>;
-  complete(
-    job: TransactionalEmailJob,
-    outcome: TransactionalEmailAttemptOutcome,
-  ): Promise<void>;
-}
-
-function retryAt(attemptNumber: number, now: Date): Date {
-  const minutes = Math.min(360, 5 * 2 ** Math.max(0, attemptNumber - 1));
-  return new Date(now.getTime() + minutes * 60_000);
+  claim(now: Date): Promise<Job | null>;
+  complete(job: Job, outcome: TransactionalEmailAttemptOutcome): Promise<void>;
 }
 
 function failureOutcome(
   error: unknown,
-  job: TransactionalEmailJob,
+  job: NotificationAttempt,
   now: Date,
 ): TransactionalEmailAttemptOutcome {
   if (!(error instanceof TransactionalEmailTransportError)) {
@@ -42,11 +41,11 @@ function failureOutcome(
       errorCode: error.code,
     };
   }
-  if (error.kind === "temporary" && job.attemptNumber < MAX_ATTEMPTS) {
+  if (error.kind === "temporary" && job.attemptNumber < MAX_QUEUE_ATTEMPTS) {
     return {
       result: "temporary_failure",
       errorCode: error.code,
-      nextAttemptAt: retryAt(job.attemptNumber, now),
+      nextAttemptAt: nextQueueAttemptAt(job.attemptNumber, now),
     };
   }
   return {
@@ -55,25 +54,29 @@ function failureOutcome(
   };
 }
 
-type NotificationDispatch =
+type NotificationDispatch<Job extends EmailDeliveryJob> =
   | {
       transport: TransactionalEmailTransport;
-      prepareMessage?: (
-        job: TransactionalEmailJob,
-      ) => TransactionalEmailMessage;
+      prepareMessage?: (job: Job) => TransactionalEmailMessage;
       sendJob?: never;
     }
   | {
-      sendJob: (
-        job: TransactionalEmailJob,
-      ) => Promise<{ providerMessageId: string }>;
+      sendJob: (job: Job) => Promise<{ providerMessageId: string }>;
       transport?: never;
       prepareMessage?: never;
     };
 
-export async function processTransactionalEmailQueue(
-  options: NotificationDispatch & {
-    queue: TransactionalEmailQueue;
+function isWebsiteNotification(
+  job: EmailDeliveryJob,
+): job is TransactionalEmailJob {
+  return !("channel" in job);
+}
+
+export async function processTransactionalEmailQueue<
+  Job extends EmailDeliveryJob,
+>(
+  options: NotificationDispatch<Job> & {
+    queue: TransactionalEmailQueue<Job>;
     now?: Date;
     limit?: number;
   },
@@ -83,48 +86,54 @@ export async function processTransactionalEmailQueue(
   failed: number;
   reconciled: number;
 }> {
-  const now = options.now ?? new Date();
-  const limit = Math.min(50, Math.max(1, options.limit ?? 10));
-  const reconciled = await options.queue.reconcileStale(now);
-  let processed = 0;
-  let accepted = 0;
-  let failed = 0;
-
-  while (processed < limit) {
-    const job = await options.queue.claim(now);
-    if (!job) break;
-    processed += 1;
-    if (!options.sendJob && !options.prepareMessage && !job.recipientVerified) {
-      await options.queue.complete(job, {
-        result: "permanent_failure",
-        errorCode: "RECIPIENT_NOT_VERIFIED",
-      });
-      failed += 1;
-      continue;
-    }
-    let outcome: TransactionalEmailAttemptOutcome;
-    try {
-      const result = options.sendJob
-        ? await options.sendJob(job)
-        : await options.transport.send(
-            options.prepareMessage?.(job) ?? {
-              to: job.recipient,
-              ...renderTransactionalEmail(job),
-            },
-            job.id,
-          );
-      outcome = {
-        result: "accepted",
-        providerMessageId: result.providerMessageId,
-      };
-    } catch (error) {
-      outcome = failureOutcome(error, job, now);
-    }
-    // Se a gravação falhar após a chamada ao provedor, preserve "processing".
-    // A próxima execução encaminha o item interrompido para reconciliação.
-    await options.queue.complete(job, outcome);
-    if (outcome.result === "accepted") accepted += 1;
-    else failed += 1;
-  }
-  return { processed, accepted, failed, reconciled };
+  const { succeeded, ...result } = await drainPersistentQueue({
+    now: options.now,
+    limit: options.limit,
+    reconcileStale: (now) => options.queue.reconcileStale(now),
+    claim: (now) => options.queue.claim(now),
+    async handle(job, now) {
+      const siteJob = isWebsiteNotification(job) ? job : null;
+      if (
+        !options.sendJob &&
+        !options.prepareMessage &&
+        !siteJob?.recipientVerified
+      ) {
+        await options.queue.complete(job, {
+          result: "permanent_failure",
+          errorCode: siteJob
+            ? "RECIPIENT_NOT_VERIFIED"
+            : "INVALID_NOTIFICATION_PAYLOAD",
+        });
+        return false;
+      }
+      let outcome: TransactionalEmailAttemptOutcome;
+      try {
+        let result: { providerMessageId: string };
+        if (options.sendJob) {
+          result = await options.sendJob(job);
+        } else {
+          const message = options.prepareMessage
+            ? options.prepareMessage(job)
+            : siteJob && {
+                to: siteJob.recipient,
+                ...renderTransactionalEmail(siteJob),
+              };
+          if (!message)
+            throw new Error("Notificação sem configuração de envio.");
+          result = await options.transport.send(message, job.id);
+        }
+        outcome = {
+          result: "accepted",
+          providerMessageId: result.providerMessageId,
+        };
+      } catch (error) {
+        outcome = failureOutcome(error, job, now);
+      }
+      // Se a gravação falhar após a chamada ao provedor, preserve "processing".
+      // A próxima execução encaminha o item interrompido para reconciliação.
+      await options.queue.complete(job, outcome);
+      return outcome.result === "accepted";
+    },
+  });
+  return { ...result, accepted: succeeded };
 }

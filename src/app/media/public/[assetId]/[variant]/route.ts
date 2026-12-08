@@ -29,7 +29,7 @@ export async function GET(
         "Content-Type": metadata.contentType,
         "Content-Length": String(bytes.byteLength),
         "Cache-Control":
-          resolvePublicCatalogSource(process.env) === "persisted-local"
+          resolvePublicCatalogSource(process.env) !== "demo"
             ? "private, no-store"
             : "public, max-age=3600, stale-while-revalidate=86400",
         ETag: `"${metadata.sha256}"`,

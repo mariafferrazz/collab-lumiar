@@ -29,21 +29,21 @@ export const orders = pgTable(
   "orders",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    customerUserId: uuid("customer_user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "restrict" }),
+    customerUserId: uuid("customer_user_id").references(() => user.id, {
+      onDelete: "restrict",
+    }),
     addressId: uuid("address_id").references(() => customerAddresses.id, {
       onDelete: "set null",
     }),
     status: orderStatus("status").default("initiated").notNull(),
-    recipientName: varchar("recipient_name", { length: 160 }).notNull(),
-    postalCode: varchar("postal_code", { length: 8 }).notNull(),
-    street: varchar("street", { length: 200 }).notNull(),
-    number: varchar("number", { length: 30 }).notNull(),
+    recipientName: varchar("recipient_name", { length: 160 }),
+    postalCode: varchar("postal_code", { length: 8 }),
+    street: varchar("street", { length: 200 }),
+    number: varchar("number", { length: 30 }),
     complement: varchar("complement", { length: 120 }),
-    neighborhood: varchar("neighborhood", { length: 120 }).notNull(),
-    city: varchar("city", { length: 120 }).notNull(),
-    stateCode: varchar("state_code", { length: 2 }).notNull(),
+    neighborhood: varchar("neighborhood", { length: 120 }),
+    city: varchar("city", { length: 120 }),
+    stateCode: varchar("state_code", { length: 2 }),
     countryCode: varchar("country_code", { length: 2 }).default("BR").notNull(),
     merchandiseSubtotalInCents: bigint("merchandise_subtotal_in_cents", {
       mode: "number",
@@ -113,9 +113,10 @@ export const orderItems = pgTable(
     artistId: uuid("artist_id")
       .notNull()
       .references(() => artists.id, { onDelete: "restrict" }),
-    pricingScenarioId: uuid("pricing_scenario_id")
-      .notNull()
-      .references(() => productPricingScenarios.id, { onDelete: "restrict" }),
+    pricingScenarioId: uuid("pricing_scenario_id").references(
+      () => productPricingScenarios.id,
+      { onDelete: "restrict" },
+    ),
     productName: varchar("product_name", { length: 180 }).notNull(),
     artistName: varchar("artist_name", { length: 160 }).notNull(),
     sku: varchar("sku", { length: 80 }).notNull(),
@@ -125,11 +126,11 @@ export const orderItems = pgTable(
       .notNull(),
     financialPolicyCode: varchar("financial_policy_code", {
       length: 80,
-    }).notNull(),
-    financialPolicyVersion: integer("financial_policy_version").notNull(),
+    }),
+    financialPolicyVersion: integer("financial_policy_version"),
     financialCalculationVersion: varchar("financial_calculation_version", {
       length: 60,
-    }).notNull(),
+    }),
     quantity: integer("quantity").notNull(),
     unitPriceInCents: bigint("unit_price_in_cents", {
       mode: "number",
@@ -221,7 +222,7 @@ export const orderStatusHistory = pgTable(
   (table) => [
     check(
       "order_status_history_source_allowed",
-      sql`${table.source} IN ('system', 'customer', 'admin', 'payment_provider')`,
+      sql`${table.source} IN ('system', 'customer', 'admin', 'payment_provider', 'tiktok_shop')`,
     ),
     index("order_status_history_order_created_idx").on(
       table.orderId,

@@ -229,6 +229,7 @@ export class MelhorEnvioClient {
       new URL("/api/v2/me/shipment/calculate", this.baseUrl),
       {
         method: "POST",
+        redirect: "error",
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${requiredText(accessToken, "access token")}`,
@@ -252,6 +253,7 @@ export class MelhorEnvioClient {
       new URL("/oauth/token", this.baseUrl),
       {
         method: "POST",
+        redirect: "error",
         headers: {
           Accept: "application/json",
           "Content-Type": "application/x-www-form-urlencoded",

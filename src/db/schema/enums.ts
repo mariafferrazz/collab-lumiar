@@ -257,9 +257,28 @@ export const WHATSAPP_PAYMENT_NOTIFICATION_KINDS = [
   "payment_confirmed_whatsapp_2",
 ] as const;
 
+export const TIKTOK_NOTIFICATION_KINDS = [
+  "tiktok_order_eligible",
+  "tiktok_order_cancelled",
+  "tiktok_dispatch_due",
+  "tiktok_collection_due",
+  "tiktok_inventory_divergence",
+  "tiktok_sync_failure",
+  "tiktok_authorization_expiring",
+] as const;
+
+export type TikTokNotificationKind = (typeof TIKTOK_NOTIFICATION_KINDS)[number];
+
+export function isTikTokNotificationKind(
+  kind: string,
+): kind is TikTokNotificationKind {
+  return TIKTOK_NOTIFICATION_KINDS.some((value) => value === kind);
+}
+
 export const transactionalEmailKind = pgEnum("transactional_email_kind", [
   ...emailNotificationKinds,
   ...WHATSAPP_PAYMENT_NOTIFICATION_KINDS,
+  ...TIKTOK_NOTIFICATION_KINDS,
 ]);
 
 export const transactionalEmailStatus = pgEnum("transactional_email_status", [
@@ -269,6 +288,7 @@ export const transactionalEmailStatus = pgEnum("transactional_email_status", [
   "accepted",
   "failed",
   "reconciliation_required",
+  "suppressed",
 ]);
 
 export const transactionalEmailAttemptResult = pgEnum(

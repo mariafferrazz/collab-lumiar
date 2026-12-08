@@ -22,8 +22,10 @@ import { orderItems, orders } from "@/db/schema/orders";
 import { paymentAttempts } from "@/db/schema/payments";
 import { AdminOperationError } from "@/lib/admin/types";
 import {
+  allocateCollabArtistShares,
+  CURRENT_PRICING_VERSION,
   FINANCIAL_CALCULATION_VERSION,
-  NET_MARGIN_CALCULATION_VERSION,
+  usesNetMarginPricing,
 } from "@/lib/financial/calculation";
 import {
   calculateNetMargin,
@@ -133,6 +135,7 @@ async function snapshotSource(
     .select({
       artistId: orderItems.artistId,
       quantity: orderItems.quantity,
+      subtotalInCents: orderItems.subtotalInCents,
       calculationVersion: orderItems.financialCalculationVersion,
       artistCostInCents: productFinancialCosts.artistCostInCents,
       commercialAdditionInCents:
@@ -160,26 +163,38 @@ async function snapshotSource(
       "O pedido não possui snapshot financeiro de itens.",
     );
   }
+  const currentPricing = items.every(
+    (item) => item.calculationVersion === CURRENT_PRICING_VERSION,
+  );
+  const merchandiseByArtist = new Map<string, number>();
   const totals = items.reduce(
     (result, item) => {
       const quantity = item.quantity;
-      result.artistCostInCents += item.artistCostInCents * quantity;
-      result.commercialAdditionInCents +=
-        item.commercialAdditionInCents * quantity;
-      result.ownerShareInCents += item.ownerShareInCents * quantity;
-      result.organizerShareInCents += item.organizerShareInCents * quantity;
-      result.roundingResidualInCents += item.roundingResidualInCents * quantity;
+      if (currentPricing) {
+        merchandiseByArtist.set(
+          item.artistId,
+          (merchandiseByArtist.get(item.artistId) ?? 0) + item.subtotalInCents,
+        );
+      } else {
+        result.artistCostInCents += item.artistCostInCents * quantity;
+        result.commercialAdditionInCents +=
+          item.commercialAdditionInCents * quantity;
+        result.ownerShareInCents += item.ownerShareInCents * quantity;
+        result.organizerShareInCents += item.organizerShareInCents * quantity;
+        result.roundingResidualInCents +=
+          item.roundingResidualInCents * quantity;
+        result.artistAmounts.set(
+          item.artistId,
+          (result.artistAmounts.get(item.artistId) ?? 0) +
+            item.artistCostInCents * quantity,
+        );
+      }
       if (item.expectedPaymentFeeInCents === null) result.feeKnown = false;
       else
         result.expectedPaymentFeeInCents +=
           item.expectedPaymentFeeInCents * quantity;
       if (item.expectedTaxInCents === null) result.taxKnown = false;
       else result.expectedTaxInCents += item.expectedTaxInCents * quantity;
-      result.artistAmounts.set(
-        item.artistId,
-        (result.artistAmounts.get(item.artistId) ?? 0) +
-          item.artistCostInCents * quantity,
-      );
       return result;
     },
     {
@@ -195,6 +210,21 @@ async function snapshotSource(
       artistAmounts: new Map<string, number>(),
     },
   );
+  if (currentPricing) {
+    const protectedShares = allocateCollabArtistShares(merchandiseByArtist);
+    const merchandise = items.reduce(
+      (total, item) => total + item.subtotalInCents,
+      0,
+    );
+    const management = merchandise - protectedShares.total;
+    const partyShare = Math.floor(management / 2);
+    totals.artistCostInCents = protectedShares.total;
+    totals.artistAmounts = protectedShares.amounts;
+    totals.commercialAdditionInCents = management;
+    totals.ownerShareInCents = partyShare;
+    totals.organizerShareInCents = partyShare;
+    totals.roundingResidualInCents = management - partyShare * 2;
+  }
   return { order: completeOrder, items, totals };
 }
 
@@ -240,8 +270,7 @@ export async function recordOperationalPaymentState(
     existing?.calculationVersion ??
     items[0]?.calculationVersion ??
     FINANCIAL_CALCULATION_VERSION;
-  const netMarginVersion =
-    calculationVersion === NET_MARGIN_CALCULATION_VERSION;
+  const netMarginVersion = usesNetMarginPricing(calculationVersion);
   const deductions = netMarginVersion
     ? input.payment.sellerDeductions
     : undefined;
@@ -418,7 +447,7 @@ export async function recordOperationalPaymentState(
         artistId,
         amountInCents,
         status: payableStatus,
-      })),
+      })).filter(({ amountInCents }) => amountInCents > 0),
       ...(!netMarginVersion && totals.ownerShareInCents > 0
         ? [
             {
@@ -720,7 +749,7 @@ export async function reconcileFinancialSnapshot(
         "Venda financeira não encontrada.",
       );
     await requireApprovedFiscalSettings(transaction);
-    if (snapshot.calculationVersion === NET_MARGIN_CALCULATION_VERSION) {
+    if (usesNetMarginPricing(snapshot.calculationVersion)) {
       return reconcileNetMargin(
         transaction,
         snapshot,
@@ -894,7 +923,7 @@ async function reconcileNetMargin(
     idempotencyKey: `${input.idempotencyKey}:reconciliation`,
     amountInCents: reviewReason ? 0 : input.netReceivedInCents,
     details: {
-      calculationVersion: NET_MARGIN_CALCULATION_VERSION,
+      calculationVersion: snapshot.calculationVersion,
       reviewReason: reviewReason ?? null,
       fiscalReference: evidence.fiscalReference,
       providerWithholdingInCents: evidence.withholdingInCents,

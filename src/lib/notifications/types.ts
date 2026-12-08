@@ -1,4 +1,5 @@
 import type {
+  TikTokNotificationKind,
   TransactionalEmailAttemptResult,
   TransactionalEmailKind,
   TransactionalEmailStatus,
@@ -32,17 +33,36 @@ export interface TransactionalEmailMessage extends TransactionalEmailContent {
   replyTo?: string;
 }
 
-export interface TransactionalEmailJob extends TransactionalEmailTemplateInput {
+export interface NotificationAttempt {
   id: string;
-  recipient: string;
-  recipientVerified: boolean;
   attemptNumber: number;
   attemptedAt: Date;
 }
 
+export interface TransactionalEmailJob
+  extends TransactionalEmailTemplateInput,
+    NotificationAttempt {
+  recipient: string;
+  recipientVerified: boolean;
+}
+
+export interface TikTokNotificationJob extends NotificationAttempt {
+  channel: "tiktok_shop";
+  kind: TikTokNotificationKind;
+  orderId: string | null;
+  externalOrderId: string | null;
+  externalShopId: string | null;
+  environment: string;
+  reference: string | null;
+  reason: string | null;
+  deadlineAt: Date | null;
+}
+
+export type EmailDeliveryJob = TransactionalEmailJob | TikTokNotificationJob;
+
 export interface TransactionalEmailQueueSummary {
   id: string;
-  kind: TransactionalEmailKind;
+  kind: TransactionalEmailKind | TikTokNotificationKind;
   status: TransactionalEmailStatus;
   attemptsCount: number;
   lastErrorCode: string | null;

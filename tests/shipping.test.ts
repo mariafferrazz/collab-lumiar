@@ -145,8 +145,10 @@ test("cliente usa endpoint fixo de sandbox e somente preço/prazo customizados",
       load: async () => ({ accessToken: "access", refreshToken: "refresh" }),
       save: async () => undefined,
     },
-    async (input) => {
+    async (input, init) => {
       observedUrl = String(input);
+      assert.equal(init?.method, "POST");
+      assert.equal(init?.redirect, "error");
       return Response.json([
         {
           id: 2,

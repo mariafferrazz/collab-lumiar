@@ -11,14 +11,18 @@ import {
   productImages,
   productMediaLinks,
 } from "@/db/schema/media";
-import { visibleLocalProduct } from "@/lib/catalog/public-catalog-repository";
 import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
 import {
   MEDIA_LOCAL_CAPACITY_BYTES,
   MediaOperationError,
   type MediaTarget,
 } from "@/lib/media/types";
-import { database } from "@/lib/server/database";
+import {
+  assertConfiguredRailwayDatabase,
+  database,
+} from "@/lib/server/database";
+
+type MediaReader = Pick<typeof database, "execute" | "select">;
 
 function schemaPending(cause?: unknown): never {
   throw new MediaOperationError(
@@ -29,15 +33,19 @@ function schemaPending(cause?: unknown): never {
   );
 }
 
-export async function isMediaSchemaReady(): Promise<boolean> {
-  const rows = await database.execute<{ ready: boolean }>(
+export async function isMediaSchemaReady(
+  reader: Pick<MediaReader, "execute"> = database,
+): Promise<boolean> {
+  const rows = await reader.execute<{ ready: boolean }>(
     sql`SELECT to_regclass('public.media_assets') IS NOT NULL AS ready`,
   );
   return rows[0]?.ready === true;
 }
 
-export async function assertMediaSchemaReady(): Promise<void> {
-  if (!(await isMediaSchemaReady())) schemaPending();
+export async function assertMediaSchemaReady(
+  reader: Pick<MediaReader, "execute"> = database,
+): Promise<void> {
+  if (!(await isMediaSchemaReady(reader))) schemaPending();
 }
 
 export async function findIdempotentAsset(
@@ -302,39 +310,40 @@ export async function finalizeMediaAsset(input: {
   }
 }
 
-export async function readMediaVariant(input: {
-  assetId: string;
-  kind: string;
-  access: "admin" | "public";
-}) {
-  await assertMediaSchemaReady();
+export async function readMediaVariant(
+  input: { assetId: string; kind: string; access: "admin" | "public" },
+  reader: MediaReader = database,
+) {
+  if (input.access === "public") await assertConfiguredRailwayDatabase();
+  await assertMediaSchemaReady(reader);
   const conditions = [
     eq(mediaAssets.id, input.assetId),
     eq(mediaAssets.status, "ready"),
     sql`${mediaVariants.kind}::text = ${input.kind}`,
   ];
   if (input.access === "public") {
-    const productVisibility =
+    const localDatabaseGuard =
       resolvePublicCatalogSource(process.env) === "persisted-local"
-        ? sql`${visibleLocalProduct}
-          AND EXISTS (
+        ? sql`AND EXISTS (
             SELECT 1 FROM pg_database
             WHERE datname = current_database()
               AND shobj_description(oid, 'pg_database') = 'COLLAB_LOCAL_DEVELOPMENT_DATABASE'
               AND current_setting('server_version_num')::integer BETWEEN 180000 AND 189999
           )`
-        : sql`${products.publicationStatus} = 'published'
-          AND ${products.publishedAt} IS NOT NULL`;
+        : sql.empty();
     conditions.push(sql`(
       EXISTS (
         SELECT 1
         FROM product_media_links public_link
         JOIN product_images public_image ON public_image.id = public_link.product_image_id
-        JOIN products ON products.id = public_image.product_id
-        JOIN artists ON artists.id = products.artist_id
+        JOIN products public_product ON public_product.id = public_image.product_id
+        JOIN artists product_artist ON product_artist.id = public_product.artist_id
         WHERE public_link.media_asset_id = media_assets.id
-          AND media_assets.product_id = products.id
-          AND ${productVisibility}
+          AND media_assets.product_id = public_product.id
+          AND public_product.publication_status = 'published'
+          AND public_product.published_at IS NOT NULL
+          AND product_artist.is_active = true
+          ${localDatabaseGuard}
           AND media_variants.kind IN ('card', 'gallery', 'large')
       ) OR EXISTS (
         SELECT 1
@@ -347,7 +356,7 @@ export async function readMediaVariant(input: {
       )
     )`);
   }
-  const rows = await database
+  const rows = await reader
     .select({
       objectKey: mediaVariants.objectKey,
       contentType: mediaVariants.contentType,

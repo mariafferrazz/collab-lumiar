@@ -7,10 +7,13 @@ import { cache } from "react";
 import { hasAdminRole, hasCustomerAccountRole } from "@/lib/auth/permissions";
 import { normalizeInternalRedirect } from "@/lib/auth/validation";
 import { auth } from "@/lib/server/auth";
+import { assertConfiguredRailwayDatabase } from "@/lib/server/database";
 
-export const readSession = cache(async () =>
-  auth.api.getSession({ headers: await headers() }),
-);
+export const readSession = cache(async () => {
+  const requestHeaders = await headers();
+  await assertConfiguredRailwayDatabase();
+  return auth.api.getSession({ headers: requestHeaders });
+});
 
 export async function requireSession(nextPath = "/minha-conta") {
   const session = await readSession();

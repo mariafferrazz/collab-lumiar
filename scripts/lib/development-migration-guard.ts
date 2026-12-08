@@ -31,8 +31,8 @@ export interface DevelopmentDatabaseFingerprintInput {
 
 export interface BackupEvidence {
   formatVersion: 1;
-  project: typeof DEVELOPMENT_PROJECT;
-  environment: typeof DEVELOPMENT_ENVIRONMENT;
+  project: string;
+  environment: string;
   sourceFingerprintSha256: string;
   postgresMajor: number;
   backupPath: string;
@@ -234,6 +234,7 @@ export async function verifyBackupEvidence(options: {
   expectedFingerprint: string;
   expectedManifestSha256: string;
   expectedPostgresMajor?: number;
+  expectedScope?: { project: string; environment: string };
   now?: Date;
 }): Promise<BackupEvidence> {
   if (!options.evidencePath) {
@@ -246,7 +247,7 @@ export async function verifyBackupEvidence(options: {
   if (!SHA256_PATTERN.test(options.expectedFingerprint)) {
     guardError(
       "BACKUP_EVIDENCE_REJECTED",
-      "Fingerprint esperado do banco development é inválido.",
+      "Fingerprint esperado do banco é inválido.",
     );
   }
 
@@ -262,6 +263,9 @@ export async function verifyBackupEvidence(options: {
     evidence = JSON.parse(
       await readFile(canonicalEvidencePath, "utf8"),
     ) as BackupEvidence;
+    if (!evidence || typeof evidence !== "object") {
+      guardError("BACKUP_EVIDENCE_REJECTED", "Evidência de backup inválida.");
+    }
   } catch (error) {
     if (error instanceof DevelopmentMigrationGuardError) {
       throw error;
@@ -287,8 +291,10 @@ export async function verifyBackupEvidence(options: {
 
   if (
     evidence.formatVersion !== 1 ||
-    evidence.project !== DEVELOPMENT_PROJECT ||
-    evidence.environment !== DEVELOPMENT_ENVIRONMENT ||
+    evidence.project !==
+      (options.expectedScope?.project ?? DEVELOPMENT_PROJECT) ||
+    evidence.environment !==
+      (options.expectedScope?.environment ?? DEVELOPMENT_ENVIRONMENT) ||
     evidence.postgresMajor !== expectedMajor ||
     digestFields.some((digest) => !SHA256_PATTERN.test(digest)) ||
     evidence.sourceFingerprintSha256 !== options.expectedFingerprint ||

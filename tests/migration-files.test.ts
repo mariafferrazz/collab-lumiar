@@ -22,6 +22,21 @@ const notificationsMigrationFile =
 const whatsAppMigrationFile = "0009_collab_whatsapp_notification_targets.sql";
 
 const netMarginMigrationFile = "0010_collab_net_margin.sql";
+const salesChannelsMigrationFile = "0011_collab_sales_channels.sql";
+const tiktokShopAuthorizationMigrationFile =
+  "0012_collab_tiktok_shop_authorization.sql";
+const tiktokShopWebhooksMigrationFile = "0013_collab_tiktok_shop_webhooks.sql";
+const tiktokShopCatalogMigrationFile = "0014_collab_tiktok_shop_catalog.sql";
+const multichannelStockMigrationFile = "0015_collab_multichannel_stock.sql";
+const tiktokOrdersMigrationFile = "0016_collab_tiktok_shop_orders.sql";
+const tiktokAfterSalesMigrationFile = "0017_collab_tiktok_shop_after_sales.sql";
+const tiktokDispatchesMigrationFile = "0018_collab_tiktok_shop_dispatches.sql";
+const tiktokFinanceMigrationFile = "0019_collab_tiktok_shop_finance.sql";
+const tiktokReconciliationMigrationFile =
+  "0020_collab_tiktok_shop_reconciliation.sql";
+const tiktokNotificationsMigrationFile =
+  "0021_collab_tiktok_shop_notifications.sql";
+const sitePricingMigrationFile = "0022_collab_site_pricing_v3.sql";
 
 interface MigrationManifest {
   formatVersion: number;
@@ -49,6 +64,15 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     notificationsSql,
     whatsAppSql,
     netMarginSql,
+    salesChannelsSql,
+    tiktokShopAuthorizationSql,
+    tiktokShopWebhooksSql,
+    tiktokShopCatalogSql,
+    multichannelStockSql,
+    tiktokOrdersSql,
+    tiktokAfterSalesSql,
+    tiktokNotificationsSql,
+    sitePricingSql,
     manifestContents,
   ] = await Promise.all([
     readFile(path.join(migrationsDirectory, catalogMigrationFile)),
@@ -62,6 +86,17 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
     readFile(path.join(migrationsDirectory, notificationsMigrationFile)),
     readMigration(whatsAppMigrationFile),
     readMigration(netMarginMigrationFile),
+    readFile(path.join(migrationsDirectory, salesChannelsMigrationFile)),
+    readFile(
+      path.join(migrationsDirectory, tiktokShopAuthorizationMigrationFile),
+    ),
+    readFile(path.join(migrationsDirectory, tiktokShopWebhooksMigrationFile)),
+    readFile(path.join(migrationsDirectory, tiktokShopCatalogMigrationFile)),
+    readFile(path.join(migrationsDirectory, multichannelStockMigrationFile)),
+    readFile(path.join(migrationsDirectory, tiktokOrdersMigrationFile)),
+    readFile(path.join(migrationsDirectory, tiktokAfterSalesMigrationFile)),
+    readFile(path.join(migrationsDirectory, tiktokNotificationsMigrationFile)),
+    readFile(path.join(migrationsDirectory, sitePricingMigrationFile)),
     readFile(path.join(migrationsDirectory, "manifest.json"), "utf8"),
   ]);
   const manifest = JSON.parse(manifestContents) as MigrationManifest;
@@ -90,6 +125,45 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
         file: whatsAppMigrationFile,
       },
       { id: "0010_collab_net_margin", file: netMarginMigrationFile },
+      { id: "0011_collab_sales_channels", file: salesChannelsMigrationFile },
+      {
+        id: "0012_collab_tiktok_shop_authorization",
+        file: tiktokShopAuthorizationMigrationFile,
+      },
+      {
+        id: "0013_collab_tiktok_shop_webhooks",
+        file: tiktokShopWebhooksMigrationFile,
+      },
+      {
+        id: "0014_collab_tiktok_shop_catalog",
+        file: tiktokShopCatalogMigrationFile,
+      },
+      {
+        id: "0015_collab_multichannel_stock",
+        file: multichannelStockMigrationFile,
+      },
+      { id: "0016_collab_tiktok_shop_orders", file: tiktokOrdersMigrationFile },
+      {
+        id: "0017_collab_tiktok_shop_after_sales",
+        file: tiktokAfterSalesMigrationFile,
+      },
+      {
+        id: "0018_collab_tiktok_shop_dispatches",
+        file: tiktokDispatchesMigrationFile,
+      },
+      {
+        id: "0019_collab_tiktok_shop_finance",
+        file: tiktokFinanceMigrationFile,
+      },
+      {
+        id: "0020_collab_tiktok_shop_reconciliation",
+        file: tiktokReconciliationMigrationFile,
+      },
+      {
+        id: "0021_collab_tiktok_shop_notifications",
+        file: tiktokNotificationsMigrationFile,
+      },
+      { id: "0022_collab_site_pricing_v3", file: sitePricingMigrationFile },
     ],
   );
   assert.equal(
@@ -139,6 +213,42 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
   assert.equal(
     manifest.migrations[10]?.sha256,
     createHash("sha256").update(netMarginSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[11]?.sha256,
+    createHash("sha256").update(salesChannelsSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[12]?.sha256,
+    createHash("sha256").update(tiktokShopAuthorizationSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[13]?.sha256,
+    createHash("sha256").update(tiktokShopWebhooksSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[14]?.sha256,
+    createHash("sha256").update(tiktokShopCatalogSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[15]?.sha256,
+    createHash("sha256").update(multichannelStockSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[16]?.sha256,
+    createHash("sha256").update(tiktokOrdersSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[17]?.sha256,
+    createHash("sha256").update(tiktokAfterSalesSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[21]?.sha256,
+    createHash("sha256").update(tiktokNotificationsSql).digest("hex"),
+  );
+  assert.equal(
+    manifest.migrations[22]?.sha256,
+    createHash("sha256").update(sitePricingSql).digest("hex"),
   );
 });
 

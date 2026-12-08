@@ -23,11 +23,7 @@ const sharedSources = [
   "package-lock.json",
   "tsconfig.json",
   "public/brand/collab-logo.png",
-  "public/images/artistas-coletivo.webp",
-  "public/images/hero-serra.webp",
-  "public/images/produtos/ceramica-serra.webp",
-  "public/images/produtos/papel-gravura.webp",
-  "public/images/produtos/textil-rios.webp",
+  "public/images/collab-hero-poster.webp",
   "src/app/layout.tsx",
   "src/app/favicon.ico",
   "src/app/globals.css",
@@ -201,11 +197,15 @@ async function test(directory) {
       ["/produtos?q=caneca", "Caneca Horizonte"],
       ["/produtos?disponibilidade=in-stock", "Caneca Horizonte"],
       ["/produtos?disponibilidade=out-of-stock", "Vaso Neblina"],
-      ["/produtos/caneca-horizonte", "Caneca Horizonte"],
+      [
+        "/produtos/caneca-horizonte",
+        "Caneca Horizonte",
+        "Imagem ainda não disponível",
+      ],
       ["/categorias", "Cerâmica"],
       ["/categorias/ceramica", "Cerâmica"],
       ["/artistas", "Ana Bruma"],
-      ["/artistas/ana-bruma", "Ana Bruma"],
+      ["/artistas/ana-bruma", "Ana Bruma", "Imagem ainda não disponível"],
       ["/favoritos", "Peças para rever"],
       ["/carrinho", "Suas escolhas"],
       ["/atendimento", "Atendimento"],
@@ -215,7 +215,7 @@ async function test(directory) {
       ["/termos-de-uso", "Termos de uso"],
       ["/trocas-e-devolucoes", "Trocas e devoluções"],
     ];
-    for (const [route, expected] of pages) {
+    for (const [route, ...expectedTexts] of pages) {
       const response = await fetch(origin + route);
       assert.equal(response.status, 200, route);
       assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);
@@ -224,15 +224,23 @@ async function test(directory) {
       if (route === "/") {
         assert.match(html, /<title>COLLAB Lumiar<\/title>/u);
         assert.match(html, /href="\/favicon\.ico(?:["?])/u);
+        assert.ok(html.includes("/images/collab-hero-poster.webp"));
       }
-      assert.ok(html.includes(expected), `${route} deve conter ${expected}`);
+      for (const expected of expectedTexts) {
+        assert.ok(html.includes(expected), `${route} deve conter ${expected}`);
+      }
+      assert.doesNotMatch(
+        html,
+        /\/images\/(?:artistas-coletivo|hero-serra|produtos\/(?:ceramica-serra|papel-gravura|textil-rios))\.webp/u,
+        `${route} referencia uma imagem demonstrativa indisponível`,
+      );
       assert.ok(
         !/href="\/(?:minha-conta|entrar|cadastro|admin)(?:["/?])/u.test(html),
         `${route} contém um link para uma rota privada`,
       );
     }
 
-    const image = await fetch(`${origin}/images/hero-serra.webp`);
+    const image = await fetch(`${origin}/images/collab-hero-poster.webp`);
     assert.equal(image.status, 200);
     assert.match(image.headers.get("content-type") ?? "", /^image\/webp/u);
     await image.arrayBuffer();

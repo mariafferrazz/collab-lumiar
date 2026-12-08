@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateFixedMarginPrice } from "@/lib/financial/calculation";
-import { calculateNetMargin } from "@/lib/financial/operations-calculation";
+import {
+  allocateCollabArtistShares,
+  CURRENT_PRICING_VERSION,
+  calculateCollabMerchandisePrice,
+  calculateFixedMarginPrice,
+} from "@/lib/financial/calculation";
+import {
+  calculateNetMargin,
+  calculateTikTokNetMargin,
+} from "@/lib/financial/operations-calculation";
 import { validateFinancialReconciliationInput } from "@/lib/financial/operations-validation";
 import { readMercadoPagoSellerDeductions } from "@/lib/payments/seller-deductions";
 
@@ -15,6 +23,122 @@ const margin = {
   netReceivedInCents: 14_640,
   refundedAmountInCents: 0,
 };
+
+test("compartilha o acréscimo de 60% entre site e TikTok", () => {
+  assert.equal(calculateCollabMerchandisePrice(10_000), 16_000);
+  assert.equal(calculateCollabMerchandisePrice(10_001), 16_002);
+  assert.equal(calculateCollabMerchandisePrice(10_002), 16_003);
+  assert.equal(
+    calculateFixedMarginPrice(10_000, [], CURRENT_PRICING_VERSION)
+      .finalMerchandisePriceInCents,
+    16_000,
+  );
+});
+
+test("preserva os 60% e distribui centavos entre artistas de forma determinística", () => {
+  assert.deepEqual(allocateCollabArtistShares(new Map([["a", 16_000]])), {
+    total: 9_600,
+    amounts: new Map([["a", 9_600]]),
+  });
+  assert.deepEqual(
+    allocateCollabArtistShares(
+      new Map([
+        ["b", 16_001],
+        ["a", 16_001],
+      ]),
+    ),
+    {
+      total: 19_201,
+      amounts: new Map([
+        ["a", 9_601],
+        ["b", 9_600],
+      ]),
+    },
+  );
+});
+
+test("concilia o mesmo líquido no site e no TikTok sem descontar encargos duas vezes", () => {
+  const site = calculateNetMargin({
+    ...margin,
+    commercialAdditionInCents: 6_400,
+    transactionAmountInCents: 17_000,
+    netReceivedInCents: 16_640,
+  });
+  const tiktok = calculateTikTokNetMargin({
+    merchandiseInCents: 16_000,
+    settlementInCents: 15_640,
+    additionalTaxInCents: margin.additionalTaxInCents,
+    outsideExpensesInCents: margin.operatingExpenseInCents,
+  });
+  assert.equal(site.marginInCents, 5_901);
+  assert.equal(site.marginInCents, tiktok.marginInCents);
+  assert.equal(site.partyShareInCents, tiktok.developerShareInCents);
+  assert.equal(site.partyShareInCents, tiktok.organizerShareInCents);
+  assert.equal(tiktok.artistShareInCents, 9_600);
+  assert.deepEqual(
+    calculateNetMargin({
+      ...margin,
+      commercialAdditionInCents: 6_400,
+      transactionAmountInCents: 17_000,
+      netReceivedInCents: 16_640,
+      operatingExpenseInCents: 6_001,
+    }),
+    { reason: "INSUFFICIENT_MARGIN" },
+  );
+});
+
+test("preserva os 60% do artista e divide a margem das gestoras com resíduo auditável", () => {
+  const input = {
+    merchandiseInCents: 16001,
+    settlementInCents: 15002,
+    additionalTaxInCents: 300,
+    outsideExpensesInCents: 200,
+  };
+  assert.deepEqual(calculateTikTokNetMargin(input), {
+    marginInCents: 4901,
+    developerShareInCents: 2450,
+    organizerShareInCents: 2450,
+    artistShareInCents: 9601,
+    settlementSurplusInCents: 0,
+    residualInCents: 1,
+  });
+  assert.deepEqual(
+    calculateTikTokNetMargin({ ...input, settlementInCents: 10101 }),
+    {
+      marginInCents: 0,
+      developerShareInCents: 0,
+      organizerShareInCents: 0,
+      artistShareInCents: 9601,
+      settlementSurplusInCents: 0,
+      residualInCents: 0,
+    },
+  );
+  for (const settlementInCents of [10100, 0, -1]) {
+    assert.deepEqual(
+      calculateTikTokNetMargin({ ...input, settlementInCents }),
+      {
+        reason: "INSUFFICIENT_MARGIN",
+      },
+    );
+  }
+  assert.deepEqual(
+    calculateTikTokNetMargin({ ...input, settlementInCents: 17101 }),
+    {
+      marginInCents: 5900,
+      developerShareInCents: 2950,
+      organizerShareInCents: 2950,
+      artistShareInCents: 9601,
+      settlementSurplusInCents: 1100,
+      residualInCents: 0,
+    },
+  );
+  assert.deepEqual(
+    calculateTikTokNetMargin({ ...input, outsideExpensesInCents: 0.7 }),
+    {
+      reason: "INVALID_AMOUNTS",
+    },
+  );
+});
 
 test("preço fixo preserva a margem bruta e mantém tributo ausente pendente", () => {
   assert.deepEqual(

@@ -5,7 +5,10 @@ import type {
   OrderDetail,
   OrderSummary,
 } from "@/lib/orders/types";
-import { ORDER_STATUS_LABELS } from "@/lib/orders/types";
+import {
+  ORDER_STATUS_LABELS,
+  TIKTOK_ORDER_STATUS_LABELS,
+} from "@/lib/orders/types";
 import { PAYMENT_STATUS_LABELS } from "@/lib/payments/types";
 
 function money(value: number): string {
@@ -23,7 +26,10 @@ function dateTime(value: Date): string {
   }).format(value);
 }
 
-export function OrderStatusBadge({ status }: Pick<OrderSummary, "status">) {
+export function OrderStatusBadge({
+  status,
+  externalStatus,
+}: Pick<OrderSummary, "status" | "externalStatus">) {
   const positive = new Set([
     "paid",
     "preparing_shipment",
@@ -40,7 +46,8 @@ export function OrderStatusBadge({ status }: Pick<OrderSummary, "status">) {
     <span
       className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${style}`}
     >
-      {ORDER_STATUS_LABELS[status]}
+      {(externalStatus && TIKTOK_ORDER_STATUS_LABELS[externalStatus]) ||
+        ORDER_STATUS_LABELS[status]}
     </span>
   );
 }
@@ -91,7 +98,8 @@ export function CustomerOrderList({ orders }: { orders: OrderSummary[] }) {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-muted">
-                Pedido {order.id.slice(0, 8).toUpperCase()}
+                Pedido{" "}
+                {order.externalOrderId ?? order.id.slice(0, 8).toUpperCase()}
               </p>
               <p className="mt-2 text-sm text-muted">
                 {dateTime(order.createdAt)}
@@ -133,11 +141,8 @@ export function AdminOrderList({ orders }: { orders: AdminOrderSummary[] }) {
     return (
       <div className="rounded-2xl border border-dashed border-brand/25 bg-surface p-8 text-center">
         <h2 className="font-display text-3xl text-brand">
-          Nenhum pedido registrado
+          Nenhum pedido nesta seleção
         </h2>
-        <p className="mt-3 text-sm text-muted">
-          Compras públicas permanecem desabilitadas e não há vendas simuladas.
-        </p>
       </div>
     );
   }
@@ -154,18 +159,29 @@ export function AdminOrderList({ orders }: { orders: AdminOrderSummary[] }) {
                 className="font-bold text-ink hover:text-brand"
                 href={`/admin/pedidos/${order.id}`}
               >
-                Pedido {order.id.slice(0, 8).toUpperCase()}
+                Pedido{" "}
+                {order.externalOrderId ?? order.id.slice(0, 8).toUpperCase()}
               </Link>
               <p className="mt-1 text-xs text-muted">
-                {order.customerName} · {order.customerEmail} ·{" "}
+                {order.channel === "tiktok_shop"
+                  ? "TikTok Shop"
+                  : ["Site COLLAB", order.customerName, order.customerEmail]
+                      .filter(Boolean)
+                      .join(" · ")}
+                {" · "}
                 {dateTime(order.createdAt)}
               </p>
             </div>
-            <OrderStatusBadge status={order.status} />
+            <OrderStatusBadge
+              status={order.status}
+              externalStatus={order.externalStatus}
+            />
             <span className="text-xs font-bold text-muted">
-              {order.payment
-                ? PAYMENT_STATUS_LABELS[order.payment.status]
-                : "Sem pagamento"}
+              {order.channel === "tiktok_shop"
+                ? "Pagamento no TikTok Shop"
+                : order.payment
+                  ? PAYMENT_STATUS_LABELS[order.payment.status]
+                  : "Sem pagamento"}
             </span>
             <strong className="text-brand">
               {money(
@@ -192,16 +208,24 @@ export function OrderDetailView({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="eyebrow">
-              Pedido {order.id.slice(0, 8).toUpperCase()}
+              Pedido{" "}
+              {order.externalOrderId ?? order.id.slice(0, 8).toUpperCase()}
             </p>
             <h1 className="mt-3 font-display text-4xl text-brand">
               Detalhes do pedido
             </h1>
             <p className="mt-3 text-sm text-muted">
+              {admin &&
+                (order.channel === "tiktok_shop"
+                  ? "TikTok Shop · "
+                  : "Site COLLAB · ")}
               Criado em {dateTime(order.createdAt)}
             </p>
           </div>
-          <OrderStatusBadge status={order.status} />
+          <OrderStatusBadge
+            status={order.status}
+            externalStatus={order.externalStatus}
+          />
         </div>
       </section>
 
@@ -219,7 +243,7 @@ export function OrderDetailView({
                   {item.artistName} · SKU {item.sku} · {item.quantity}{" "}
                   unidade(s)
                 </p>
-                {admin ? (
+                {admin && item.financialPolicyCode ? (
                   <p className="mt-1 text-xs text-muted">
                     Política {item.financialPolicyCode} v
                     {item.financialPolicyVersion} · cálculo{" "}
@@ -262,20 +286,30 @@ export function OrderDetailView({
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-2xl border border-brand/15 bg-surface p-6">
           <h2 className="font-display text-3xl text-brand">Entrega</h2>
-          <address className="mt-4 not-italic leading-7 text-muted">
-            <strong className="text-ink">{order.recipientName}</strong>
-            <br />
-            {order.street}, {order.number}
-            {order.complement ? ` · ${order.complement}` : ""}
-            <br />
-            {order.neighborhood} · {order.city}/{order.stateCode}
-            <br />
-            CEP {order.postalCode.slice(0, 5)}-{order.postalCode.slice(5)}
-          </address>
+          {order.postalCode ? (
+            <address className="mt-4 not-italic leading-7 text-muted">
+              <strong className="text-ink">{order.recipientName}</strong>
+              <br />
+              {order.street}, {order.number}
+              {order.complement ? ` · ${order.complement}` : ""}
+              <br />
+              {order.neighborhood} · {order.city}/{order.stateCode}
+              <br />
+              CEP {order.postalCode.slice(0, 5)}-{order.postalCode.slice(5)}
+            </address>
+          ) : (
+            <p className="mt-4 text-sm text-muted">
+              Consulte a entrega no Seller Center.
+            </p>
+          )}
         </section>
         <section className="rounded-2xl border border-brand/15 bg-surface p-6">
           <h2 className="font-display text-3xl text-brand">Pagamento</h2>
-          {order.payment ? (
+          {order.channel === "tiktok_shop" ? (
+            <p className="mt-4 text-sm text-muted">
+              Pagamento administrado pelo TikTok Shop.
+            </p>
+          ) : order.payment ? (
             <dl className="mt-4 grid gap-3 text-sm">
               <div>
                 <dt className="text-muted">Status</dt>
@@ -315,7 +349,9 @@ export function OrderDetailView({
                 key={event.id}
               >
                 <strong className="text-ink">
-                  {ORDER_STATUS_LABELS[event.nextStatus]}
+                  {event.source === "tiktok_shop" && event.nextStatus === "paid"
+                    ? TIKTOK_ORDER_STATUS_LABELS.ON_HOLD
+                    : ORDER_STATUS_LABELS[event.nextStatus]}
                 </strong>
                 <span className="mt-1 block text-xs text-muted">
                   {dateTime(event.createdAt)}

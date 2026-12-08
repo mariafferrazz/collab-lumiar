@@ -13,3 +13,7 @@ export * from "@/db/schema/notifications";
 export * from "@/db/schema/orders";
 export * from "@/db/schema/payments";
 export * from "@/db/schema/relations";
+export * from "@/db/schema/sales-channels";
+export * from "@/db/schema/tiktok-shop";
+export * from "@/db/schema/tiktok-shop-catalog";
+export * from "@/db/schema/tiktok-shop-webhooks";

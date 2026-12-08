@@ -9,6 +9,7 @@ import type {
 } from "@/lib/payments/types";
 
 const API_BASE_URL = "https://api.mercadopago.com";
+const SELLER_IDENTITY_URL = "https://api.mercadolibre.com/users/me";
 const CHECKOUT_HOST_PATTERN = /(^|\.)mercadopago\.com(?:\.br)?$/iu;
 
 export class MercadoPagoApiError extends Error {
@@ -66,13 +67,16 @@ function paymentFeeInCents(value: unknown): number | null {
   return Number.isSafeInteger(total) ? total : null;
 }
 
-function checkoutUrl(value: unknown): string | null {
+export function mercadoPagoCheckoutUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && CHECKOUT_HOST_PATTERN.test(url.hostname)
-      ? url.toString()
-      : null;
+    if (url.protocol !== "https:" || url.username || url.password || url.port)
+      return null;
+    const host = url.hostname;
+    const allowed =
+      CHECKOUT_HOST_PATTERN.test(host) && !host.split(".").includes("sandbox");
+    return allowed ? url.toString() : null;
   } catch {
     return null;
   }
@@ -193,7 +197,10 @@ function parsePayment(rawBody: string): VerifiedMercadoPagoPayment {
   };
 }
 
-function preferencePayload(input: MercadoPagoPreferenceInput) {
+function preferencePayload(
+  input: MercadoPagoPreferenceInput,
+  environment: MercadoPagoEnvironment,
+) {
   const returnRoot = new URL(input.returnBaseUrl);
   const returnUrl = (status: "sucesso" | "pendente" | "falha") =>
     new URL(`/pagamento/retorno/${status}`, returnRoot).toString();
@@ -214,7 +221,9 @@ function preferencePayload(input: MercadoPagoPreferenceInput) {
       cost: input.shippingAmountInCents / 100,
       mode: "not_specified",
     },
-    payer: { email: input.payerEmail },
+    ...(environment === "production"
+      ? { payer: { email: input.payerEmail } }
+      : {}),
     expires: true,
     expiration_date_to: input.expiresAt.toISOString(),
     back_urls: {
@@ -235,11 +244,31 @@ export class MercadoPagoClient {
     private readonly environment: MercadoPagoEnvironment,
     private readonly accessToken: string,
     private readonly fetchImplementation: typeof fetch = fetch,
+    private readonly expectedCollectorId?: string,
   ) {
     if (!accessToken.trim()) {
       throw new MercadoPagoApiError(
         "AUTHENTICATION_ERROR",
         "A credencial do Mercado Pago está ausente.",
+      );
+    }
+  }
+
+  async assertSeller(): Promise<void> {
+    const response = await this.request(SELLER_IDENTITY_URL);
+    const body = await this.json(response);
+    const seller =
+      body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+    if (
+      !this.expectedCollectorId ||
+      identifier(seller.id) !== this.expectedCollectorId ||
+      !Array.isArray(seller.tags) ||
+      !seller.tags.every((tag) => typeof tag === "string") ||
+      seller.tags.includes("test_user") !== (this.environment === "test")
+    ) {
+      throw new MercadoPagoApiError(
+        "AUTHENTICATION_ERROR",
+        "O vendedor do Mercado Pago não corresponde à conta e ao ambiente autorizados.",
       );
     }
   }
@@ -250,7 +279,7 @@ export class MercadoPagoClient {
     const response = await this.request("/checkout/preferences", {
       method: "POST",
       headers: { "X-Idempotency-Key": input.idempotencyKey },
-      body: JSON.stringify(preferencePayload(input)),
+      body: JSON.stringify(preferencePayload(input, this.environment)),
     });
     const body = await this.json(response);
     if (!body || typeof body !== "object") {
@@ -261,12 +290,8 @@ export class MercadoPagoClient {
     }
     const value = body as Record<string, unknown>;
     const id = identifier(value.id);
-    const url = checkoutUrl(
-      this.environment === "test"
-        ? (value.sandbox_init_point ?? value.init_point)
-        : value.init_point,
-    );
-    if (!id || !url) {
+    const url = mercadoPagoCheckoutUrl(value.init_point);
+    if (!id || !url || !this.matchesCollector(value.collector_id)) {
       throw new MercadoPagoApiError(
         "INVALID_RESPONSE",
         "O provedor não retornou um checkout válido.",
@@ -277,6 +302,7 @@ export class MercadoPagoClient {
 
   async findPreferenceByExternalReference(
     externalReference: string,
+    paymentAttemptId?: string,
   ): Promise<MercadoPagoPreference | null> {
     const query = new URLSearchParams({
       external_reference: externalReference,
@@ -285,19 +311,54 @@ export class MercadoPagoClient {
       `/checkout/preferences/search?${query.toString()}`,
     );
     const body = await this.json(response);
-    if (!body || typeof body !== "object") return null;
-    const results = (body as Record<string, unknown>).results;
-    if (!Array.isArray(results) || results.length !== 1) return null;
+    const search =
+      body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+    const results = search.elements;
+    if (Array.isArray(results) && results.length === 0 && search.total === 0)
+      return null;
+    if (!Array.isArray(results) || results.length !== 1 || search.total !== 1) {
+      throw new MercadoPagoApiError(
+        "INVALID_RESPONSE",
+        "O provedor retornou uma busca de preferências ambígua.",
+      );
+    }
     const candidate = results[0];
-    if (!candidate || typeof candidate !== "object") return null;
-    const value = candidate as Record<string, unknown>;
-    const id = identifier(value.id);
-    const url = checkoutUrl(
-      this.environment === "test"
-        ? (value.sandbox_init_point ?? value.init_point)
-        : value.init_point,
+    const id =
+      candidate && typeof candidate === "object"
+        ? identifier((candidate as Record<string, unknown>).id)
+        : null;
+    if (!id)
+      throw new MercadoPagoApiError(
+        "INVALID_RESPONSE",
+        "A preferência encontrada não tem um identificador válido.",
+      );
+    const detail = await this.json(
+      await this.request(`/checkout/preferences/${encodeURIComponent(id)}`),
     );
-    return id && url ? { id, checkoutUrl: url } : null;
+    const value =
+      detail && typeof detail === "object"
+        ? (detail as Record<string, unknown>)
+        : {};
+    const metadata =
+      value.metadata && typeof value.metadata === "object"
+        ? (value.metadata as Record<string, unknown>)
+        : {};
+    const url = mercadoPagoCheckoutUrl(value.init_point);
+    if (
+      !url ||
+      !this.matchesCollector(value.collector_id) ||
+      value.id !== id ||
+      value.external_reference !== externalReference ||
+      (paymentAttemptId &&
+        (metadata.collab_order_id !== externalReference ||
+          metadata.collab_payment_attempt_id !== paymentAttemptId))
+    ) {
+      throw new MercadoPagoApiError(
+        "INVALID_RESPONSE",
+        "A preferência encontrada não corresponde ao pedido.",
+      );
+    }
+    return { id, checkoutUrl: url };
   }
 
   async getPayment(paymentId: string): Promise<VerifiedMercadoPagoPayment> {
@@ -315,11 +376,19 @@ export class MercadoPagoClient {
     return parsePayment(rawBody);
   }
 
+  private matchesCollector(value: unknown): boolean {
+    return (
+      !this.expectedCollectorId ||
+      identifier(value) === this.expectedCollectorId
+    );
+  }
+
   private async request(path: string, init: RequestInit = {}) {
     const response = await this.fetchImplementation(
       new URL(path, API_BASE_URL),
       {
         ...init,
+        redirect: "error",
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${this.accessToken}`,

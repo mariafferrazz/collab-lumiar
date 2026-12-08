@@ -173,7 +173,6 @@ export function ProductDetailView({
               <ProductPurchaseControls
                 productId={product.id}
                 productName={product.name}
-                productPriceInCents={product.priceInCents}
                 variations={product.variations}
               />
             ) : null}

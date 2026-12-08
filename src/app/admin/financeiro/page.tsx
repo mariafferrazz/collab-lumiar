@@ -10,6 +10,7 @@ import {
 } from "@/app/admin/actions";
 import {
   AdminBreadcrumbs,
+  AdminChannelFilter,
   AdminEmptyState,
   AdminMetricCard,
   AdminPageHeader,
@@ -20,11 +21,16 @@ import {
   FinancialPolicyForm,
   FinancialReconciliationForm,
 } from "@/components/admin/financial-forms";
-import { NET_MARGIN_CALCULATION_VERSION } from "@/lib/financial/calculation";
+import {
+  CURRENT_PRICING_VERSION,
+  usesNetMarginPricing,
+} from "@/lib/financial/calculation";
 import { parseOperationalFinancialFilters } from "@/lib/financial/operations-validation";
 import { formatPrice } from "@/lib/format";
+import { readSalesChannelFilter } from "@/lib/orders/channel-routing";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
+import { TikTokFinancePanel } from "./tiktok-panel";
 
 export const metadata: Metadata = {
   title: "Financeiro — Administração",
@@ -81,6 +87,7 @@ export default async function FinancialAdminPage({
 }) {
   await requireAdminSession();
   const parameters = await searchParams;
+  const channel = readSalesChannelFilter(parameters.canal);
   const filters = parseOperationalFinancialFilters({
     from: parameters.from,
     to: parameters.to,
@@ -88,14 +95,6 @@ export default async function FinancialAdminPage({
     orderId: parameters.orderId,
     movement: parameters.movement,
   });
-  const [dashboard, policies, rules, operations] = await Promise.all([
-    financialService.dashboard(),
-    financialService.policies(),
-    financialService.rules(),
-    financialService.operationalDashboard(filters),
-  ]);
-  const { metrics } = dashboard;
-
   return (
     <div className="grid grid-cols-1 gap-6">
       <AdminBreadcrumbs
@@ -105,11 +104,55 @@ export default async function FinancialAdminPage({
         ]}
       />
       <AdminPageHeader
-        description="Acompanhe pagamentos confirmados, conciliação, obrigações e repasses manuais. Valores reais permanecem desconhecidos até confirmação auditável."
+        description="Acompanhe vendas, extratos, conciliação e repasses do site e do TikTok Shop."
         eyebrow="Módulo financeiro"
         title="Operação e repasses"
       />
+      <AdminChannelFilter
+        basePath="/admin/financeiro"
+        channel={channel}
+        filters={{ from: parameters.from, to: parameters.to }}
+      />
 
+      {channel !== "site" && (
+        <TikTokFinancePanel
+          parameters={parameters}
+          from={filters.from}
+          to={filters.to}
+        />
+      )}
+      {channel !== "tiktok_shop" && (
+        <SiteFinancePanel
+          filters={filters}
+          parameters={parameters}
+          siteOnly={channel === "site"}
+        />
+      )}
+    </div>
+  );
+}
+
+async function SiteFinancePanel({
+  filters,
+  parameters,
+  siteOnly,
+}: {
+  filters: ReturnType<typeof parseOperationalFinancialFilters>;
+  parameters: Record<string, string | string[] | undefined>;
+  siteOnly: boolean;
+}) {
+  const [dashboard, policies, rules, operations] = await Promise.all([
+    financialService.dashboard(),
+    financialService.policies(),
+    financialService.rules(),
+    financialService.operationalDashboard(filters),
+  ]);
+  const { metrics } = dashboard;
+  return (
+    <>
+      <h2 className="font-display text-2xl text-brand">
+        Financeiro Site COLLAB
+      </h2>
       {!operations.available ? (
         <AdminEmptyState
           description="A migration 0006_collab_financial_operations ainda não foi aplicada neste banco. A precificação existente continua disponível e nenhuma venda é inferida."
@@ -121,12 +164,18 @@ export default async function FinancialAdminPage({
             action="/admin/financeiro"
             className="grid grid-cols-1 gap-3 rounded-2xl border border-brand/12 bg-surface p-4 sm:grid-cols-2 xl:grid-cols-6"
           >
+            {siteOnly && <input type="hidden" name="canal" value="site" />}
             <label className="grid gap-1 text-xs font-bold text-muted">
               De
               <input
                 className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="from"
                 type="date"
+                defaultValue={
+                  typeof parameters.from === "string"
+                    ? parameters.from
+                    : undefined
+                }
               />
             </label>
             <label className="grid gap-1 text-xs font-bold text-muted">
@@ -135,6 +184,9 @@ export default async function FinancialAdminPage({
                 className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="to"
                 type="date"
+                defaultValue={
+                  typeof parameters.to === "string" ? parameters.to : undefined
+                }
               />
             </label>
             <label className="grid gap-1 text-xs font-bold text-muted">
@@ -142,6 +194,7 @@ export default async function FinancialAdminPage({
               <select
                 className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="status"
+                defaultValue={filters.status ?? ""}
               >
                 <option value="">Todas</option>
                 {Object.entries(reconciliationLabels).map(([value, label]) => (
@@ -157,6 +210,7 @@ export default async function FinancialAdminPage({
                 className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="orderId"
                 type="search"
+                defaultValue={filters.orderId ?? ""}
               />
             </label>
             <label className="grid gap-1 text-xs font-bold text-muted">
@@ -164,6 +218,7 @@ export default async function FinancialAdminPage({
               <select
                 className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 font-normal"
                 name="movement"
+                defaultValue={filters.movement ?? ""}
               >
                 <option value="">Todos</option>
                 <option value="payment_approved">Pagamento aprovado</option>
@@ -225,9 +280,11 @@ export default async function FinancialAdminPage({
             {operations.snapshots.length ? (
               <div className="mt-5 grid gap-4">
                 {operations.snapshots.map((snapshot) => {
-                  const usesNetMargin =
-                    snapshot.calculationVersion ===
-                    NET_MARGIN_CALCULATION_VERSION;
+                  const usesNetMargin = usesNetMarginPricing(
+                    snapshot.calculationVersion,
+                  );
+                  const usesCurrentPricing =
+                    snapshot.calculationVersion === CURRENT_PRICING_VERSION;
                   const margin = snapshot.settledMarginInCents;
                   const partyShare = usesNetMargin
                     ? margin === null
@@ -280,26 +337,56 @@ export default async function FinancialAdminPage({
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted">Custo dos artistas</dt>
+                          <dt className="text-muted">
+                            {usesCurrentPricing
+                              ? "Artistas · 60% da mercadoria"
+                              : "Custo dos artistas"}
+                          </dt>
                           <dd className="font-bold">
                             {formatPrice(snapshot.artistCostInCents)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted">Proprietária</dt>
+                          <dt className="text-muted">
+                            {usesCurrentPricing
+                              ? "Desenvolvedora"
+                              : "Proprietária"}
+                            {usesCurrentPricing && margin === null
+                              ? " · antes dos encargos"
+                              : ""}
+                          </dt>
                           <dd className="font-bold">
                             {usesNetMargin ? (
-                              <KnownAmount value={partyShare} />
+                              <KnownAmount
+                                value={
+                                  partyShare ??
+                                  (usesCurrentPricing
+                                    ? snapshot.ownerShareInCents
+                                    : null)
+                                }
+                              />
                             ) : (
                               formatPrice(snapshot.ownerShareInCents)
                             )}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted">Organizadora</dt>
+                          <dt className="text-muted">
+                            Organizadora
+                            {usesCurrentPricing && margin === null
+                              ? " · antes dos encargos"
+                              : ""}
+                          </dt>
                           <dd className="font-bold">
                             {usesNetMargin ? (
-                              <KnownAmount value={partyShare} />
+                              <KnownAmount
+                                value={
+                                  partyShare ??
+                                  (usesCurrentPricing
+                                    ? snapshot.organizerShareInCents
+                                    : null)
+                                }
+                              />
                             ) : (
                               formatPrice(snapshot.organizerShareInCents)
                             )}
@@ -467,8 +554,8 @@ export default async function FinancialAdminPage({
             Política comercial
           </h2>
           <p className="mt-3 text-sm leading-6 text-muted">
-            O acordo permanece fixo: custo + 40%, com o adicional dividido
-            igualmente.
+            A mercadoria recebe acréscimo de 60% sobre a base. A regra do site
+            protege a parcela do artista e divide os encargos entre as gestoras.
           </p>
           <div className="mt-6">
             <FinancialPolicyForm action={createFinancialPolicyAction} />
@@ -552,6 +639,6 @@ export default async function FinancialAdminPage({
           </div>
         ) : null}
       </section>
-    </div>
+    </>
   );
 }

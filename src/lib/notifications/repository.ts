@@ -4,6 +4,8 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type * as schema from "@/db/schema";
 import { user } from "@/db/schema/auth";
 import {
+  isTikTokNotificationKind,
+  type TikTokNotificationKind,
   type TransactionalEmailKind,
   type TransactionalNotificationKind,
   WHATSAPP_PAYMENT_NOTIFICATION_KINDS,
@@ -15,7 +17,10 @@ import {
 import { orderItems, orders } from "@/db/schema/orders";
 import { paymentStatusEvents } from "@/db/schema/payments";
 import type { TransactionalEmailQueue } from "@/lib/notifications/processor";
+import { tiktokNotificationSchemaAvailable } from "@/lib/notifications/tiktok";
 import type {
+  EmailDeliveryJob,
+  NotificationAttempt,
   TransactionalEmailAttemptOutcome,
   TransactionalEmailJob,
   TransactionalEmailQueueSummary,
@@ -31,7 +36,7 @@ function filterKinds(
 ) {
   return kinds
     ? inArray(column, [...kinds])
-    : sql`${column}::text NOT IN (${whatsAppOne}, ${whatsAppTwo})`;
+    : sql`${column}::text NOT IN (${whatsAppOne}, ${whatsAppTwo}) AND left(${column}::text, 7) <> 'tiktok_'`;
 }
 
 export async function notificationsSchemaAvailable(
@@ -57,7 +62,7 @@ export async function reconcileMissingTransactionalEmails(
       JOIN public.collab_schema_migrations migration
         ON migration.migration_id = '0008_collab_transactional_notifications'
         AND event.event_at >= migration.applied_at
-      WHERE ${filterKinds(sql`event.kind`, kinds)} AND NOT EXISTS (
+      WHERE event.customer_user_id IS NOT NULL AND ${filterKinds(sql`event.kind`, kinds)} AND NOT EXISTS (
         SELECT 1 FROM public.transactional_email_outbox outbox
         WHERE outbox.order_id = event.order_id AND outbox.kind = event.kind
       )
@@ -132,10 +137,21 @@ export async function listOrderNotificationStates(
   orderId: string,
 ): Promise<TransactionalEmailQueueSummary[]> {
   if (!(await notificationsSchemaAvailable(database))) return [];
+  const siteOrder = eq(transactionalEmailOutbox.orderId, orderId);
+  const orderFilter = (await tiktokNotificationSchemaAvailable(database))
+    ? sql`(${siteOrder} OR EXISTS (
+        SELECT 1 FROM sales_channel_orders source
+        WHERE source.order_id = ${orderId}::uuid
+          AND source.connection_id = transactional_email_outbox.tiktok_connection_id
+          AND source.external_order_id = transactional_email_outbox.tiktok_external_order_id
+      ))`
+    : siteOrder;
   return database
     .select({
       id: transactionalEmailOutbox.id,
-      kind: sql<TransactionalEmailKind>`${transactionalEmailOutbox.kind}`,
+      kind: sql<
+        TransactionalEmailKind | TikTokNotificationKind
+      >`${transactionalEmailOutbox.kind}`,
       status: transactionalEmailOutbox.status,
       attemptsCount: transactionalEmailOutbox.attemptsCount,
       lastErrorCode: transactionalEmailOutbox.lastErrorCode,
@@ -145,8 +161,8 @@ export async function listOrderNotificationStates(
     .from(transactionalEmailOutbox)
     .where(
       and(
-        eq(transactionalEmailOutbox.orderId, orderId),
-        filterKinds(transactionalEmailOutbox.kind),
+        orderFilter,
+        sql`${transactionalEmailOutbox.kind}::text NOT IN (${whatsAppOne}, ${whatsAppTwo})`,
       ),
     )
     .orderBy(asc(transactionalEmailOutbox.createdAt));
@@ -156,14 +172,32 @@ interface ClaimedRow extends Record<string, unknown> {
   id: string;
   attempt_number: number;
   attempted_at: string;
+  kind: TransactionalNotificationKind;
 }
 
 async function claimJob(
   database: NotificationDatabase,
   trustedOrigin: string,
   now: Date,
+  kinds: readonly TransactionalNotificationKind[] | undefined,
+  includeTikTok: true,
+): Promise<EmailDeliveryJob | null>;
+async function claimJob(
+  database: NotificationDatabase,
+  trustedOrigin: string,
+  now: Date,
+  kinds?: readonly Exclude<
+    TransactionalNotificationKind,
+    TikTokNotificationKind
+  >[],
+): Promise<TransactionalEmailJob | null>;
+async function claimJob(
+  database: NotificationDatabase,
+  trustedOrigin: string,
+  now: Date,
   kinds?: readonly TransactionalNotificationKind[],
-): Promise<TransactionalEmailJob | null> {
+  includeTikTok = false,
+): Promise<EmailDeliveryJob | null> {
   const nowIso = now.toISOString();
   return database.transaction(async (transaction) => {
     const claimed = await transaction.execute<ClaimedRow>(sql`
@@ -185,14 +219,54 @@ async function claimJob(
       FROM candidate
       WHERE outbox.id = candidate.id
       RETURNING outbox.id, outbox.attempts_count AS attempt_number,
-        outbox.processing_started_at AS attempted_at
+        outbox.processing_started_at AS attempted_at, outbox.kind::text AS kind
     `);
     const claim = claimed[0];
     if (!claim) return null;
+    const attempt = {
+      id: claim.id,
+      attemptNumber: claim.attempt_number,
+      attemptedAt: new Date(claim.attempted_at),
+    };
+    if (isTikTokNotificationKind(claim.kind)) {
+      if (!includeTikTok) throw new Error("Evento do TikTok fora da seleção.");
+      const rows = await transaction.execute<{
+        order_id: string | null;
+        external_order_id: string | null;
+        external_shop_id: string;
+        environment: string;
+        reference: string | null;
+        reason: string | null;
+        deadline_at: string | null;
+      }>(sql`
+        SELECT source.order_id, outbox.tiktok_external_order_id AS external_order_id,
+          connection.external_shop_id, connection.environment,
+          outbox.tiktok_reference AS reference, outbox.tiktok_reason AS reason,
+          outbox.tiktok_deadline_at AS deadline_at
+        FROM transactional_email_outbox outbox
+        JOIN sales_channel_connections connection ON connection.id = outbox.tiktok_connection_id
+        LEFT JOIN sales_channel_orders source ON source.connection_id = connection.id
+          AND source.external_order_id = outbox.tiktok_external_order_id
+        WHERE outbox.id = ${claim.id}::uuid
+      `);
+      const row = rows[0];
+      if (!row) throw new Error("Evento do TikTok sem conexão.");
+      return {
+        ...attempt,
+        channel: "tiktok_shop",
+        kind: claim.kind,
+        orderId: row.order_id,
+        externalOrderId: row.external_order_id,
+        externalShopId: row.external_shop_id,
+        environment: row.environment,
+        reference: row.reference,
+        reason: row.reason,
+        deadlineAt: row.deadline_at ? new Date(row.deadline_at) : null,
+      };
+    }
     const rows = await transaction
       .select({
         id: transactionalEmailOutbox.id,
-        kind: transactionalEmailOutbox.kind,
         recipient: user.email,
         recipientVerified: user.emailVerified,
         customerName: user.name,
@@ -216,17 +290,22 @@ async function claimJob(
       .limit(1);
     const row = rows[0];
     if (!row) throw new Error("A notificação reivindicada não foi encontrada.");
+    if (!row.shippingCity || !row.shippingStateCode) {
+      throw new Error(
+        "A notificação do site exige uma cidade e um estado de entrega.",
+      );
+    }
     const items = await transaction
       .select({ name: orderItems.productName, quantity: orderItems.quantity })
       .from(orderItems)
       .where(eq(orderItems.orderId, row.orderId))
       .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
     return {
-      id: row.id,
+      ...attempt,
       kind:
-        row.kind === whatsAppOne || row.kind === whatsAppTwo
+        claim.kind === whatsAppOne || claim.kind === whatsAppTwo
           ? "payment_confirmed"
-          : row.kind,
+          : claim.kind,
       recipient: row.recipient,
       recipientVerified: row.recipientVerified,
       customerName: row.customerName,
@@ -243,15 +322,13 @@ async function claimJob(
         row.paymentStatus === "rejected" || row.paymentStatus === "cancelled"
           ? row.paymentStatus
           : undefined,
-      attemptNumber: claim.attempt_number,
-      attemptedAt: new Date(claim.attempted_at),
     };
   });
 }
 
 async function completeJob(
   database: NotificationDatabase,
-  job: TransactionalEmailJob,
+  job: NotificationAttempt,
   outcome: TransactionalEmailAttemptOutcome,
 ): Promise<void> {
   await database.transaction(async (transaction) => {
@@ -320,11 +397,34 @@ async function reconcileStale(
 export function createTransactionalEmailQueue(
   database: NotificationDatabase,
   trustedOrigin: string,
+  kinds: readonly TransactionalNotificationKind[],
+  includeTikTok: true,
+): TransactionalEmailQueue<EmailDeliveryJob>;
+export function createTransactionalEmailQueue(
+  database: NotificationDatabase,
+  trustedOrigin: string,
+  kinds?: readonly Exclude<
+    TransactionalNotificationKind,
+    TikTokNotificationKind
+  >[],
+): TransactionalEmailQueue;
+export function createTransactionalEmailQueue(
+  database: NotificationDatabase,
+  trustedOrigin: string,
   kinds?: readonly TransactionalNotificationKind[],
-): TransactionalEmailQueue {
+  includeTikTok?: true,
+): TransactionalEmailQueue<EmailDeliveryJob> {
   return {
     reconcileStale: (now) => reconcileStale(database, now, kinds),
-    claim: (now) => claimJob(database, trustedOrigin, now, kinds),
+    claim: (now) =>
+      includeTikTok
+        ? claimJob(database, trustedOrigin, now, kinds, true)
+        : claimJob(
+            database,
+            trustedOrigin,
+            now,
+            kinds?.filter((kind) => !isTikTokNotificationKind(kind)),
+          ),
     complete: (job, outcome) => completeJob(database, job, outcome),
   };
 }

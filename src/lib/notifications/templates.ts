@@ -1,9 +1,13 @@
-import type { TransactionalEmailKind } from "@/db/schema/enums";
+import type {
+  TikTokNotificationKind,
+  TransactionalEmailKind,
+} from "@/db/schema/enums";
 import {
   ADMINISTRATIVE_NOTIFICATION_KINDS,
   type AdministrativeEmailConfiguration,
 } from "@/lib/notifications/administrative-email";
 import type {
+  TikTokNotificationJob,
   TransactionalEmailContent,
   TransactionalEmailJob,
   TransactionalEmailMessage,
@@ -243,6 +247,67 @@ export function buildAdministrativeEmail(
     subject: `${title} · Pedido ${reference} — COLLAB LUMIAR`,
     text: `COLLAB LUMIAR\n\n${title}\nPedido ${reference}\nTotal de ${amount}\n\nAbrir pedido no painel: ${url}`,
     html: `<html lang="pt-BR"><body style="font-family:Arial,sans-serif;color:#302323;background:#fbf4e9;padding:24px"><p style="color:#890e19;font-weight:bold">COLLAB LUMIAR</p><h1>${title}</h1><p>Pedido ${reference}</p><p>Total de ${escapeHtml(amount)}</p><p><a href="${escapeHtml(url)}" style="color:#890e19">Abrir pedido no painel</a></p></body></html>`,
+    to: [...configuration.recipients],
+    replyTo: configuration.replyTo,
+  };
+}
+
+export const TIKTOK_NOTIFICATION_LABELS = {
+  tiktok_order_eligible: "Novo pedido disponível para envio",
+  tiktok_order_cancelled: "Cancelamento confirmado",
+  tiktok_dispatch_due: "Prazo para preparar o despacho",
+  tiktok_collection_due: "Prazo para entregar à transportadora",
+  tiktok_inventory_divergence: "Divergência de estoque",
+  tiktok_sync_failure: "Falha de sincronização",
+  tiktok_authorization_expiring: "Autorização próxima do vencimento",
+} satisfies Record<TikTokNotificationKind, string>;
+
+export function buildTikTokAdministrativeEmail(
+  job: TikTokNotificationJob,
+  configuration: Pick<
+    AdministrativeEmailConfiguration,
+    "recipients" | "replyTo" | "trustedOrigin"
+  >,
+): TransactionalEmailMessage {
+  const title = TIKTOK_NOTIFICATION_LABELS[job.kind];
+  const origin = configuration.trustedOrigin;
+  const url = job.orderId
+    ? administrativeOrderDetails(
+        { orderId: job.orderId, totalAmountInCents: null },
+        origin,
+      ).url
+    : new URL(
+        job.kind === "tiktok_inventory_divergence"
+          ? "/admin/estoque"
+          : "/admin/tiktok-shop",
+        origin,
+      ).toString();
+  const marketplace =
+    job.environment === "sandbox"
+      ? "TikTok Shop · ambiente de teste"
+      : "TikTok Shop";
+  const details = [
+    job.externalShopId && `Loja ${job.externalShopId}`,
+    job.externalOrderId && `Pedido ${job.externalOrderId}`,
+    job.reference && `Referência ${job.reference}`,
+    job.reason && `Código ${job.reason}`,
+    job.deadlineAt &&
+      `Prazo em ${job.deadlineAt.toLocaleString("pt-BR", {
+        dateStyle: "short",
+        timeStyle: "short",
+        timeZone: "America/Sao_Paulo",
+      })} (horário de Brasília)`,
+  ].filter(Boolean);
+  return {
+    subject: `${title} · ${marketplace} — COLLAB LUMIAR`,
+    text: [
+      marketplace,
+      title,
+      ...details,
+      "",
+      `Abrir painel da COLLAB: ${url}`,
+    ].join("\n"),
+    html: `<html lang="pt-BR"><body style="font-family:Arial,sans-serif;color:#302323;background:#fbf4e9;padding:24px"><p style="color:#890e19;font-weight:bold">${escapeHtml(marketplace)}</p><h1>${escapeHtml(title)}</h1>${details.map((line) => `<p>${escapeHtml(String(line))}</p>`).join("")}<p><a href="${escapeHtml(url)}" style="color:#890e19">Abrir painel da COLLAB</a></p></body></html>`,
     to: [...configuration.recipients],
     replyTo: configuration.replyTo,
   };

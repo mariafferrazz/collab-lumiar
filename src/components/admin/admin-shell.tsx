@@ -12,6 +12,7 @@ const adminNavigation = [
   { href: "/admin/pedidos", label: "Pedidos" },
   { href: "/admin/financeiro", label: "Financeiro" },
   { href: "/admin/fiscal", label: "Fiscal" },
+  { href: "/admin/tiktok-shop", label: "TikTok Shop" },
   { href: "/admin/seguranca", label: "Segurança" },
 ];
 

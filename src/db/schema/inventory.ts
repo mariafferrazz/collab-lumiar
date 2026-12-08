@@ -42,6 +42,10 @@ export const productVariations = pgTable(
   },
   (table) => [
     unique("product_variations_sku_unique").on(table.sku),
+    unique("product_variations_product_id_id_unique").on(
+      table.productId,
+      table.id,
+    ),
     check(
       "product_variations_sku_format",
       sql`${table.sku} ~ '^[A-Z0-9][A-Z0-9._-]*$'`,

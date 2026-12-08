@@ -130,7 +130,13 @@ export const financialOrderSnapshots = pgTable(
       "financial_order_snapshots_net_margin",
       sql`coalesce(${table.providerWithholdingInCents}, 0) >= 0
         AND coalesce(${table.operatingExpenseInCents}, 0) >= 0
-        AND (${table.calculationVersion} <> 'collab-pricing-v2' OR ${table.reconciliationStatus} <> 'reconciled' OR (
+        AND (${table.calculationVersion} <> 'collab-pricing-v3' OR (
+          ${table.artistCostInCents} = round(${table.merchandiseAmountInCents}::numeric * 0.60)
+          AND ${table.commercialAdditionInCents} = ${table.merchandiseAmountInCents} - ${table.artistCostInCents}
+          AND ${table.ownerShareInCents} = ${table.commercialAdditionInCents} / 2
+          AND ${table.organizerShareInCents} = ${table.commercialAdditionInCents} / 2
+        ))
+        AND (${table.calculationVersion} NOT IN ('collab-pricing-v2', 'collab-pricing-v3') OR ${table.reconciliationStatus} <> 'reconciled' OR (
           ${table.actualPaymentFeeInCents} IS NOT NULL AND ${table.actualTaxInCents} IS NOT NULL
           AND ${table.providerWithholdingInCents} IS NOT NULL AND ${table.operatingExpenseInCents} IS NOT NULL
           AND ${table.settledMarginInCents} IS NOT NULL AND ${table.settledMarginInCents} >= 0

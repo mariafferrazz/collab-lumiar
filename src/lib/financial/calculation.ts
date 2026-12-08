@@ -6,12 +6,23 @@ import type {
 
 export const FINANCIAL_CALCULATION_VERSION = "collab-pricing-v1";
 export const NET_MARGIN_CALCULATION_VERSION = "collab-pricing-v2";
+export const CURRENT_PRICING_VERSION = "collab-pricing-v3";
 export const COMMERCIAL_MARKUP_BASIS_POINTS = 4_000;
 export const PARTY_SHARE_BASIS_POINTS = 5_000;
 const BASIS_POINTS = BigInt(10_000);
 const BIGINT_ZERO = BigInt(0);
 const BIGINT_ONE = BigInt(1);
 const BIGINT_TWO = BigInt(2);
+
+const CURRENT_MARKUP_BASIS_POINTS = BigInt(6_000);
+const CURRENT_ARTIST_SHARE_BASIS_POINTS = BigInt(6_000);
+
+export function usesNetMarginPricing(version: string) {
+  return (
+    version === NET_MARGIN_CALCULATION_VERSION ||
+    version === CURRENT_PRICING_VERSION
+  );
+}
 
 export class FinancialCalculationError extends Error {
   constructor(
@@ -36,11 +47,16 @@ export interface FinancialChargeInput {
   applicationScope: FinancialApplicationScope;
 }
 
-function assertCents(value: number, field: string, allowZero = true): void {
+function assertCents(
+  value: number,
+  field: string,
+  allowZero = true,
+  maximum = 2_147_483_647,
+): void {
   if (
     !Number.isSafeInteger(value) ||
     value < (allowZero ? 0 : 1) ||
-    value > 2_147_483_647
+    value > maximum
   ) {
     throw new FinancialCalculationError(
       "INVALID_AMOUNT",
@@ -77,6 +93,57 @@ function safeNumber(value: bigint): number {
   return result;
 }
 
+export function calculateCollabMerchandisePrice(baseInCents: number) {
+  assertCents(baseInCents, "Preço-base", false);
+  return Number(
+    roundHalfUp(
+      BigInt(baseInCents) * (BASIS_POINTS + CURRENT_MARKUP_BASIS_POINTS),
+      BASIS_POINTS,
+    ),
+  );
+}
+
+export function calculateCollabArtistShare(merchandiseInCents: number) {
+  assertCents(
+    merchandiseInCents,
+    "Preço final da mercadoria",
+    true,
+    Number.MAX_SAFE_INTEGER,
+  );
+  return Number(
+    roundHalfUp(
+      BigInt(merchandiseInCents) * CURRENT_ARTIST_SHARE_BASIS_POINTS,
+      BASIS_POINTS,
+    ),
+  );
+}
+
+export function allocateCollabArtistShares(
+  merchandiseByArtist: ReadonlyMap<string, number>,
+) {
+  let merchandise = 0;
+  let allocated = 0;
+  const shares = Array.from(merchandiseByArtist, ([artistId, subtotal]) => {
+    const quota = BigInt(subtotal) * CURRENT_ARTIST_SHARE_BASIS_POINTS;
+    const cents = Number(quota / BASIS_POINTS);
+    merchandise += subtotal;
+    allocated += cents;
+    return { artistId, cents, fraction: Number(quota % BASIS_POINTS) };
+  });
+  // Round the order once, then assign spare cents by largest fractional share.
+  const total = calculateCollabArtistShare(merchandise);
+  shares.sort(
+    (a, b) => b.fraction - a.fraction || a.artistId.localeCompare(b.artistId),
+  );
+  const amounts = new Map(
+    shares.map(({ artistId, cents }, index) => [
+      artistId,
+      cents + Number(index < total - allocated),
+    ]),
+  );
+  return { total, amounts };
+}
+
 export function calculateCommercialSplit(artistCostInCents: number) {
   assertCents(artistCostInCents, "Custo do artista", false);
   const cost = BigInt(artistCostInCents);
@@ -102,9 +169,15 @@ export function calculateCommercialSplit(artistCostInCents: number) {
 export function calculateFixedMarginPrice(
   artistCostInCents: number,
   rules: FinancialChargeInput[],
+  version:
+    | typeof NET_MARGIN_CALCULATION_VERSION
+    | typeof CURRENT_PRICING_VERSION = NET_MARGIN_CALCULATION_VERSION,
 ) {
-  const commercial = calculateCommercialSplit(artistCostInCents);
-  const price = BigInt(commercial.commercialBaseInCents);
+  const price = BigInt(
+    version === CURRENT_PRICING_VERSION
+      ? calculateCollabMerchandisePrice(artistCostInCents)
+      : calculateCommercialSplit(artistCostInCents).commercialBaseInCents,
+  );
   const forecast = (kind: FinancialChargeKind) => {
     const rule = rules.find((candidate) => candidate.kind === kind);
     if (!rule) return null;
@@ -122,7 +195,7 @@ export function calculateFixedMarginPrice(
     );
   };
   return {
-    finalMerchandisePriceInCents: commercial.commercialBaseInCents,
+    finalMerchandisePriceInCents: safeNumber(price),
     paymentFeeInCents: forecast("payment_fee"),
     taxInCents: forecast("tax"),
     calculationResidualInCents: 0,

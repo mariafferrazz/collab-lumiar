@@ -9,16 +9,20 @@ import {
   OrderDetailView,
   OrdersSchemaPending,
 } from "@/components/orders/order-ui";
+import { TIKTOK_NOTIFICATION_LABELS } from "@/lib/notifications/templates";
 import { isOrderId } from "@/lib/orders/validation";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { transactionalNotificationService } from "@/lib/server/notifications";
 import { orderService } from "@/lib/server/orders";
+import { TikTokAfterSalesPanel } from "./after-sales-panel";
+import { TikTokLogisticsPanel } from "./logistics-panel";
 
 export const metadata: Metadata = {
   title: "Detalhes do pedido — Administração",
 };
 
 const notificationKindLabels = {
+  ...TIKTOK_NOTIFICATION_LABELS,
   order_awaiting_payment: "Pedido aguardando pagamento",
   payment_confirmed: "Pagamento confirmado",
   payment_not_completed: "Pagamento não concluído",
@@ -36,6 +40,7 @@ const notificationStatusLabels = {
   accepted: "Envio solicitado ao provedor",
   failed: "Falha",
   reconciliation_required: "Reconciliação necessária",
+  suppressed: "Encerrada sem envio",
 } as const;
 
 const nextFulfillmentStatus = {
@@ -46,6 +51,7 @@ const nextFulfillmentStatus = {
 
 async function AdminOrderDetailContent({
   params,
+  searchParams,
 }: PageProps<"/admin/pedidos/[id]">) {
   await requireAdminSession();
   const { id } = await params;
@@ -56,10 +62,13 @@ async function AdminOrderDetailContent({
   ]);
   if (!result.available) return <OrdersSchemaPending admin />;
   if (!result.order) notFound();
-  const next =
-    nextFulfillmentStatus[
-      result.order.status as keyof typeof nextFulfillmentStatus
-    ];
+  const marketplace = result.order.channel === "tiktok_shop";
+  const notices = marketplace ? await searchParams : {};
+  const next = marketplace
+    ? undefined
+    : nextFulfillmentStatus[
+        result.order.status as keyof typeof nextFulfillmentStatus
+      ];
   return (
     <div className="grid gap-6">
       <AdminBreadcrumbs
@@ -70,12 +79,39 @@ async function AdminOrderDetailContent({
         ]}
       />
       <OrderDetailView admin order={result.order} />
+      {marketplace && (
+        <TikTokAfterSalesPanel
+          orderId={id}
+          total={result.order.totalAmountInCents}
+          notice={
+            typeof notices.posVenda === "string" ? notices.posVenda : undefined
+          }
+        />
+      )}
+      {marketplace && (
+        <TikTokLogisticsPanel
+          orderId={id}
+          selectedPackage={notices.pacote}
+          showTracking={notices.rastreio === "1"}
+          notice={
+            typeof notices.logistica === "string"
+              ? notices.logistica
+              : undefined
+          }
+        />
+      )}
       <section className="rounded-2xl border border-brand/15 bg-surface p-6">
         <h2 className="font-display text-3xl text-brand">Operação do pedido</h2>
-        <p className="mt-2 text-sm leading-6 text-muted">
-          As transições seguem a ordem aprovada e nunca confirmam pagamento sem
-          o webhook verificado do provedor.
-        </p>
+        {marketplace ? (
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Use o Seller Center para processar o pedido e acompanhar o envio.
+          </p>
+        ) : (
+          <p className="mt-2 text-sm leading-6 text-muted">
+            As transições seguem a ordem aprovada e nunca confirmam pagamento
+            sem o webhook verificado do provedor.
+          </p>
+        )}
         {next ? (
           <div className="mt-5">
             <AdminMutationForm
@@ -86,11 +122,11 @@ async function AdminOrderDetailContent({
               tone="primary"
             />
           </div>
-        ) : (
+        ) : !marketplace ? (
           <p className="mt-4 text-sm text-muted">
             Nenhuma transição operacional está disponível neste status.
           </p>
-        )}
+        ) : null}
       </section>
       <section className="rounded-2xl border border-brand/15 bg-surface p-6">
         <h2 className="font-display text-3xl text-brand">Notificações</h2>

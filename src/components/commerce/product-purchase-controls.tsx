@@ -10,14 +10,12 @@ import type { PublicProductVariation } from "@/types/public-catalog";
 type ProductPurchaseControlsProps = {
   productId: string;
   productName: string;
-  productPriceInCents: number | null;
   variations: PublicProductVariation[];
 };
 
 export function ProductPurchaseControls({
   productId,
   productName,
-  productPriceInCents,
   variations,
 }: ProductPurchaseControlsProps) {
   const defaultVariation =
@@ -31,7 +29,7 @@ export function ProductPurchaseControls({
     () => variations.find(({ id }) => id === variationId) ?? null,
     [variationId, variations],
   );
-  const unitPrice = variation?.priceInCents ?? productPriceInCents;
+  const unitPrice = variation?.priceInCents ?? null;
   const available = variation?.availableQuantity ?? 0;
   const canAdd =
     hydrated &&
@@ -94,7 +92,7 @@ export function ProductPurchaseControls({
               setQuantity(Number.isFinite(next) ? Math.max(next, 1) : 1);
               setMessage("");
             }}
-            disabled={!variation || available < 1}
+            disabled={!variation || available < 1 || unitPrice === null}
             className="h-12 rounded-xl border border-ink/15 bg-paper px-3 font-normal text-ink disabled:cursor-not-allowed disabled:opacity-60"
           />
         </label>

@@ -24,6 +24,7 @@ import {
   productImages,
   productMediaLinks,
 } from "@/db/schema/media";
+import { CURRENT_PRICING_VERSION } from "@/lib/financial/calculation";
 import type { PublicCommerceProduct } from "@/types/commerce";
 import type {
   AdminProductPreview,
@@ -117,15 +118,36 @@ const validatedPublicPrice = sql<number | null>`(
   where costs."product_id" = "products"."id"
     and pricing."status" = 'validated'
     and pricing."is_default" = true
+    and pricing."calculation_version" = ${CURRENT_PRICING_VERSION}
+    and pricing."final_merchandise_price_in_cents" > 0
     and pricing."final_merchandise_price_in_cents" = "products"."price_in_cents"
   limit 1
 )`;
 
+const validatedVariationPrice = sql<number | null>`(
+  select pricing."final_merchandise_price_in_cents"
+  from "product_financial_costs" costs
+  inner join "product_pricing_scenarios" pricing
+    on pricing."cost_id" = costs."id"
+  where costs."variation_id" = "product_variations"."id"
+    and pricing."status" = 'validated'
+    and pricing."is_default" = true
+    and pricing."calculation_version" = ${CURRENT_PRICING_VERSION}
+    and pricing."final_merchandise_price_in_cents" > 0
+    and pricing."final_merchandise_price_in_cents"
+      = "product_variations"."specific_price_in_cents"
+  limit 1
+)`;
+
+const hasCurrentVariationPrice = sql`("product_variations"."specific_price_in_cents" is null
+  or ${validatedVariationPrice} is not null)`;
+
 const availableProductQuantity = sql<number>`coalesce((
-  select sum(variations."available_quantity")::integer
-  from "product_variations" variations
-  where variations."product_id" = "products"."id"
-    and variations."is_active" = true
+  select sum("product_variations"."available_quantity")::integer
+  from "product_variations"
+  where "product_variations"."product_id" = "products"."id"
+    and "product_variations"."is_active" = true
+    and ${hasCurrentVariationPrice}
 ), 0)`;
 
 function requiredCondition(condition: SQL | undefined): SQL {
@@ -162,13 +184,6 @@ const publicSalePrice = sql<number | null>`case
   when ${publishedProductRequirements} then ${validatedPublicPrice}
 end`;
 
-export const visibleLocalProduct = requiredCondition(
-  and(
-    eq(artists.isActive, true),
-    inArray(products.publicationStatus, ["draft", "published"]),
-  ),
-);
-
 function publicProductSelection() {
   return {
     id: products.id,
@@ -192,13 +207,14 @@ function publicProductSelection() {
       availableQuantity: number;
     } | null>`(
       select json_build_object(
-        'id', default_variation."id",
-        'availableQuantity', default_variation."available_quantity"
+        'id', "product_variations"."id",
+        'availableQuantity', "product_variations"."available_quantity"
       )
-      from "product_variations" default_variation
-      where default_variation."product_id" = "products"."id"
-        and default_variation."is_active" = true
-        and default_variation."is_default" = true
+      from "product_variations"
+      where "product_variations"."product_id" = "products"."id"
+        and "product_variations"."is_active" = true
+        and ${hasCurrentVariationPrice}
+      order by "product_variations"."is_default" desc, "product_variations"."sku"
       limit 1
     )`,
     categoryRows: sql<Array<{ id: string; slug: string; name: string }>>`
@@ -436,7 +452,7 @@ export async function listPersistedProductListings(
   database: CatalogDatabase,
   artistId?: string,
 ): Promise<PublicProductListing[]> {
-  const conditions = [visibleLocalProduct];
+  const conditions = [validPublishedProduct];
   if (artistId) conditions.push(eq(products.artistId, artistId));
   const rows = await selectPublicProductRows(database, conditions, "newest");
   return (await withPrimaryMedia(database, rows)).map(({ row, media }) =>
@@ -463,7 +479,11 @@ export async function searchPersistedProductListings(
   database: CatalogDatabase,
   input: PublicProductSearchInput,
 ): Promise<PaginatedResult<PublicProductListing>> {
-  const result = await searchProductRows(database, input, visibleLocalProduct);
+  const result = await searchProductRows(
+    database,
+    input,
+    validPublishedProduct,
+  );
   return {
     ...result,
     rows: result.rows.map(({ row, media }) =>
@@ -489,19 +509,6 @@ export async function listPersistedPublishedProducts(
   });
   return result.rows;
 }
-
-const validatedVariationPrice = sql<number | null>`(
-  select pricing."final_merchandise_price_in_cents"
-  from "product_financial_costs" costs
-  inner join "product_pricing_scenarios" pricing
-    on pricing."cost_id" = costs."id"
-  where costs."variation_id" = "product_variations"."id"
-    and pricing."status" = 'validated'
-    and pricing."is_default" = true
-    and pricing."final_merchandise_price_in_cents"
-      = "product_variations"."specific_price_in_cents"
-  limit 1
-)`;
 
 async function readActiveVariationRows(
   database: CatalogDatabase,
@@ -706,23 +713,7 @@ export async function getPersistedProductListingBySlug(
   database: CatalogDatabase,
   slug: string,
 ): Promise<PublicProductListing<PublicProductDetail> | null> {
-  const row = await readProductDetailRow(database, slug, visibleLocalProduct);
-  if (!row) return null;
-  const primaryMedia = await readPrimaryProductMedia(database, [row.id]);
-  if (row.priceInCents !== null) {
-    return mapPublishedProductDetail(database, row, primaryMedia.get(row.id));
-  }
-  const { images } = await readProductImages(database, row.id, "public");
-  return {
-    ...mapProductListingRow(row, primaryMedia.get(row.id)),
-    description: row.description ?? "",
-    material: row.material ?? "",
-    productionTechnique: row.productionTechnique ?? "",
-    characteristics: {},
-    images,
-    variations: [],
-    logistics: null,
-  };
+  return getPersistedPublishedProductBySlug(database, slug);
 }
 
 export async function getPersistedPublishedProductBySlug(
@@ -763,7 +754,7 @@ function instagramUrl(handle: string | null): string | null {
 const publicProductCountForArtist = sql<number>`(
   select count(*)::integer
   from "products"
-  where ${eq(products.artistId, artists.id)} and ${visibleLocalProduct}
+  where ${eq(products.artistId, artists.id)} and ${validPublishedProduct}
 )`;
 
 function mapArtistRow(
@@ -875,7 +866,7 @@ export async function listPersistedVisibleCategories(
       .from(productCategories)
       .innerJoin(products, eq(productCategories.productId, products.id))
       .innerJoin(artists, eq(products.artistId, artists.id))
-      .where(visibleLocalProduct),
+      .where(validPublishedProduct),
   ]);
 
   const byId = new Map(categoryRows.map((category) => [category.id, category]));

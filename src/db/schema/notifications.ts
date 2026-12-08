@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  foreignKey,
   index,
   integer,
   pgTable,
@@ -21,17 +22,30 @@ import {
 } from "@/db/schema/enums";
 import { orderStatusHistory, orders } from "@/db/schema/orders";
 import { paymentStatusEvents } from "@/db/schema/payments";
+import {
+  salesChannelConnections,
+  salesChannelOrders,
+} from "@/db/schema/sales-channels";
 
 export const transactionalEmailOutbox = pgTable(
   "transactional_email_outbox",
   {
     id: uuid("id").primaryKey(),
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "restrict" }),
-    customerUserId: uuid("customer_user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id").references(() => orders.id, {
+      onDelete: "restrict",
+    }),
+    customerUserId: uuid("customer_user_id").references(() => user.id, {
+      onDelete: "restrict",
+    }),
+    tiktokConnectionId: uuid("tiktok_connection_id").references(
+      () => salesChannelConnections.id,
+      { onDelete: "restrict" },
+    ),
+    tiktokExternalOrderId: varchar("tiktok_external_order_id", { length: 160 }),
+    tiktokEventKey: varchar("tiktok_event_key", { length: 180 }),
+    tiktokReference: varchar("tiktok_reference", { length: 160 }),
+    tiktokReason: varchar("tiktok_reason", { length: 80 }),
+    tiktokDeadlineAt: timestamp("tiktok_deadline_at", { withTimezone: true }),
     orderStatusHistoryId: uuid("order_status_history_id").references(
       () => orderStatusHistory.id,
       { onDelete: "restrict" },
@@ -77,8 +91,38 @@ export const transactionalEmailOutbox = pgTable(
       .where(sql`${table.providerMessageId} IS NOT NULL`),
     check(
       "transactional_email_outbox_single_source",
-      sql`(${table.orderStatusHistoryId} IS NOT NULL)::integer + (${table.paymentStatusEventId} IS NOT NULL)::integer = 1`,
+      sql`(
+        ${table.tiktokConnectionId} IS NULL AND ${table.tiktokExternalOrderId} IS NULL
+        AND ${table.tiktokEventKey} IS NULL AND ${table.tiktokReference} IS NULL
+        AND ${table.tiktokReason} IS NULL AND ${table.tiktokDeadlineAt} IS NULL
+        AND left(${table.kind}::text, 7) <> 'tiktok_'
+        AND ${table.orderId} IS NOT NULL AND ${table.customerUserId} IS NOT NULL
+        AND (${table.orderStatusHistoryId} IS NOT NULL)::integer + (${table.paymentStatusEventId} IS NOT NULL)::integer = 1
+      ) OR (
+        ${table.tiktokConnectionId} IS NOT NULL AND ${table.tiktokEventKey} IS NOT NULL
+        AND ${table.tiktokEventKey} ~ '^[A-Za-z0-9:_-]+$'
+        AND left(${table.kind}::text, 7) = 'tiktok_'
+        AND ${table.orderId} IS NULL AND ${table.customerUserId} IS NULL
+        AND ${table.orderStatusHistoryId} IS NULL AND ${table.paymentStatusEventId} IS NULL
+        AND (${table.tiktokReason} IS NULL OR ${table.tiktokReason} ~ '^[A-Z0-9_]+$')
+      )`,
     ),
+    unique("transactional_email_outbox_tiktok_event_unique").on(
+      table.tiktokConnectionId,
+      table.kind,
+      table.tiktokEventKey,
+    ),
+    foreignKey({
+      name: "transactional_email_outbox_tiktok_order_fk",
+      columns: [table.tiktokConnectionId, table.tiktokExternalOrderId],
+      foreignColumns: [
+        salesChannelOrders.connectionId,
+        salesChannelOrders.externalOrderId,
+      ],
+    }).onDelete("restrict"),
+    index("transactional_email_outbox_tiktok_order_idx")
+      .on(table.tiktokConnectionId, table.tiktokExternalOrderId)
+      .where(sql`${table.tiktokExternalOrderId} IS NOT NULL`),
     check(
       "transactional_email_outbox_whatsapp_source",
       sql`${table.kind}::text NOT IN (${sql.raw(WHATSAPP_PAYMENT_NOTIFICATION_KINDS.map((kind) => `'${kind}'`).join(", "))}) OR ${table.orderStatusHistoryId} IS NOT NULL`,

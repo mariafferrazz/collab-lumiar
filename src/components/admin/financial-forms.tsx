@@ -54,10 +54,11 @@ export function FinancialPolicyForm({ action }: { action: FormAction }) {
         required
         rows={3}
       />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <ValueCard label="Adicional comercial" value="40% do custo" />
-        <ValueCard label="Proprietária" value="50% do adicional" />
-        <ValueCard label="Organizadora" value="50% do adicional" />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ValueCard label="Adicional comercial" value="60% sobre a base" />
+        <ValueCard label="Artista" value="60% do preço final" />
+        <ValueCard label="Desenvolvedora" value="20% antes dos encargos" />
+        <ValueCard label="Organizadora" value="20% antes dos encargos" />
       </div>
       <AdminCheckboxField
         hint="Após aprovada, a versão não poderá ser editada nem excluída. Correções exigem nova versão."
@@ -319,15 +320,16 @@ export function ProductFinancialPricingForm({
         <p className="eyebrow">Precificação e repasses</p>
         <h3 className="mt-2 font-display text-2xl text-brand">{targetLabel}</h3>
         <p className="mt-2 text-sm leading-6 text-muted">
-          O preço é o valor-base do artista acrescido de 40%. A conciliação
-          divide a margem após os encargos. O frete permanece separado.
+          O preço da mercadoria inclui 60% de acréscimo sobre a base. Do preço
+          final, o artista recebe 60%. Os encargos reduzem somente os 20% de
+          cada gestora. O frete é cobrado à parte.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <AdminTextField
           defaultValue={formatPriceInput(artistCostInCents ?? null)}
           inputMode="decimal"
-          label="Custo acordado com o artista (R$) *"
+          label="Preço-base da mercadoria (R$) *"
           name="artistCost"
           required
         />

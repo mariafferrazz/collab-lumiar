@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { SalesChannel } from "@/lib/orders/channel-routing";
 import {
   advanceAdminOrderStatus,
   cancelCustomerOrder,
@@ -10,6 +11,7 @@ import {
   getCustomerOrder,
   listAdminOrders,
   listCustomerOrders,
+  listTikTokOrderImportIssues,
   ordersSchemaAvailable,
 } from "@/lib/orders/repository";
 import { database } from "@/lib/server/database";
@@ -34,13 +36,21 @@ export const orderService = {
       order: await getCustomerOrder(database, customerUserId, orderId),
     };
   },
-  async adminOrders() {
+  async adminOrders(
+    channel?: SalesChannel | null,
+    shop?: Parameters<typeof listTikTokOrderImportIssues>[1],
+  ) {
     if (!(await ordersSchemaAvailable(database))) {
-      return { available: false as const, orders: [] };
+      return { available: false as const, orders: [], importIssues: [] };
     }
+    const [orders, importIssues] = await Promise.all([
+      listAdminOrders(database, channel),
+      channel === "site" ? [] : listTikTokOrderImportIssues(database, shop),
+    ]);
     return {
       available: true as const,
-      orders: await listAdminOrders(database),
+      orders,
+      importIssues,
     };
   },
   async adminOrder(orderId: string) {

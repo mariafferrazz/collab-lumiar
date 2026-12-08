@@ -142,17 +142,16 @@ restauração](database-migrations.md) para os controles de evidência,
 
 | Área               | Condição de homologação                                                                                                                                                                                                                                                                                                 |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Checkout e webhook | Defina o checkout como falso, deixe o token e o segredo do webhook ausentes e não registre URL no provedor. O webhook tem guarda própria e o sinalizador do checkout por si só não bloqueia o recebimento. Um payload de formato aceito deve obter indisponibilidade por falta de configuração.                         |
+| Checkout e webhook | Comece com checkout desativado, token e segredo ausentes. O sinalizador do checkout é independente do webhook. Use credenciais de teste e o simulador oficial de webhook na prova autorizada da TTS 24.1. |
 | Cadastro e e-mail  | Defina cadastro público como falso e transporte de e-mail desabilitado. Deixe remetente e chave ausentes. Preserve a verificação de conta. A outbox pode registrar eventos sintéticos do banco após a migration `0008`; mantenha `notifications:process` fora do start, de cron e de workers, em especial com `--send`. |
-| Frete              | Mantenha Melhor Envio sem configuração. O fluxo existente é de cotação, exige catálogo persistido local e aguarda autorização OAuth e armazenamento seguro para renovar tokens. Nenhuma contratação é necessária.                                                                                                       |
+| Frete              | Comece com o Melhor Envio sem configuração. Na prova autorizada, cote com `persisted-railway` e o aplicativo OAuth próprio do sandbox. |
 | Fiscal e repasses  | Mantenha o emissor desabilitado e sem certificado ou credenciais. O painel fiscal permite preparação interna. O financeiro registra evidências e não transfere dinheiro. Use apenas registros sintéticos identificados nos exercícios administrativos.                                                                  |
 | Catálogo           | O modo `persisted-local` exige loopback, banco local e marcadores específicos. Para testar publicação do ADMIN na vitrine remota, será preciso um modo explícito de homologação com validação do destino e ensaio isolado, preservando o guard local. A primeira publicação demonstrativa pode usar o modo atual.       |
 
-Os ambientes de teste do Mercado Pago e do Melhor Envio são recusados no
-modo otimizado do Next pelas verificações atuais. Uma futura homologação
-desses provedores exigirá separar a classificação do ambiente comercial de
-`NODE_ENV` e validar credenciais sandbox específicas. Os testes existentes
-com mocks continuam adequados ao escopo desta etapa.
+O runtime otimizado aceita credenciais de teste no ambiente Railway
+`homologacao` com identidade própria do PostgreSQL. Use a
+[configuração da TTS 24.1](progresso-tiktok-shop.md#tts-241--checkout-de-teste-em-runtime-otimizado)
+para a cotação e a compra de teste com os provedores.
 
 O adaptador S3 aceita endpoint remoto. Use modo remoto explícito, separado
 de `local-s3`, valide endpoint HTTPS, região, bucket e estilo de endereçamento

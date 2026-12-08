@@ -7,12 +7,14 @@ import {
   MercadoPagoConfigurationError,
   resolveMercadoPagoConfiguration,
 } from "@/lib/payments/config";
-import { MercadoPagoClient } from "@/lib/payments/mercado-pago-client";
+import {
+  MercadoPagoClient,
+  mercadoPagoCheckoutUrl,
+} from "@/lib/payments/mercado-pago-client";
+import { prepareMercadoPagoPreference } from "@/lib/payments/mercado-pago-preference";
 import {
   beginPaymentAttempt,
   beginWebhookEvent,
-  completePaymentPreference,
-  failPaymentPreference,
   failWebhookEvent,
   finalizeWebhookWithoutAttempt,
   findPaymentAttemptByReference,
@@ -30,7 +32,10 @@ import {
   verifiedPaymentMatchesExpectations,
 } from "@/lib/payments/validation";
 import { customerAccount } from "@/lib/server/customer-account";
-import { database } from "@/lib/server/database";
+import {
+  assertConfiguredRailwayDatabase,
+  database,
+} from "@/lib/server/database";
 import { orderService } from "@/lib/server/orders";
 import { quoteShipping } from "@/lib/server/shipping";
 
@@ -65,7 +70,12 @@ function client() {
   const config = configuration();
   return {
     config,
-    provider: new MercadoPagoClient(config.environment, config.accessToken),
+    provider: new MercadoPagoClient(
+      config.environment,
+      config.accessToken,
+      fetch,
+      config.expectedCollectorId,
+    ),
   };
 }
 
@@ -87,6 +97,7 @@ export async function createMercadoPagoCheckout(input: {
       "O checkout público permanece desativado.",
     );
   }
+  await assertConfiguredRailwayDatabase();
   if (!(await paymentsSchemaAvailable(database))) {
     throw new CheckoutOperationError(
       "CONFIGURATION_ERROR",
@@ -128,6 +139,14 @@ export async function createMercadoPagoCheckout(input: {
     throw new CheckoutOperationError(
       "INVALID_INPUT",
       "A cotação de frete está vencida ou próxima do vencimento.",
+    );
+  }
+  try {
+    await provider.assertSeller();
+  } catch {
+    throw new CheckoutOperationError(
+      "PAYMENT_UNAVAILABLE",
+      "Não foi possível verificar a conta do Mercado Pago para este checkout.",
     );
   }
   const orderInput = {
@@ -172,44 +191,47 @@ export async function createMercadoPagoCheckout(input: {
     amountInCents: order.totalAmountInCents,
     expiresAt: order.reservationExpiresAt,
   });
-  if (attempt.preferenceId && attempt.checkoutUrl) {
-    return {
-      orderId: order.id,
-      preferenceId: attempt.preferenceId,
-      checkoutUrl: attempt.checkoutUrl,
-      idempotent: true,
-    };
-  }
   try {
-    const recovered = await provider.findPreferenceByExternalReference(
-      order.id,
-    );
     const preference =
-      recovered ??
-      (await provider.createPreference({
-        orderId: order.id,
-        paymentAttemptId: attempt.id,
-        idempotencyKey: parsed.data.idempotencyKey,
-        payerEmail: input.customerEmail,
-        items: order.items.map((item) => ({
-          id: item.variationId,
-          title: item.productName,
-          quantity: item.quantity,
-          unitPriceInCents: item.unitPriceInCents,
-        })),
-        shippingAmountInCents: order.shippingAmountInCents ?? 0,
-        expiresAt: order.reservationExpiresAt,
-        returnBaseUrl: config.returnBaseUrl,
-      }));
-    await completePaymentPreference(database, attempt.id, preference);
+      attempt.preferenceId && attempt.checkoutUrl
+        ? {
+            id: attempt.preferenceId,
+            checkoutUrl: attempt.checkoutUrl,
+            idempotent: true,
+          }
+        : await prepareMercadoPagoPreference(database, provider, {
+            orderId: order.id,
+            paymentAttemptId: attempt.id,
+            idempotencyKey: parsed.data.idempotencyKey,
+            payerEmail: input.customerEmail,
+            items: order.items.map((item) => ({
+              id: item.variationId,
+              title: item.productName,
+              quantity: item.quantity,
+              unitPriceInCents: item.unitPriceInCents,
+            })),
+            shippingAmountInCents: order.shippingAmountInCents ?? 0,
+            expiresAt: order.reservationExpiresAt,
+            returnBaseUrl: config.returnBaseUrl,
+          });
+    const confirmed =
+      config.environment === "test" && preference.idempotent
+        ? await provider.findPreferenceByExternalReference(order.id, attempt.id)
+        : preference;
+    const checkoutUrl = mercadoPagoCheckoutUrl(confirmed?.checkoutUrl);
+    if (!checkoutUrl || confirmed?.id !== preference.id) {
+      throw new CheckoutOperationError(
+        "PAYMENT_UNAVAILABLE",
+        "O link do checkout diverge do ambiente configurado.",
+      );
+    }
     return {
       orderId: order.id,
       preferenceId: preference.id,
-      checkoutUrl: preference.checkoutUrl,
-      idempotent: Boolean(recovered),
+      checkoutUrl,
+      idempotent: preference.idempotent,
     };
   } catch {
-    await failPaymentPreference(database, attempt.id, "PROVIDER_UNAVAILABLE");
     throw new CheckoutOperationError(
       "PAYMENT_UNAVAILABLE",
       "Não foi possível preparar o checkout agora.",
@@ -224,6 +246,7 @@ export async function processMercadoPagoWebhook(input: {
   payloadSha256: string;
 }) {
   const { config, provider } = client();
+  await assertConfiguredRailwayDatabase();
   const event = await beginWebhookEvent(database, input);
   if (
     event.duplicate &&
@@ -251,6 +274,7 @@ export async function processMercadoPagoWebhook(input: {
     });
   };
   try {
+    await provider.assertSeller();
     const payment = await provider.getPayment(input.notification.resourceId);
     observedPayment = payment;
     if (!isOrderId(payment.externalReference)) {
@@ -280,6 +304,7 @@ export async function processMercadoPagoWebhook(input: {
       return { duplicate: false };
     }
     if (
+      attempt.environment !== config.environment ||
       !verifiedPaymentMatchesExpectations({
         payment,
         notification: input.notification,

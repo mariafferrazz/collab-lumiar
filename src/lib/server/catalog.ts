@@ -139,26 +139,38 @@ async function localDatabase() {
   return database;
 }
 
+async function persistedDatabase() {
+  if (resolvePublicCatalogSource(process.env) !== "persisted-railway") {
+    return localDatabase();
+  }
+  await connection();
+  const { assertConfiguredRailwayDatabase, database } = await import(
+    "@/lib/server/database"
+  );
+  await assertConfiguredRailwayDatabase();
+  return database;
+}
+
 export const publicCatalog = {
   source: () => resolvePublicCatalogSource(process.env),
   listProducts: async (artistId?: string) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return listDemoProducts(artistId);
     }
-    return listPersistedProductListings(await localDatabase(), artistId);
+    return listPersistedProductListings(await persistedDatabase(), artistId);
   },
   searchProducts: async (input: PublicProductSearchInput) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return searchDemoProducts(input);
     }
-    return searchPersistedProductListings(await localDatabase(), input);
+    return searchPersistedProductListings(await persistedDatabase(), input);
   },
   productBySlug: async (slug: string) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return getDemoProductBySlug(slug);
     }
     const product = await getPersistedProductListingBySlug(
-      await localDatabase(),
+      await persistedDatabase(),
       slug,
     );
     return product && withGenteDeMadeiraPresentation(product);
@@ -168,7 +180,7 @@ export const publicCatalog = {
       return getDemoCommerceProductsByIds(productIds);
     }
     return getPersistedPublicCommerceProductsByIds(
-      await localDatabase(),
+      await persistedDatabase(),
       productIds,
     );
   },
@@ -177,7 +189,7 @@ export const publicCatalog = {
       return searchDemoArtists(input);
     }
     const result = await searchPersistedActiveArtists(
-      await localDatabase(),
+      await persistedDatabase(),
       input,
     );
     return {
@@ -190,7 +202,7 @@ export const publicCatalog = {
       return getDemoArtistBySegment(segment);
     }
     const artist = await getPersistedActiveArtistBySegment(
-      await localDatabase(),
+      await persistedDatabase(),
       segment,
     );
     return artist && withArtistPresentation(await withElisaPhoto(artist));
@@ -199,13 +211,13 @@ export const publicCatalog = {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return listDemoCategories();
     }
-    return listPersistedVisibleCategories(await localDatabase());
+    return listPersistedVisibleCategories(await persistedDatabase());
   },
   categoryBySlug: async (slug: string) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
       return getDemoCategoryBySlug(slug);
     }
-    return getPersistedVisibleCategoryBySlug(await localDatabase(), slug);
+    return getPersistedVisibleCategoryBySlug(await persistedDatabase(), slug);
   },
 };
 

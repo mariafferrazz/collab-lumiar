@@ -2,7 +2,10 @@ import "server-only";
 
 import { Resend } from "resend";
 
-import { WHATSAPP_PAYMENT_NOTIFICATION_KINDS } from "@/db/schema/enums";
+import {
+  TIKTOK_NOTIFICATION_KINDS,
+  WHATSAPP_PAYMENT_NOTIFICATION_KINDS,
+} from "@/db/schema/enums";
 import { ADMINISTRATIVE_NOTIFICATION_KINDS } from "@/lib/notifications/administrative-email";
 import { processTransactionalEmailQueue } from "@/lib/notifications/processor";
 import {
@@ -13,7 +16,11 @@ import {
   reconcileMissingWhatsAppNotifications,
   whatsAppNotificationsSchemaAvailable,
 } from "@/lib/notifications/repository";
-import { buildAdministrativeEmail } from "@/lib/notifications/templates";
+import {
+  buildAdministrativeEmail,
+  buildTikTokAdministrativeEmail,
+} from "@/lib/notifications/templates";
+import { tiktokNotificationSchemaAvailable } from "@/lib/notifications/tiktok";
 import { createResendTransactionalEmailTransport } from "@/lib/notifications/transport";
 import { createWhatsAppPaymentSender } from "@/lib/notifications/whatsapp";
 import {
@@ -21,6 +28,7 @@ import {
   readAdministrativeWhatsAppConfiguration,
 } from "@/lib/server/administrative-notification-settings";
 import { database } from "@/lib/server/database";
+import { isTikTokShopAuthorizationEnabled } from "@/lib/server/tiktok-shop/authorization-settings";
 
 export const transactionalNotificationService = {
   async orderStates(orderId: string) {
@@ -42,6 +50,12 @@ export const transactionalNotificationService = {
       return { available: false as const, configured: false as const };
     }
     const result = { available: true as const, configured: true as const };
+    const tiktokKinds =
+      configuration &&
+      isTikTokShopAuthorizationEnabled() &&
+      (await tiktokNotificationSchemaAvailable(database))
+        ? TIKTOK_NOTIFICATION_KINDS
+        : [];
     const emailResult = configuration && {
       recovered: await reconcileMissingTransactionalEmails(
         database,
@@ -51,9 +65,13 @@ export const transactionalNotificationService = {
         queue: createTransactionalEmailQueue(
           database,
           configuration.trustedOrigin,
-          ADMINISTRATIVE_NOTIFICATION_KINDS,
+          [...ADMINISTRATIVE_NOTIFICATION_KINDS, ...tiktokKinds],
+          true,
         ),
-        prepareMessage: (job) => buildAdministrativeEmail(job, configuration),
+        prepareMessage: (job) =>
+          "channel" in job
+            ? buildTikTokAdministrativeEmail(job, configuration)
+            : buildAdministrativeEmail(job, configuration),
         transport: createResendTransactionalEmailTransport({
           configuration,
           client: new Resend(configuration.apiKey),

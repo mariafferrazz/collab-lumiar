@@ -126,18 +126,59 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Existe uma única conta recebedora. O cliente paga 100% à conta comercial; o
   gateway nunca divide a cobrança entre proprietária, organizadora e artistas.
-- Para novos pedidos, preserve o valor-base devido ao artista. O preço da
-  mercadoria é o valor-base acrescido de 40%, com frete cotado e cobrado à parte.
-- Deduza da margem de 40% taxas do vendedor, retenções, tributos adicionais
-  apurados e despesas da loja aplicáveis, uma vez por encargo. Confira o
-  líquido recebido separadamente. A margem restante é dividida igualmente.
-  Registre eventual centavo indivisível como resíduo auditável.
+- A regra vigente da COLLAB usa o preço-base acrescido de 60% para a
+  mercadoria, com frete cotado e cobrado à parte. Do preço final da
+  mercadoria, destine 60% ao artista, 20% à desenvolvedora e 20% à
+  organizadora, antes dos encargos.
+- Preserve os 60% do artista. Taxas, retenções, tributos e outros encargos
+  comprovados atinentes à venda reduzem somente os 40% das gestoras, em
+  partes iguais. Use o líquido efetivamente liquidado e deduza apenas
+  encargos adicionais fora do extrato, uma vez por encargo. Registre
+  o centavo indivisível como resíduo auditável.
 - Mantenha pendente a apuração tributária sem evidência. Encaminhe margem
   insuficiente, divergência ou reembolso à conciliação manual. Preserve os
   snapshots e repasses legados e a versão financeira de cada pedido.
+- Aplique a regra atual às novas precificações do site e do TikTok. No site,
+  valide um cenário `collab-pricing-v3` para novos pedidos. Conclua pedidos
+  antigos pela versão registrada na venda. Revise as apurações TikTok
+  anteriores pela regra atual, preservando o histórico.
 - Previsão não equivale a venda, recebimento, saldo disponível ou repasse.
   Antes de automatizar valores definitivos, exija configuração e validação
   humana das regras comerciais, tributárias e de fechamento.
+
+## Integração multicanal com o TikTok Shop
+
+- Integre o TikTok Shop ao e-commerce existente. Preserve as funcionalidades
+  atuais e evolua a arquitetura em uso, com PostgreSQL na Railway, dashboard
+  administrativo, serviços, filas persistentes e notificações.
+- Mantenha o Mercado Pago responsável pelos pagamentos do site e o Melhor Envio
+  pela logística do site. Use os provedores autorizados pelo TikTok Shop para
+  os pagamentos e a logística dos pedidos desse canal.
+- Centralize catálogo, SKUs, estoque, pedidos e financeiro no PostgreSQL.
+  Reutilize tabelas, serviços e componentes existentes sempre que atendam ao
+  fluxo multicanal. Preserve a regra financeira central da COLLAB.
+- Garanta idempotência em eventos, comandos e tentativas repetidas. Preserve a
+  atomicidade nas operações de estoque, pedidos e financeiro e aplique os
+  controles de segurança do projeto.
+- Use exclusivamente os contratos oficiais das APIs. Confirme os endpoints,
+  as versões e as permissões na documentação oficial aplicável ao canal.
+  Nunca invente endpoints ou permissões.
+- Não execute alterações em produção. Mantenha credenciais no servidor e fora
+  do Git, dos logs e das respostas públicas.
+
+### Uso de recursos e acompanhamento
+
+- Inspecione somente os arquivos relevantes à etapa. Aproveite auditorias já
+  realizadas e releia arquivos apenas quando necessário.
+- Evite refatorações fora do escopo, documentação redundante e instalação de
+  dependências desnecessárias.
+- Execute testes direcionados às alterações de cada etapa. Reserve as suítes
+  completas para marcos de integração.
+- Trabalhe somente na etapa solicitada. Aguarde orientação antes de avançar.
+- Mantenha um único arquivo de progresso conciso para a integração, com as
+  decisões, as etapas concluídas e as pendências.
+- Entregue respostas objetivas com as alterações, os testes, as pendências e
+  a próxima etapa.
 
 ## Qualidade e entrega
 

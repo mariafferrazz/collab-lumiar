@@ -29,6 +29,23 @@ export interface MigrationExecutionOptions {
   raise: (code: string, message: string, cause?: unknown) => never;
 }
 
+export async function tryAcquireMigrationLock(
+  transaction: TransactionSql,
+): Promise<boolean> {
+  const [row] = await transaction<{ acquired: boolean }[]>`
+    SELECT pg_try_advisory_xact_lock(${ADVISORY_LOCK_KEYS[0]}, ${ADVISORY_LOCK_KEYS[1]}) AS acquired
+  `;
+  return row?.acquired === true;
+}
+
+export function readMigrationLedger(transaction: TransactionSql) {
+  return transaction<LedgerRow[]>`
+    SELECT migration_id, btrim(checksum_sha256) AS checksum_sha256
+    FROM collab_schema_migrations
+    ORDER BY migration_id
+  `;
+}
+
 async function createAndReadLedger(
   transaction: TransactionSql,
 ): Promise<LedgerRow[]> {
@@ -45,13 +62,7 @@ async function createAndReadLedger(
     )
   `);
 
-  return transaction<LedgerRow[]>`
-    SELECT
-      migration_id,
-      btrim(checksum_sha256) AS checksum_sha256
-    FROM collab_schema_migrations
-    ORDER BY migration_id
-  `;
+  return readMigrationLedger(transaction);
 }
 
 export async function executeVerifiedMigrations(

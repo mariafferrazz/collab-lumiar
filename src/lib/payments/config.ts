@@ -1,3 +1,5 @@
+import { RAILWAY_HOMOLOGATION_ENVIRONMENT } from "@/lib/catalog/source-config";
+import { resolveCommerceProviderMode } from "@/lib/commerce/provider-environment";
 import type { MercadoPagoEnvironment } from "@/lib/payments/types";
 
 export class MercadoPagoConfigurationError extends Error {
@@ -64,10 +66,7 @@ export function resolveMercadoPagoConfiguration(
       "MERCADO_PAGO_ENVIRONMENT deve ser test ou production.",
     );
   }
-  if (
-    (selected === "production" && environment.NODE_ENV !== "production") ||
-    (selected === "test" && environment.NODE_ENV === "production")
-  ) {
+  if (selected !== resolveCommerceProviderMode(environment)) {
     throw new MercadoPagoConfigurationError(
       "O ambiente do Mercado Pago não corresponde ao ambiente da aplicação.",
     );
@@ -81,14 +80,30 @@ export function resolveMercadoPagoConfiguration(
       "O identificador da conta recebedora é inválido.",
     );
   }
+  const accessToken = required(environment, "MERCADO_PAGO_ACCESS_TOKEN");
+  if (selected === "production" && /^TEST-/iu.test(accessToken)) {
+    throw new MercadoPagoConfigurationError(
+      "O Mercado Pago de produção exige uma credencial de produção.",
+    );
+  }
+  const returnBaseUrl = secureBaseUrl(
+    required(environment, "MERCADO_PAGO_RETURN_BASE_URL"),
+  );
+  if (
+    environment.RAILWAY_ENVIRONMENT_NAME?.trim() ===
+      RAILWAY_HOMOLOGATION_ENVIRONMENT &&
+    returnBaseUrl !== secureBaseUrl(required(environment, "BETTER_AUTH_URL"))
+  ) {
+    throw new MercadoPagoConfigurationError(
+      "O retorno do Mercado Pago precisa usar a origem HTTPS da homologação.",
+    );
+  }
   return {
     environment: selected,
-    accessToken: required(environment, "MERCADO_PAGO_ACCESS_TOKEN"),
+    accessToken,
     webhookSecret: required(environment, "MERCADO_PAGO_WEBHOOK_SECRET"),
     expectedCollectorId,
-    returnBaseUrl: secureBaseUrl(
-      required(environment, "MERCADO_PAGO_RETURN_BASE_URL"),
-    ),
+    returnBaseUrl,
     checkoutEnabled:
       environment.MERCADO_PAGO_CHECKOUT_ENABLED?.trim() === "true",
   };

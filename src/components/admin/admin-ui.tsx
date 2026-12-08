@@ -1,5 +1,46 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { SalesChannel } from "@/lib/orders/channel-routing";
+
+const salesChannels = [
+  { value: null, label: "Todos os canais" },
+  { value: "site", label: "Site COLLAB" },
+  { value: "tiktok_shop", label: "TikTok Shop" },
+] as const;
+
+export function AdminChannelFilter({
+  basePath,
+  channel,
+  filters = {},
+}: {
+  basePath: string;
+  channel: SalesChannel | null;
+  filters?: Record<string, string | string[] | undefined>;
+}) {
+  return (
+    <nav aria-label="Canal de venda" className="flex flex-wrap gap-2">
+      {salesChannels.map(({ value, label }) => {
+        const query = new URLSearchParams();
+        for (const [key, item] of Object.entries(filters)) {
+          if (typeof item === "string" && item) query.set(key, item);
+        }
+        if (value) query.set("canal", value);
+        return (
+          <Link
+            key={value ?? "all"}
+            aria-current={channel === value ? "page" : undefined}
+            className={
+              channel === value ? "button-primary" : "button-secondary"
+            }
+            href={query.size ? `${basePath}?${query}` : basePath}
+          >
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 export interface AdminBreadcrumbItem {
   label: string;
@@ -80,8 +121,10 @@ export function AdminMetricCard({
 
 export function AdminStatusBadge({
   status,
+  label,
 }: {
   status: "active" | "inactive" | "draft" | "published" | "archived" | "empty";
+  label?: string;
 }) {
   const labels = {
     active: "Ativo",
@@ -102,7 +145,7 @@ export function AdminStatusBadge({
     <span
       className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${styles}`}
     >
-      {labels[status]}
+      {label ?? labels[status]}
     </span>
   );
 }

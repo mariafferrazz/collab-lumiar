@@ -91,7 +91,7 @@ const administrativeInput = {
   from: "COLLAB <notificacoes@envios.example.invalid>",
   apiKey: "fixture-not-a-real-key",
   baseURL: "https://collab.example.invalid",
-  replyTo: "loja@example.test",
+  replyTo: "loja.fixture@gmail.com",
   recipientOne: "primeira@example.invalid",
   recipientTwo: "segunda@example.invalid",
 };
@@ -104,7 +104,7 @@ test("envio administrativo exige ativação explícita e endereços válidos e d
     { recipientTwo: " PRIMEIRA@example.invalid " },
     { recipientTwo: "inválido" },
     { replyTo: undefined },
-    { from: `COLLAB <fixture@${"gmail.com"}>` },
+    { from: "COLLAB <loja.fixture@gmail.com >" },
     { from: "onboarding@resend.dev" },
     { baseURL: "http://collab.example.invalid" },
   ]) {

@@ -3,7 +3,10 @@ import test from "node:test";
 import { drizzle } from "drizzle-orm/postgres-js";
 import type { Sql } from "postgres";
 import * as schema from "@/db/schema";
-import { NET_MARGIN_CALCULATION_VERSION } from "@/lib/financial/calculation";
+import {
+  CURRENT_PRICING_VERSION,
+  NET_MARGIN_CALCULATION_VERSION,
+} from "@/lib/financial/calculation";
 import {
   reconcileFinancialSnapshot,
   recordFinancialPayout,
@@ -152,13 +155,15 @@ function priceRows(version: string, scenario: Row = {}) {
   };
 }
 
-test("aprova preço v2 fixo mesmo com taxas e tributos pendentes", async () => {
-  const { database, writes, reads } = simulatedFinance(priceRows(current));
+test("aprova o preço v3 mesmo com taxas e tributos pendentes", async () => {
+  const { database, writes, reads } = simulatedFinance(
+    priceRows(CURRENT_PRICING_VERSION),
+  );
   await validateProductPricingScenario(database, "scenario", "admin");
   const priceWrite = writes.find(({ query }) =>
     query.startsWith('update "products"'),
   );
-  assert.equal(priceWrite?.params[0], 14_000);
+  assert.equal(priceWrite?.params[0], 16_000);
   assert.ok(
     writes.some(
       ({ query, params }) =>
@@ -173,8 +178,9 @@ test("aprova preço v2 fixo mesmo com taxas e tributos pendentes", async () => {
 test("rascunho legado, cenário fora do padrão e regra inválida ficam sem escrita", async () => {
   for (const [version, scenario] of [
     [legacy, {}],
-    [current, { is_default: false }],
-    [current, { payment_fee_rule_id: "rule-not-approved" }],
+    [current, {}],
+    [CURRENT_PRICING_VERSION, { is_default: false }],
+    [CURRENT_PRICING_VERSION, { payment_fee_rule_id: "rule-not-approved" }],
   ] as const) {
     const { database, writes } = simulatedFinance(priceRows(version, scenario));
     await assert.rejects(

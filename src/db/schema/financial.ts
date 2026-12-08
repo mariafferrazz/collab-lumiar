@@ -254,7 +254,7 @@ export const productPricingScenarios = pgTable(
     ),
     check(
       "product_pricing_scenarios_validation_complete",
-      sql`${table.status} <> 'validated' OR (${table.calculationResidualInCents} IS NOT NULL AND ${table.finalMerchandisePriceInCents} IS NOT NULL AND ${table.validatedByUserId} IS NOT NULL AND ${table.validatedAt} IS NOT NULL AND (${table.calculationVersion} = 'collab-pricing-v2' OR (${table.paymentFeeRuleId} IS NOT NULL AND ${table.taxRuleId} IS NOT NULL AND ${table.expectedPaymentFeeInCents} IS NOT NULL AND ${table.expectedTaxInCents} IS NOT NULL)))`,
+      sql`${table.status} <> 'validated' OR (${table.calculationResidualInCents} IS NOT NULL AND ${table.finalMerchandisePriceInCents} IS NOT NULL AND ${table.validatedByUserId} IS NOT NULL AND ${table.validatedAt} IS NOT NULL AND (${table.calculationVersion} IN ('collab-pricing-v2', 'collab-pricing-v3') OR (${table.paymentFeeRuleId} IS NOT NULL AND ${table.taxRuleId} IS NOT NULL AND ${table.expectedPaymentFeeInCents} IS NOT NULL AND ${table.expectedTaxInCents} IS NOT NULL)))`,
     ),
     uniqueIndex("product_pricing_scenarios_default_cost_unique")
       .on(table.costId, table.calculationVersion)

@@ -40,7 +40,10 @@ function paginate<T>(
 
 function demoImage(image: { src: string; alt: string; position?: string }) {
   return {
-    src: isSafePublicImageReference(image.src) ? image.src : null,
+    src:
+      !isDemoShowcase && isSafePublicImageReference(image.src)
+        ? image.src
+        : null,
     alt: image.alt,
     ...(image.position ? { position: image.position } : {}),
   };

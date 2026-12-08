@@ -24,6 +24,10 @@ import {
   VariationForm,
 } from "@/components/admin/product-dependent-forms";
 import { isUuid } from "@/lib/admin/validation";
+import {
+  CURRENT_PRICING_VERSION,
+  calculateCollabArtistShare,
+} from "@/lib/financial/calculation";
 import { formatPrice } from "@/lib/format";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
@@ -74,6 +78,12 @@ export default async function ProductDetailPage({
               href={`/admin/produtos/${id}/preview`}
             >
               Ver prévia privada
+            </Link>
+            <Link
+              className="button-secondary"
+              href={`/admin/tiktok-shop/catalogo/${id}`}
+            >
+              TikTok Shop
             </Link>
             <Link
               className="button-primary"
@@ -172,50 +182,73 @@ export default async function ProductDetailPage({
         </div>
         {scenarios.length ? (
           <div className="mt-6 grid gap-3 border-t border-brand/10 pt-6">
-            {scenarios.map(({ scenario, cost }) => (
-              <article
-                className="rounded-xl border border-brand/10 bg-background p-4"
-                key={scenario.id}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <strong>
-                      {cost.variationId ? "Variação" : "Produto"} ·{" "}
-                      {scenario.paymentMethod}
-                    </strong>
-                    <p className="mt-1 text-xs text-muted">
-                      Artista {formatPrice(cost.artistCostInCents)} · adicional{" "}
-                      {formatPrice(cost.commercialAdditionInCents)} ·
-                      proprietária {formatPrice(cost.ownerShareInCents)} ·
-                      organizadora {formatPrice(cost.organizerShareInCents)}
-                    </p>
-                    <p className="mt-1 text-xs text-muted">
-                      Encargos{" "}
-                      {scenario.expectedPaymentFeeInCents === null ||
-                      scenario.expectedTaxInCents === null
-                        ? "Pendente"
-                        : formatPrice(
-                            scenario.expectedPaymentFeeInCents +
-                              scenario.expectedTaxInCents,
-                          )}{" "}
-                      · preço calculado{" "}
-                      {formatPrice(scenario.finalMerchandisePriceInCents ?? 0)}{" "}
-                      · {scenario.status}
-                    </p>
+            {scenarios.map(({ scenario, cost }) => {
+              const currentRule =
+                scenario.calculationVersion === CURRENT_PRICING_VERSION;
+              const price = scenario.finalMerchandisePriceInCents ?? 0;
+              const artistShare = currentRule
+                ? calculateCollabArtistShare(price)
+                : cost.artistCostInCents;
+              const management = price - artistShare;
+              const grossPartyShare = Math.floor(management / 2);
+              return (
+                <article
+                  className="rounded-xl border border-brand/10 bg-background p-4"
+                  key={scenario.id}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <strong>
+                        {cost.variationId ? "Variação" : "Produto"} ·{" "}
+                        {scenario.paymentMethod}
+                      </strong>
+                      <p className="mt-1 text-xs text-muted">
+                        Artista {formatPrice(artistShare)} ·{" "}
+                        {currentRule ? "desenvolvedora" : "proprietária"}{" "}
+                        {formatPrice(
+                          currentRule
+                            ? grossPartyShare
+                            : cost.ownerShareInCents,
+                        )}{" "}
+                        · organizadora{" "}
+                        {formatPrice(
+                          currentRule
+                            ? grossPartyShare
+                            : cost.organizerShareInCents,
+                        )}
+                        {currentRule ? " · antes dos encargos" : ""}
+                      </p>
+                      <p className="mt-1 text-xs text-muted">
+                        Encargos{" "}
+                        {scenario.expectedPaymentFeeInCents === null ||
+                        scenario.expectedTaxInCents === null
+                          ? "Pendente"
+                          : formatPrice(
+                              scenario.expectedPaymentFeeInCents +
+                                scenario.expectedTaxInCents,
+                            )}{" "}
+                        · preço calculado{" "}
+                        {formatPrice(
+                          scenario.finalMerchandisePriceInCents ?? 0,
+                        )}{" "}
+                        · {scenario.status}
+                      </p>
+                    </div>
+                    {scenario.status === "pending_validation" &&
+                    scenario.isDefault &&
+                    currentRule ? (
+                      <AdminMutationForm
+                        action={validateProductPricingScenarioAction}
+                        confirmMessage="Validar este cenário e sincronizar o preço do catálogo? A versão financeira se tornará imutável."
+                        fields={{ id: scenario.id }}
+                        label="Validar preço"
+                        tone="primary"
+                      />
+                    ) : null}
                   </div>
-                  {scenario.status === "pending_validation" &&
-                  scenario.isDefault ? (
-                    <AdminMutationForm
-                      action={validateProductPricingScenarioAction}
-                      confirmMessage="Validar este cenário e sincronizar o preço do catálogo? A versão financeira se tornará imutável."
-                      fields={{ id: scenario.id }}
-                      label="Validar preço"
-                      tone="primary"
-                    />
-                  ) : null}
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         ) : (
           <p className="mt-5 rounded-xl border border-dashed border-brand/20 p-4 text-sm text-muted">

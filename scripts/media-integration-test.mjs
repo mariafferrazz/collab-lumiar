@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import {
   DeleteObjectCommand,
@@ -51,17 +52,46 @@ function findAvailablePort() {
   });
 }
 
-async function waitForBucket(client) {
-  for (const delay of [0, 500, 1000, 1500, 2500, 4000, 6000, 8000]) {
-    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+async function waitForBucket(client, phase) {
+  const deadline = performance.now() + 60_000;
+  let lastStatus;
+  for (
+    let remaining = deadline - performance.now();
+    remaining > 0;
+    remaining = deadline - performance.now()
+  ) {
     try {
-      await client.send(new HeadBucketCommand({ Bucket: "collab-media-test" }));
+      await client.send(
+        new HeadBucketCommand({ Bucket: "collab-media-test" }),
+        {
+          abortSignal: AbortSignal.timeout(
+            Math.max(1, Math.min(3_000, Math.floor(remaining))),
+          ),
+        },
+      );
       return;
-    } catch {
-      // O processo Java pode estar ativo antes de o endpoint S3 responder.
+    } catch (error) {
+      lastStatus = error.$metadata?.httpStatusCode;
+      if (
+        lastStatus >= 400 &&
+        lastStatus < 500 &&
+        ![408, 429].includes(lastStatus)
+      ) {
+        throw new Error(
+          `O bucket S3 descartável respondeu HTTP ${lastStatus} durante ${phase}.`,
+        );
+      }
+      // O contêiner pode estar ativo antes de o Java servir a API do bucket.
+      const timeLeft = deadline - performance.now();
+      if (timeLeft > 0) await delay(Math.min(1_000, timeLeft));
     }
   }
-  throw new Error("O S3 descartável não ficou pronto.");
+  const detail = lastStatus
+    ? `última resposta HTTP ${lastStatus}`
+    : "sem resposta HTTP do bucket";
+  throw new Error(
+    `O S3 descartável não ficou pronto em 60 s após ${phase} (${detail}).`,
+  );
 }
 
 function resolvePublishedPort(environment) {
@@ -96,7 +126,7 @@ async function main() {
     const start = dockerCompose(["up", "--detach", "--wait"], environment);
     if (start.status !== 0) throw new Error("O S3 descartável não iniciou.");
     const publishedPort = resolvePublishedPort(environment);
-    client = new S3Client({
+    const clientOptions = {
       endpoint: `http://127.0.0.1:${publishedPort}`,
       region: "us-east-1",
       forcePathStyle: true,
@@ -105,8 +135,9 @@ async function main() {
         secretAccessKey: randomBytes(48).toString("base64url"),
       },
       maxAttempts: 1,
-    });
-    await waitForBucket(client);
+    };
+    client = new S3Client(clientOptions);
+    await waitForBucket(client, "a inicialização");
     await client.send(
       new PutObjectCommand({
         Bucket: "collab-media-test",
@@ -123,9 +154,11 @@ async function main() {
       throw new Error("A leitura S3 não corresponde ao upload.");
     }
 
+    client.destroy();
     const restart = dockerCompose(["restart", "s3mock-test"], environment);
     if (restart.status !== 0) throw new Error("O reinício S3 falhou.");
-    await waitForBucket(client);
+    client = new S3Client(clientOptions);
+    await waitForBucket(client, "o reinício");
     const restored = await client.send(
       new GetObjectCommand({ Bucket: "collab-media-test", Key: key }),
     );

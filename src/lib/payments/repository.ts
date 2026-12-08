@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type * as schema from "@/db/schema";
@@ -14,6 +14,7 @@ import {
   paymentStatusEvents,
   paymentWebhookEvents,
 } from "@/db/schema/payments";
+import { orderChannelForBuyer } from "@/lib/orders/channel-routing";
 import type {
   MercadoPagoEnvironment,
   MercadoPagoPreference,
@@ -49,6 +50,8 @@ export type PaymentAttemptRecord = {
   amountInCents: number;
   expiresAt: Date;
 };
+
+const preferenceRequestStarted = "PREFERENCE_REQUEST_STARTED";
 
 export async function paymentsSchemaAvailable(
   database: PaymentDatabase,
@@ -101,6 +104,7 @@ export async function beginPaymentAttempt(
     const order = orderRows[0];
     if (
       !order ||
+      orderChannelForBuyer(order.customerUserId) !== "site" ||
       order.customerUserId !== input.customerUserId ||
       order.status !== "awaiting_payment" ||
       order.totalAmountInCents !== input.amountInCents ||
@@ -123,6 +127,7 @@ export async function beginPaymentAttempt(
         amountInCents: paymentAttempts.amountInCents,
         expiresAt: paymentAttempts.expiresAt,
         requestSha256: paymentAttempts.requestSha256,
+        failureCode: paymentAttempts.failureCode,
       })
       .from(paymentAttempts)
       .where(eq(paymentAttempts.idempotencyKey, input.idempotencyKey))
@@ -141,11 +146,28 @@ export async function beginPaymentAttempt(
       if (existing.status === "failed") {
         await transaction
           .update(paymentAttempts)
-          .set({ status: "creating_preference", failureCode: null })
+          .set({
+            status: "creating_preference",
+            failureCode:
+              existing.failureCode === "PROVIDER_UNAVAILABLE"
+                ? preferenceRequestStarted
+                : null,
+          })
           .where(eq(paymentAttempts.id, existing.id));
         return { ...existing, status: "creating_preference" };
       }
       return existing;
+    }
+    const [previous] = await transaction.execute(sql`
+      SELECT id FROM payment_attempts WHERE order_id = ${input.orderId}
+        AND (preference_id IS NOT NULL OR failure_code IN (${preferenceRequestStarted}, 'PROVIDER_UNAVAILABLE'))
+      LIMIT 1
+    `);
+    if (previous) {
+      throw new PaymentOperationError(
+        "CONFLICT",
+        "O pedido já tem uma preferência ou uma tentativa em conciliação.",
+      );
     }
     const created = await transaction
       .insert(paymentAttempts)
@@ -176,6 +198,32 @@ export async function beginPaymentAttempt(
   });
 }
 
+export async function claimMercadoPagoPreference(
+  database: PaymentDatabase,
+  orderId: string,
+  attemptId: string,
+): Promise<boolean> {
+  // Commit the marker before the provider call so a worker crash cannot
+  // authorize a second POST. A retry can still recover by external reference.
+  const [claimed] = await database
+    .update(paymentAttempts)
+    .set({ failureCode: preferenceRequestStarted })
+    .where(
+      and(
+        eq(paymentAttempts.id, attemptId),
+        eq(paymentAttempts.orderId, orderId),
+        eq(paymentAttempts.status, "creating_preference"),
+        isNull(paymentAttempts.failureCode),
+        sql`EXISTS (
+        SELECT 1 FROM orders o WHERE o.id = ${orderId} AND o.customer_user_id IS NOT NULL
+          AND o.status = 'awaiting_payment' AND o.reservation_expires_at > clock_timestamp()
+      )`,
+      ),
+    )
+    .returning({ id: paymentAttempts.id });
+  return Boolean(claimed);
+}
+
 export async function completePaymentPreference(
   database: PaymentDatabase,
   attemptId: string,
@@ -197,6 +245,12 @@ export async function completePaymentPreference(
     )
     .returning({ id: paymentAttempts.id });
   if (!updated[0]) {
+    const [existing] = await database
+      .select({ preferenceId: paymentAttempts.preferenceId })
+      .from(paymentAttempts)
+      .where(eq(paymentAttempts.id, attemptId))
+      .limit(1);
+    if (existing?.preferenceId === preference.id) return;
     throw new PaymentOperationError(
       "CONFLICT",
       "A tentativa de pagamento foi alterada por outra operação.",
@@ -320,7 +374,13 @@ export async function findPaymentAttemptForOrder(
       expiresAt: paymentAttempts.expiresAt,
     })
     .from(paymentAttempts)
-    .where(eq(paymentAttempts.orderId, orderId))
+    .innerJoin(orders, eq(orders.id, paymentAttempts.orderId))
+    .where(
+      and(
+        eq(paymentAttempts.orderId, orderId),
+        isNotNull(orders.customerUserId),
+      ),
+    )
     .orderBy(desc(paymentAttempts.createdAt))
     .limit(1);
   return rows[0] ?? null;
@@ -330,7 +390,7 @@ export async function findPaymentAttemptByReference(
   database: PaymentDatabase,
   orderId: string,
   attemptId: string,
-): Promise<PaymentAttemptRecord | null> {
+): Promise<(PaymentAttemptRecord & { environment: string }) | null> {
   const rows = await database
     .select({
       id: paymentAttempts.id,
@@ -338,14 +398,17 @@ export async function findPaymentAttemptByReference(
       status: paymentAttempts.status,
       preferenceId: paymentAttempts.preferenceId,
       checkoutUrl: paymentAttempts.checkoutUrl,
+      environment: paymentAttempts.environment,
       amountInCents: paymentAttempts.amountInCents,
       expiresAt: paymentAttempts.expiresAt,
     })
     .from(paymentAttempts)
+    .innerJoin(orders, eq(orders.id, paymentAttempts.orderId))
     .where(
       and(
         eq(paymentAttempts.id, attemptId),
         eq(paymentAttempts.orderId, orderId),
+        isNotNull(orders.customerUserId),
       ),
     )
     .limit(1);

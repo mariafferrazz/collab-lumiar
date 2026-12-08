@@ -6,10 +6,7 @@ import {
   MercadoPagoConfigurationError,
   resolveMercadoPagoConfiguration,
 } from "@/lib/payments/config";
-import {
-  MercadoPagoApiError,
-  MercadoPagoClient,
-} from "@/lib/payments/mercado-pago-client";
+import { MercadoPagoClient } from "@/lib/payments/mercado-pago-client";
 import {
   isLatePayment,
   validateCheckoutPreparation,
@@ -89,6 +86,52 @@ test("configuração mantém checkout desativado e separa teste de produção", 
   );
 });
 
+test("runtime otimizado permite apenas o modo comercial do ambiente Railway verificado", () => {
+  const homologation = {
+    NODE_ENV: "production",
+    RAILWAY_ENVIRONMENT_NAME: "homologacao",
+    CATALOG_DATA_SOURCE: "persisted-railway",
+    COLLAB_RAILWAY_DATABASE_MARKER: "COLLAB_RAILWAY_HOMOLOGACAO_FIXTURE",
+    BETTER_AUTH_URL: "https://homolog.example.invalid",
+    MERCADO_PAGO_ENVIRONMENT: "test",
+    MERCADO_PAGO_ACCESS_TOKEN: "APP_USR-fixture",
+    MERCADO_PAGO_WEBHOOK_SECRET: "fixture-secret",
+    MERCADO_PAGO_COLLECTOR_ID: "12345",
+    MERCADO_PAGO_RETURN_BASE_URL: "https://homolog.example.invalid",
+  };
+  assert.equal(
+    resolveMercadoPagoConfiguration(homologation).environment,
+    "test",
+  );
+  for (const invalid of [
+    { RAILWAY_ENVIRONMENT_NAME: "production" },
+    { COLLAB_RAILWAY_DATABASE_MARKER: "COLLAB_RAILWAY_PRODUCTION" },
+    { CATALOG_DATA_SOURCE: "demo" },
+    { MERCADO_PAGO_ENVIRONMENT: "production" },
+    { MERCADO_PAGO_RETURN_BASE_URL: "https://producao.example.invalid" },
+  ]) {
+    assert.throws(
+      () => resolveMercadoPagoConfiguration({ ...homologation, ...invalid }),
+      MercadoPagoConfigurationError,
+    );
+  }
+  const live = {
+    ...homologation,
+    RAILWAY_ENVIRONMENT_NAME: "production",
+    COLLAB_RAILWAY_DATABASE_MARKER: "COLLAB_RAILWAY_PRODUCTION",
+    MERCADO_PAGO_ENVIRONMENT: "production",
+  };
+  assert.equal(resolveMercadoPagoConfiguration(live).environment, "production");
+  assert.throws(
+    () =>
+      resolveMercadoPagoConfiguration({
+        ...live,
+        MERCADO_PAGO_ACCESS_TOKEN: "TEST-fixture",
+      }),
+    MercadoPagoConfigurationError,
+  );
+});
+
 test("entrada pública ignora preço, frete e total enviados pelo navegador", () => {
   const parsed = validateCheckoutPreparation({
     addressId,
@@ -137,8 +180,8 @@ test("criação da preferência envia itens, frete e URLs validados sem dados de
       observedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return Response.json({
         id: "preference-1",
-        sandbox_init_point:
-          "https://sandbox.mercadopago.com.br/checkout/v1/redirect?pref_id=preference-1",
+        init_point:
+          "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=preference-1",
       });
     },
   );
@@ -160,21 +203,75 @@ test("criação da preferência envia itens, frete e URLs validados sem dados de
     "https://loja.example.invalid/api/webhooks/mercado-pago",
   );
   assert.equal("card" in (observedBody ?? {}), false);
+  assert.equal("payer" in (observedBody ?? {}), false);
   assert.equal(preference.id, "preference-1");
 });
 
-test("adaptador rejeita URL de checkout fora do domínio oficial", async () => {
-  const client = new MercadoPagoClient("test", "private-token", async () =>
-    Response.json({
-      id: "preference-1",
-      sandbox_init_point: "https://malicious.example/checkout",
-    }),
+test("adaptador rejeita link legado, domínio externo e recebedor divergente", async () => {
+  const official = "https://www.mercadopago.com.br/checkout/fixture";
+  for (const payload of [
+    {
+      sandbox_init_point: "https://sandbox.mercadopago.com.br/checkout/fixture",
+      collector_id: 12345,
+    },
+    { init_point: "https://malicious.example/checkout", collector_id: 12345 },
+    { init_point: official, collector_id: 67890 },
+  ]) {
+    const client = new MercadoPagoClient(
+      "test",
+      "private-token",
+      async () => Response.json({ id: "preference-1", ...payload }),
+      "12345",
+    );
+    await assert.rejects(client.createPreference(checkoutInput()), {
+      code: "INVALID_RESPONSE",
+    });
+  }
+});
+
+test("confere ID e tipo da conta antes de operar com token APP_USR", async () => {
+  let body: { id: number; tags?: string[] } = {
+    id: 12345,
+    tags: ["test_user"],
+  };
+  const identify: typeof fetch = async (input, init) => {
+    assert.equal(String(input), "https://api.mercadolibre.com/users/me");
+    assert.equal(
+      new Headers(init?.headers).get("authorization"),
+      "Bearer APP_USR-fixture",
+    );
+    assert.equal(init?.redirect, "error");
+    return Response.json(body);
+  };
+  const testSeller = new MercadoPagoClient(
+    "test",
+    "APP_USR-fixture",
+    identify,
+    "12345",
   );
-  await assert.rejects(
-    client.createPreference(checkoutInput()),
-    (error: unknown) =>
-      error instanceof MercadoPagoApiError && error.code === "INVALID_RESPONSE",
+  const liveSeller = new MercadoPagoClient(
+    "production",
+    "APP_USR-fixture",
+    identify,
+    "12345",
   );
+  await testSeller.assertSeller();
+  await assert.rejects(liveSeller.assertSeller(), {
+    code: "AUTHENTICATION_ERROR",
+  });
+  body = { id: 12345, tags: ["normal"] };
+  await liveSeller.assertSeller();
+  await assert.rejects(testSeller.assertSeller(), {
+    code: "AUTHENTICATION_ERROR",
+  });
+  body = { id: 67890, tags: ["test_user"] };
+  await assert.rejects(testSeller.assertSeller(), {
+    code: "AUTHENTICATION_ERROR",
+  });
+  body = { id: 12345 };
+  await assert.rejects(liveSeller.assertSeller(), {
+    code: "AUTHENTICATION_ERROR",
+  });
 });
 
 test("consulta normaliza estados oficiais sem confiar no webhook", async () => {

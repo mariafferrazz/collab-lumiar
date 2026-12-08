@@ -22,6 +22,9 @@ export interface OrderSummary {
   reservationExpiresAt: Date | null;
   createdAt: Date;
   payment?: PaymentDisplay | null;
+  channel?: "site" | "tiktok_shop";
+  externalOrderId?: string;
+  externalStatus?: string;
 }
 
 export interface OrderItemSnapshot {
@@ -35,9 +38,9 @@ export interface OrderItemSnapshot {
   quantity: number;
   unitPriceInCents: number;
   subtotalInCents: number;
-  financialPolicyCode: string;
-  financialPolicyVersion: number;
-  financialCalculationVersion: string;
+  financialPolicyCode: string | null;
+  financialPolicyVersion: number | null;
+  financialCalculationVersion: string | null;
 }
 
 export interface OrderStatusEvent {
@@ -49,23 +52,35 @@ export interface OrderStatusEvent {
 }
 
 export interface OrderDetail extends OrderSummary {
-  recipientName: string;
-  postalCode: string;
-  street: string;
-  number: string;
+  recipientName: string | null;
+  postalCode: string | null;
+  street: string | null;
+  number: string | null;
   complement: string | null;
-  neighborhood: string;
-  city: string;
-  stateCode: string;
+  neighborhood: string | null;
+  city: string | null;
+  stateCode: string | null;
   countryCode: string;
   items: OrderItemSnapshot[];
   history: OrderStatusEvent[];
 }
 
 export interface AdminOrderSummary extends OrderSummary {
-  customerName: string;
-  customerEmail: string;
+  customerName: string | null;
+  customerEmail: string | null;
 }
+
+export const TIKTOK_ORDER_STATUS_LABELS: Record<string, string> = {
+  UNPAID: "Aguardando pagamento",
+  ON_HOLD: "Em espera no TikTok",
+  AWAITING_SHIPMENT: "Aguardando envio",
+  PARTIALLY_SHIPPING: "Envio parcial",
+  AWAITING_COLLECTION: "Aguardando coleta",
+  IN_TRANSIT: "Em trânsito",
+  DELIVERED: "Entregue",
+  COMPLETED: "Concluído",
+  CANCELLED: "Cancelado",
+};
 
 export interface OrderCreationResult {
   orderId: string;

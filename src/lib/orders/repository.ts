@@ -1,6 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import type * as schema from "@/db/schema";
@@ -22,7 +32,12 @@ import {
   orders,
   stockReservations,
 } from "@/db/schema/orders";
-import { NET_MARGIN_CALCULATION_VERSION } from "@/lib/financial/calculation";
+import { salesChannelOrders } from "@/db/schema/sales-channels";
+import { CURRENT_PRICING_VERSION } from "@/lib/financial/calculation";
+import {
+  orderChannelForBuyer,
+  type SalesChannel,
+} from "@/lib/orders/channel-routing";
 import {
   type AdminOrderSummary,
   type OrderCreationResult,
@@ -229,10 +244,7 @@ async function readOrderableItem(
           : eq(productFinancialCosts.variationId, candidate.variationId),
         eq(productPricingScenarios.status, "validated"),
         eq(productPricingScenarios.isDefault, true),
-        eq(
-          productPricingScenarios.calculationVersion,
-          NET_MARGIN_CALCULATION_VERSION,
-        ),
+        eq(productPricingScenarios.calculationVersion, CURRENT_PRICING_VERSION),
       ),
     )
     .limit(1);
@@ -573,6 +585,7 @@ export async function expireOrderReservation(
       await lockKey(transaction, `order:${orderId}`);
       const rows = await transaction
         .select({
+          customerUserId: orders.customerUserId,
           status: orders.status,
           reservationExpiresAt: orders.reservationExpiresAt,
         })
@@ -582,6 +595,12 @@ export async function expireOrderReservation(
       const current = rows[0];
       if (!current) {
         throw new OrderOperationError("NOT_FOUND", "Pedido não encontrado.");
+      }
+      if (!current.customerUserId) {
+        throw new OrderOperationError(
+          "INVALID_STATUS",
+          "A reserva é gerenciada pelo TikTok Shop.",
+        );
       }
       if (current.status === "expired") return;
       if (
@@ -622,13 +641,22 @@ export async function advanceAdminOrderStatus(
     return await database.transaction(async (transaction) => {
       await lockKey(transaction, `order:${orderId}`);
       const rows = await transaction
-        .select({ status: orders.status })
+        .select({
+          status: orders.status,
+          customerUserId: orders.customerUserId,
+        })
         .from(orders)
         .where(eq(orders.id, orderId))
         .limit(1);
       const current = rows[0];
       if (!current) {
         throw new OrderOperationError("NOT_FOUND", "Pedido não encontrado.");
+      }
+      if (!current.customerUserId) {
+        throw new OrderOperationError(
+          "INVALID_STATUS",
+          "O envio é gerenciado pelo TikTok Shop.",
+        );
       }
       if (current.status === nextStatus) return { changed: false };
       if (current.status !== expectedCurrent[nextStatus]) {
@@ -701,7 +729,7 @@ export async function confirmOrderPayment(
         .where(eq(orders.id, orderId))
         .limit(1);
       const current = rows[0];
-      if (!current) {
+      if (!current?.customerUserId) {
         throw new OrderOperationError("NOT_FOUND", "Pedido não encontrado.");
       }
       const existingOrderId = await readExistingIdempotency(transaction, {
@@ -778,27 +806,102 @@ export async function listCustomerOrders(
   }));
 }
 
+async function marketplaceOrderDetails(
+  database: OrderDatabase,
+  orderIds: string[],
+) {
+  if (!orderIds.length)
+    return new Map<
+      string,
+      { externalOrderId: string; externalStatus?: string }
+    >();
+  const rows = await database
+    .select({
+      orderId: salesChannelOrders.orderId,
+      externalOrderId: salesChannelOrders.externalOrderId,
+      externalStatus: sql<
+        string | null
+      >`${salesChannelOrders}."external_status"`,
+    })
+    .from(salesChannelOrders)
+    .where(inArray(salesChannelOrders.orderId, orderIds));
+  return new Map(
+    rows.map((row) => [
+      row.orderId,
+      {
+        externalOrderId: row.externalOrderId,
+        externalStatus: row.externalStatus ?? undefined,
+      },
+    ]),
+  );
+}
+
 export async function listAdminOrders(
   database: OrderDatabase,
+  channel?: SalesChannel | null,
 ): Promise<AdminOrderSummary[]> {
   const rows = await database
     .select({
       ...orderSummarySelection,
+      customerUserId: orders.customerUserId,
       customerName: user.name,
       customerEmail: user.email,
     })
     .from(orders)
-    .innerJoin(user, eq(orders.customerUserId, user.id))
+    .leftJoin(user, eq(orders.customerUserId, user.id))
+    .where(
+      channel === "site"
+        ? isNotNull(orders.customerUserId)
+        : channel === "tiktok_shop"
+          ? isNull(orders.customerUserId)
+          : undefined,
+    )
     .orderBy(desc(orders.createdAt), desc(orders.id))
     .limit(200);
-  const payments = await paymentDisplaysByOrderIds(
-    database,
-    rows.map(({ id }) => id),
-  );
-  return rows.map((order) => ({
+  const [payments, marketplace] = await Promise.all([
+    paymentDisplaysByOrderIds(
+      database,
+      rows.filter(({ customerUserId }) => customerUserId).map(({ id }) => id),
+    ),
+    marketplaceOrderDetails(
+      database,
+      rows.filter(({ customerUserId }) => !customerUserId).map(({ id }) => id),
+    ),
+  ]);
+  return rows.map(({ customerUserId, ...order }) => ({
     ...order,
+    ...marketplace.get(order.id),
+    channel: orderChannelForBuyer(customerUserId),
     payment: payments.get(order.id) ?? null,
   }));
+}
+
+export async function listTikTokOrderImportIssues(
+  database: OrderDatabase,
+  shop?: { environment: string; externalShopId: string } | null,
+) {
+  const [schema] = await database.execute<{ ready: boolean }>(sql`
+    SELECT to_regclass('public.sales_channel_orders') IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'sales_channel_orders' AND column_name = 'import_error'
+      ) AS ready
+  `);
+  if (!schema?.ready) return [];
+  return database.execute<{
+    connection_id: string;
+    external_order_id: string;
+    import_error: string;
+    can_retry: boolean;
+  }>(sql`
+    SELECT o.connection_id, o.external_order_id, o.import_error,
+      (c.status = 'active' AND o.import_claim_id IS NULL AND o.webhook_updated_at IS NOT NULL) AS can_retry
+    FROM sales_channel_orders o
+    JOIN sales_channel_connections c ON c.id = o.connection_id AND c.channel_code = 'tiktok_shop'
+    WHERE o.import_error IS NOT NULL
+      ${shop ? sql`AND c.environment = ${shop.environment} AND c.external_shop_id = ${shop.externalShopId}` : sql.empty()}
+    ORDER BY o.import_requested_at DESC, o.external_order_id LIMIT 20
+  `);
 }
 
 async function readOrderDetail(
@@ -809,6 +912,7 @@ async function readOrderDetail(
   const rows = await database
     .select({
       ...orderSummarySelection,
+      customerUserId: orders.customerUserId,
       recipientName: orders.recipientName,
       postalCode: orders.postalCode,
       street: orders.street,
@@ -827,8 +931,8 @@ async function readOrderDetail(
       ),
     )
     .limit(1);
-  const order = rows[0];
-  if (!order) return null;
+  if (!rows[0]) return null;
+  const { customerUserId: localBuyer, ...order } = rows[0];
   const [items, history] = await Promise.all([
     database
       .select({
@@ -861,10 +965,29 @@ async function readOrderDetail(
       .where(eq(orderStatusHistory.orderId, orderId))
       .orderBy(asc(orderStatusHistory.createdAt), asc(orderStatusHistory.id)),
   ]);
+  if (!localBuyer) {
+    const marketplace = (
+      await marketplaceOrderDetails(database, [orderId])
+    ).get(orderId);
+    return {
+      ...order,
+      ...marketplace,
+      items,
+      history,
+      channel: "tiktok_shop",
+      payment: null,
+    };
+  }
   const payment = (await paymentDisplaysByOrderIds(database, [orderId])).get(
     orderId,
   );
-  return { ...order, items, history, payment: payment ?? null };
+  return {
+    ...order,
+    items,
+    history,
+    channel: "site",
+    payment: payment ?? null,
+  };
 }
 
 export function getCustomerOrder(
