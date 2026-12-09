@@ -420,26 +420,27 @@ manifesto do PostgreSQL aprovado. Consulte o
 
 ### Scripts
 
-| Comando                          | Finalidade                                         |
-| -------------------------------- | -------------------------------------------------- |
-| `npm run dev`                    | inicia só o Next.js; exige ambiente configurado    |
-| `npm run lint`                   | valida estilo e problemas estáticos                |
-| `npm run typecheck`              | verifica tipos em saída isolada do servidor        |
-| `npm test`                       | executa os testes locais                           |
-| `npm run build`                  | produz build isolado do `.next` de desenvolvimento |
-| `npm run test:integration:db`    | cria PostgreSQL 18 descartável e testa migrations  |
-| `npm run test:integration:media` | testa S3 descartável e persistência após restart   |
-| `npm run db:check`               | executa somente `SELECT 1` pelo túnel development  |
-| `npm run db:migrations:check`    | confere manifesto e checksums sem conectar         |
-| `npm run db:migrations:plan`     | simula offline o plano da migration                |
-| `npm run db:migrate:homologacao -- --dry-run` | confere o PostgreSQL privado, o ledger e as pendências de homologação |
-| `npm run local:setup`            | prepara PostgreSQL 18 persistente e migrations     |
-| `npm run local:admin:create`     | provisiona uma única conta ADMIN local             |
-| `npm run local:start`            | inicia ou reconhece a única instância gerenciada   |
-| `npm run local:stop`             | encerra site e banco local; preserva os volumes    |
-| `npm run local:status`           | identifica site, processo, porta e Compose         |
-| `npm run local:recover`          | arquiva controles obsoletos somente quando seguro  |
-| `npm run local:verify`           | audita banco, ledger e ADMIN somente em leitura    |
+| Comando                                       | Finalidade                                                                                                                                           |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                 | inicia só o Next.js; exige ambiente configurado                                                                                                      |
+| `npm run lint`                                | valida estilo e problemas estáticos                                                                                                                  |
+| `npm run typecheck`                           | verifica tipos em saída isolada do servidor                                                                                                          |
+| `npm test`                                    | executa os testes locais                                                                                                                             |
+| `npm run build`                               | produz build isolado do `.next` de desenvolvimento                                                                                                   |
+| `npm run test:integration:db`                 | cria PostgreSQL 18 descartável e testa migrations                                                                                                    |
+| `npm run test:integration:media`              | testa S3 descartável e persistência após restart                                                                                                     |
+| `npm run db:check`                            | executa somente `SELECT 1` pelo túnel development                                                                                                    |
+| `npm run db:migrations:check`                 | confere manifesto e checksums sem conectar                                                                                                           |
+| `npm run db:migrations:plan`                  | simula offline o plano da migration                                                                                                                  |
+| `npm run db:migrate:homologacao -- --dry-run` | confere o PostgreSQL privado, o ledger e as pendências de homologação                                                                                |
+| `npm run local:setup`                         | prepara PostgreSQL 18 persistente e migrations                                                                                                       |
+| `npm run local:admin:create`                  | provisiona uma única conta ADMIN local                                                                                                               |
+| `npm run homologacao:admin:create -- --apply` | cria a primeira conta ADMIN no banco de homologação vazio. [Procedimento de operador](docs/homologacao-railway.md#sequência-operacional-autorizável) |
+| `npm run local:start`                         | inicia ou reconhece a única instância gerenciada                                                                                                     |
+| `npm run local:stop`                          | encerra site e banco local; preserva os volumes                                                                                                      |
+| `npm run local:status`                        | identifica site, processo, porta e Compose                                                                                                           |
+| `npm run local:recover`                       | arquiva controles obsoletos somente quando seguro                                                                                                    |
+| `npm run local:verify`                        | audita banco, ledger e ADMIN somente em leitura                                                                                                      |
 
 Os comandos de aplicação de migration possuem proteções adicionais e não fazem
 parte da rotina normal de desenvolvimento.

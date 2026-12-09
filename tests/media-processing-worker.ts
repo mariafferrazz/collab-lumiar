@@ -5,6 +5,7 @@ import sharp from "sharp";
 
 import { MEDIA_MAX_FILE_BYTES, MediaOperationError } from "@/lib/media/types";
 import { validateAndProcessMedia } from "@/lib/server/media/processing";
+import { assertMediaStorageReady } from "@/lib/server/media/storage";
 
 const productTarget = {
   type: "product" as const,
@@ -24,6 +25,23 @@ async function fixture(format: "jpeg" | "png" | "webp") {
 }
 
 describe("processamento seguro de mídia", () => {
+  it("recusa S3 remoto inseguro antes de enviar uma requisição", async () => {
+    const original = process.env;
+    process.env = {
+      ...original,
+      MEDIA_STORAGE_MODE: "railway-s3",
+      MEDIA_S3_FORCE_PATH_STYLE: "false",
+      MEDIA_S3_ENDPOINT: "http://bucket.example.invalid",
+    };
+    try {
+      await assert.rejects(assertMediaStorageReady(), {
+        code: "STORAGE_TARGET_REJECTED",
+      });
+    } finally {
+      process.env = original;
+    }
+  });
+
   for (const format of ["jpeg", "png", "webp"] as const) {
     it(`aceita ${format}, remove metadados e gera variantes`, async () => {
       const bytes = await fixture(format);

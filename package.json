@@ -24,6 +24,7 @@
     "local:verify": "tsx scripts/verify-local-admin-readonly.ts",
     "local:reset": "tsx scripts/local-admin.ts reset",
     "local:admin:create": "tsx scripts/provision-local-admin.ts",
+    "homologacao:admin:create": "node --conditions=react-server --import tsx scripts/provision-homologation-admin.ts",
     "perf:benchmark": "node scripts/performance-benchmark.mjs",
     "perf:browser": "node scripts/performance-browser.mjs",
     "perf:bundle-report": "node scripts/performance-build-report.mjs",

@@ -1,6 +1,11 @@
 # Modelo financeiro da COLLAB LUMIAR
 
-## Regra vigente para novos pedidos
+Para novos pedidos nos dois canais, a regra vigente é `collab-pricing-v3`,
+definida na seção **Regra financeira central** de [AGENTS.md](../AGENTS.md).
+Os exemplos de 40% e divisão 50/50 abaixo documentam versões legadas.
+Pedidos anteriores mantêm a versão e os snapshots registrados na venda.
+
+## Regra legada para pedidos com snapshot v2
 
 A regra `collab-pricing-v2` fixa a mercadoria no valor-base do artista
 acrescido de 40%. A cotação do Melhor Envio compõe o total separadamente.

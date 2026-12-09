@@ -1,222 +1,455 @@
-# Homologação da COLLAB na Railway
+# Etapa 10.24 · Release de homologação da COLLAB na Railway
 
-Plano local da Etapa 2.16.1. Referência verificada no Git local de
-`mariafferrazz/collab-lumiar`, branch `main`, SHA
-`b16daf7b6715811a4ddba7ae35da0dbbf49a04ab`. O estado do banco de homologação
-será descoberto no preflight autorizado. A validação anterior de `0000–0008`
-em PostgreSQL descartável serve como referência técnica.
+O SHA publicado `38ee34c79c71ce0986f51dc94a4737938776caed` é a base da branch
+`release/railway-homologacao`. A Etapa 10.25 consolida as correções locais das
+etapas 10.23 e 10.24 nesta branch. A publicação requer aprovação do seu SHA.
+A existência e o estado dos recursos remotos abaixo foram informados pela
+operadora. Esta etapa valida o candidato e a configuração localmente.
 
-## Arquitetura mínima
+## Arquitetura e evidências
 
-- Ambiente dedicado de homologação, com um serviço web Next.js, PostgreSQL 18
-  privado e bucket S3 compatível privado e exclusivo. Separe volumes, bancos,
-  usuários, políticas de acesso, credenciais e backups de todos os demais
-  ambientes. A aplicação deve receber somente a conexão interna desse banco.
-- Use uma URL HTTPS canônica exclusiva. Restrinja o acesso aos revisores
-  autorizados na borda e mantenha as verificações de sessão e papel do Better
-  Auth. Planeje a exceção de healthcheck apenas para a rota de liveness, se
-  necessária. Use `X-Robots-Tag: noindex` no host de homologação se a borda
-  oferecer esse controle e preserve o `noindex` e os avisos das páginas legais.
-- Comece com `CATALOG_DATA_SOURCE` em modo `demo`. A vitrine já identifica
-  suas peças demonstrativas. Confirme os avisos nas telas e use registros
-  explicitamente marcados como teste no painel. Cadastros feitos no banco
-  de homologação ficam acessíveis no ADMIN e na prévia privada de rascunho.
-  A vitrine demonstrativa continuará a usar suas próprias fixtures.
-- Fixe o artefato ou a origem de cada release por SHA. Desabilite autodeploy
-  e use uma publicação manual. Guarde o SHA, a identificação do artefato e
-  a revisão da configuração usada em cada publicação.
+| Ambiente operacional | Finalidade                                                              |
+| -------------------- | ----------------------------------------------------------------------- |
+| `development`        | Desenvolvimento e testes técnicos, com recursos e credenciais próprios. |
+| `homologacao`        | Staging definitivo para validação funcional e de integrações.           |
+| `production`         | Operação comercial real, isolada.                                       |
 
-## Build, inicialização e configuração
+O ambiente legado `staging` (`b4805e2a-a53c-4968-9e96-6490671f2f00`) foi
+excluído na Etapa 10.25. O inventário foi revalidado no projeto
+`0609ea19-1bcd-418e-8491-1864d27d11a7` antes da única operação de exclusão.
+O staging tinha zero serviços, bancos, volumes, buckets, domínios, variáveis
+compartilhadas e alterações pendentes. Não foram encontradas referências
+ativas nas configurações dos outros ambientes, nos workflows ou nas automações
+inspecionadas. O procedimento da vitrine temporária permanece como
+[registro histórico](publicacao-vitrine.md).
 
-Use Node.js **24**, já usado no CI, e o lockfile do repositório. A etapa de
-build precisa das dependências de desenvolvimento, incluindo TypeScript e
-Tailwind. Em uma futura janela autorizada, execute no serviço web:
+| Ambiente      | ID                                     | Antes (serviços, volumes, buckets) | Depois  |
+| ------------- | -------------------------------------- | ---------------------------------- | ------- |
+| `development` | `051966cd-8f03-44cf-a0ee-2645e6db76ab` | 1, 1, 0                            | 1, 1, 0 |
+| `homologacao` | `73671de3-f464-4470-b377-7a99fe161ccd` | 4, 1, 1                            | 4, 1, 1 |
+| `production`  | `7438b82c-ea33-49a2-8086-28651e15065d` | 1, 1, 0                            | 1, 1, 0 |
+| `staging`     | `b4805e2a-a53c-4968-9e96-6490671f2f00` | 0, 0, 0                            | Ausente |
+
+A CLI Railway 5.74.1 retornou o ID autorizado ao excluir o ambiente.
+A conferência posterior retornou somente os três ambientes operacionais. IDs
+e inventários dos serviços, deployments, volumes, buckets e variáveis
+compartilhadas dos ambientes mantidos coincidiram com o inventário anterior.
+O `collab-migrator` foi preservado. [Operação oficial](https://docs.railway.com/cli/environment)
+
+| Recurso existente | Identidade e uso                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Projeto COLLAB    | `0609ea19-1bcd-418e-8491-1864d27d11a7`.                                                                                               |
+| Homologação       | `73671de3-f464-4470-b377-7a99fe161ccd`.                                                                                               |
+| `Postgres-wbHa`   | PostgreSQL 18.7, host privado `postgres-wbha.railway.internal:5432`, banco `railway`, marcador `COLLAB_RAILWAY_HOMOLOGACAO_73671DE3`. |
+| `collab-web`      | Next.js em `https://collab-web-homologacao.up.railway.app`, sem deploy confirmado nesta etapa.                                        |
+| `collab-worker`   | Fila de avisos e processamento TikTok, sem deploy confirmado nesta etapa.                                                             |
+| `collab-migrator` | Serviço temporário. O contêiner atual usa o SHA anterior ao novo provisionador.                                                       |
+| `collab-media`    | Bucket privado existente. Use o nome S3 efetivo da variável `BUCKET`, que pode incluir sufixo.                                        |
+
+Conforme evidência fornecida, as 23 migrações `0000–0022` estão registradas,
+com zero pendências, 63 tabelas, 2 views, 2 sequências e estrutura de estoque.
+Checksum do conjunto `0d4de1aeb79b42edc2a32e8f199812a038591d145bf18973166845d23bcd7b97`.
+Fingerprint `270620d3ddc815866739e6f50542625f1732d0fc194b9378fdcbcf878bf519e4`,
+medido com `collab_migrator_homologacao`. Backup custom, restauração comparada,
+ensaio e cópia externa verificada por SHA-256 já foram concluídos. Preserve
+suas evidências fora do Git. Não reaplique migrações nem modifique os SQL.
+Segundo a consulta SQL informada, a tabela de usuários da homologação está
+vazia. O provisionador confere essa condição novamente sob lock, na execução.
+Em caso de discrepância durante o preflight futuro, interrompa e use o
+[procedimento de operador](database-migrations.md#homologação--estado-confirmado).
+
+O modo `sslmode=require` garante criptografia. A validação do certificado
+exige `verify-full` com a autoridade certificadora compatível.
+
+O papel collab_app_homologacao lê o ledger e opera tabelas e sequências do
+negócio. DDL e gravação do ledger pertencem ao papel de migração. Web, Worker e
+ADMIN usam o papel da aplicação, com o mesmo banco e TLS. A conferência do
+fingerprint via `pg_control_system()` continua restrita ao operador de migrations.
+
+## Web e Worker
+
+Use Node.js 24 e `package-lock.json`. Em Railpack, fixe
+`RAILPACK_NODE_VERSION=24` e `RAILPACK_NODE_NPM_INSTALL="npm ci --include=dev"`.
+O `tsx` é dependência de runtime do projeto. Preserve `scripts/`, `src/` e
+`drizzle/` no artefato, além da saída do Next. Configure `COLLAB_NEXT_DIST_DIR=.next-performance-build`
+no build e no start. A Railway fornece `PORT`. O build usa as variáveis de
+configuração, mas não precisa alcançar o PostgreSQL. Forneça as mesmas variáveis
+de destino no runtime e preserve a guarda de banco privado. O catálogo usa
+`persisted-railway` e propaga erro de banco. Um catálogo vazio pode ser legítimo.
+[Node.js no Railpack](https://railpack.com/languages/node/)
+
+| Operação                          | Comando ou configuração                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Dependências                      | `npm ci --include=dev` para build, Worker e scripts de operador.                                                         |
+| Build Web                         | `npm run build`                                                                                                          |
+| Start Web                         | `npm run start -- --hostname 0.0.0.0`                                                                                    |
+| Liveness                          | `GET /politica-de-privacidade` com HTTP 200. Autorize a sondagem separadamente das restrições na borda.                  |
+| Worker pontual, após autorização  | `npm run notifications:process -- --tiktok-shop`                                                                         |
+| Worker contínuo, após autorização | `npm run notifications:process -- --tiktok-shop --watch`, uma réplica inicialmente.                                      |
+| Envio administrativo autorizado   | `npm run notifications:process -- --send --watch`, ou acrescente `--send` ao Worker TikTok se ele for o único remetente. |
+
+Com todas as flags desligadas, a Web tem o necessário para iniciar sem
+credenciais comerciais. O Worker encerra com sucesso antes de abrir uma conexão
+quando nenhuma tarefa é elegível. Mantenha a configuração do serviço e deixe a
+execução contínua para a ativação de uma fila autorizada. O loop usa o cliente
+PostgreSQL existente, tenta novamente após 60 s em falha de ciclo e reage a
+SIGTERM/SIGINT, terminando o ciclo em curso e fechando o pool. Use o tempo de
+encerramento da Railway compatível com os limites das tarefas. As filas
+persistentes usam reivindicação concorrente em PostgreSQL, idempotência,
+retomada de trabalhos e backoff por tarefa. Nunca habilite `--send` em dois
+serviços durante a homologação. [Fila existente](transactional-notifications.md)
+
+Build e start não executam migrações, provisionamento ou envios. O healthcheck
+só mede liveness. Valide HTTPS, banco com identidade correta, painel e bucket
+separadamente. `/api/local-health` é exclusivo da prévia em loopback. Mantenha
+autodeploy desabilitado e controle o acesso ao host de homologação na borda.
+Preserve os cookies `Secure`, `HttpOnly` e `SameSite=Lax` e os cabeçalhos
+encaminhados pela borda. [Healthchecks da Railway](https://docs.railway.com/deployments/healthchecks)
+
+Na leitura da Etapa 10.25, o `collab-web` tinha o domínio canônico, sem deploy
+nem fonte GitHub vinculada. As 20 comparações de configuração da Web passaram,
+incluindo as oito flags TikTok em `false`, os modos de teste e a origem HTTPS.
+A URL do banco correspondeu ao papel, host privado e parâmetro TLS esperados.
+Mercado Pago, Melhor Envio e TikTok não tinham os tokens ou segredo consultados.
+A configuração consultada não mostrava comandos explícitos de build/start nem
+healthcheck. Confira e aplique os valores da tabela somente na janela autorizada.
+
+## Variáveis por serviço e por fase
+
+`Inicial` significa primeiro deploy da Web. `Fase` significa que o valor será
+fornecido somente na operação autorizada. Nenhuma credencial real pertence
+ao release, ao navegador, ao histórico da CLI ou ao relatório.
+
+| Variável                                                                                                                                                                                                                                                            | Serviço                                               | Obrigatória                                   | Finalidade                                            | Estado esperado                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`, `NODE_ENV`, `COLLAB_NEXT_DIST_DIR`                                                                                                                                                                                                                          | Web                                                   | Inicial                                       | Porta, runtime e artefato                             | Porta Railway, `production`, `.next-performance-build`.                                                                                                              |
+| `RAILPACK_NODE_VERSION`, `RAILPACK_NODE_NPM_INSTALL`                                                                                                                                                                                                                | Web e Worker                                          | Quando usar Railpack                          | Runtime e instalação reproduzível                     | `24` e `npm ci --include=dev`.                                                                                                                                       |
+| `RAILWAY_PROJECT_ID`, `RAILWAY_ENVIRONMENT_ID`, `RAILWAY_ENVIRONMENT_NAME`                                                                                                                                                                                          | Web, Worker e operadores                              | Automática                                    | Identidade Railway                                    | IDs deste ambiente, nome `homologacao`.                                                                                                                              |
+| `CATALOG_DATA_SOURCE`, `COLLAB_RAILWAY_DATABASE_MARKER`                                                                                                                                                                                                             | Web e Worker, com marcador também no ADMIN e migrator | Inicial para Web e na fase do Worker          | Fonte e identidade do catálogo                        | `persisted-railway` e marcador acima.                                                                                                                                |
+| `DATABASE_URL`                                                                                                                                                                                                                                                      | Web, Worker e ADMIN                                   | Inicial para Web e na fase do Worker ou ADMIN | PostgreSQL da aplicação                               | Referência privada do ambiente, papel `collab_app_homologacao`, `sslmode=require` ou `verify-full` com CA compatível.                                                |
+| `DATABASE_ENVIRONMENT`                                                                                                                                                                                                                                              | Web/Worker                                            | Opcional                                      | Rótulo                                                | Pode permanecer ausente. Use somente rótulo do ambiente se necessário.                                                                                               |
+| `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`                                                                                                                                                                                                                             | Web e ADMIN, com URL também no Worker de avisos       | Inicial para Web e na fase dos operadores     | Origem, sessões e links                               | Origem canônica acima, segredo exclusivo existente de pelo menos 32 caracteres.                                                                                      |
+| `AUTH_PUBLIC_SIGNUP_ENABLED`, `AUTH_EMAIL_PROVIDER`                                                                                                                                                                                                                 | Web                                                   | Inicial                                       | Cadastro e entrega de e-mail                          | `false` e `disabled`.                                                                                                                                                |
+| `AUTH_EMAIL_FROM`, `RESEND_API_KEY`                                                                                                                                                                                                                                 | Web e/ou Worker                                       | Fase autorizada                               | Remetente verificado e transporte                     | Ausentes no primeiro deploy.                                                                                                                                         |
+| `COLLAB_HOMOLOGATION_ADMIN_APPROVED_EMAIL`                                                                                                                                                                                                                          | Operador ADMIN                                        | Fase ADMIN                                    | Vincula a criação à identidade autorizada             | E-mail aprovado disponível só na sessão privada.                                                                                                                     |
+| `MIGRATION_TARGET`, `COLLAB_HOMOLOGATION_DATABASE_URL`                                                                                                                                                                                                              | Migrator                                              | Outra janela de migração                      | Guarda e papel de manutenção                          | `railway-homologation` e URL do papel de migração. Fora da Web e do Worker.                                                                                          |
+| `COLLAB_HOMOLOGATION_DB_FINGERPRINT`, `COLLAB_HOMOLOGATION_BACKUP_EVIDENCE_PATH`, `COLLAB_HOMOLOGATION_MIGRATION_APPROVAL`                                                                                                                                          | Migrator                                              | Em aplicação futura                           | Confirmação vinculada ao alvo, evidência e pendências | Use somente em janela autorizada. Nenhuma aplicação pendente.                                                                                                        |
+| `MEDIA_STORAGE_MODE`, `MEDIA_S3_ENDPOINT`, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`                                                                                                                                                                                     | Web                                                   | Na validação S3, antes de liberar upload      | Modo remoto e destino do SDK                          | Use `railway-s3`, origem HTTPS, região do provedor e o `BUCKET` efetivo.                                                                                             |
+| `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, `MEDIA_S3_FORCE_PATH_STYLE`                                                                                                                                                                                 | Web                                                   | Na validação S3, antes de liberar upload      | Chaves e tipo de endereço                             | Referências do bucket da homologação. Use `false` para virtual-host, `true` somente se o bucket indicar path-style.                                                  |
+| `MERCADO_PAGO_CHECKOUT_ENABLED`, `MERCADO_PAGO_ENVIRONMENT`                                                                                                                                                                                                         | Web                                                   | Inicial                                       | Trava de checkout e modo                              | `false` e `test`.                                                                                                                                                    |
+| `MERCADO_PAGO_RETURN_BASE_URL`, `MERCADO_PAGO_COLLECTOR_ID`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET`                                                                                                                                             | Web                                                   | Fase MP                                       | Origem, vendedor, preferências e assinatura           | Ausentes inicialmente. Use app e vendedor de teste, origem igual a `BETTER_AUTH_URL`.                                                                                |
+| `MELHOR_ENVIO_ENVIRONMENT`                                                                                                                                                                                                                                          | Web                                                   | Inicial                                       | Alvo de cotação                                       | `sandbox`.                                                                                                                                                           |
+| `MELHOR_ENVIO_ORIGIN_POSTAL_CODE`, `MELHOR_ENVIO_APP_NAME`, `MELHOR_ENVIO_TECHNICAL_EMAIL`, `MELHOR_ENVIO_REDIRECT_URI`, `MELHOR_ENVIO_CLIENT_ID`, `MELHOR_ENVIO_CLIENT_SECRET`, `MELHOR_ENVIO_ACCESS_TOKEN`, `MELHOR_ENVIO_REFRESH_TOKEN`                          | Web                                                   | Fase Melhor Envio                             | Origem de frete e OAuth sandbox                       | Ausentes inicialmente. Use app exclusivo, escopo `shipping-calculate`. Use os campos OAuth conforme o fluxo. A renovação automática sem persistência está bloqueada. |
+| `TIKTOK_SHOP_ENVIRONMENT`                                                                                                                                                                                                                                           | Web e Worker                                          | Inicial                                       | Alvo marketplace                                      | `sandbox`.                                                                                                                                                           |
+| `TIKTOK_SHOP_ENABLED`, `TIKTOK_SHOP_PUBLISH_ENABLED`, `TIKTOK_SHOP_STOCK_SYNC_ENABLED`, `TIKTOK_SHOP_ORDER_IMPORT_ENABLED`, `TIKTOK_SHOP_AFTER_SALES_ENABLED`, `TIKTOK_SHOP_FINANCE_ENABLED`, `TIKTOK_SHOP_RECONCILIATION_ENABLED`, `TIKTOK_SHOP_LOGISTICS_ENABLED` | Web e Worker                                          | Inicial                                       | Autorização, escrita, sincronização e processamento   | Todos `false`.                                                                                                                                                       |
+| `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_SHOP_SERVICE_ID`, `TIKTOK_SHOP_SHOP_ID`, `TIKTOK_SHOP_REDIRECT_URI`, `TIKTOK_SHOP_CREDENTIALS_KEY`                                                                                                         | Web e Worker                                          | Fase TikTok                                   | Autorização e credenciais cifradas                    | Ausentes inicialmente. App oficial, Development Shop BR, callback HTTPS exato e chave independente.                                                                  |
+| `TIKTOK_SHOP_LOGISTICS_CONFIRMATION`, `TIKTOK_SHOP_MELHOR_ENVIO_AUTHORIZATION`                                                                                                                                                                                      | Web e Worker                                          | Fase logística                                | Evidência da modalidade e autorização específica      | Vazias até confirmação oficial.                                                                                                                                      |
+| `INSTAGRAM_USER_ID`, `INSTAGRAM_ACCESS_TOKEN`                                                                                                                                                                                                                       | Web                                                   | Fase Instagram                                | Leitura do perfil e mídia                             | Ausentes inicialmente. A Web mantém fallback editorial quando a integração está indisponível.                                                                        |
+| `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_REDIRECT_URI`, `INSTAGRAM_CREDENTIALS_FILE`                                                                                                                                                                  | Operador de autorização Instagram                     | Fase Instagram                                | Fluxo offline e gravação privada                      | Ausentes inicialmente. Arquivo privado do operador, fora do Git.                                                                                                     |
+| `ADMIN_NOTIFICATIONS_ENABLED`, `ADMIN_WHATSAPP_ENABLED`                                                                                                                                                                                                             | Worker                                                | Inicial                                       | Travas de envio                                       | `false`.                                                                                                                                                             |
+| `ADMIN_NOTIFICATIONS_FROM`, `ADMIN_NOTIFICATIONS_REPLY_TO`, `ADMIN_NOTIFICATIONS_RECIPIENT_1`, `ADMIN_NOTIFICATIONS_RECIPIENT_2`                                                                                                                                    | Worker                                                | Fase de avisos                                | Remetente e destinatários permitidos                  | Ausentes inicialmente. `REPLY_TO` é opcional.                                                                                                                        |
+| `ADMIN_WHATSAPP_ACCESS_TOKEN`, `ADMIN_WHATSAPP_PHONE_NUMBER_ID`, `ADMIN_WHATSAPP_API_VERSION`, `ADMIN_WHATSAPP_TEMPLATE_NAME`, `ADMIN_WHATSAPP_TEMPLATE_LANGUAGE`, `ADMIN_WHATSAPP_RECIPIENT_1`, `ADMIN_WHATSAPP_RECIPIENT_2`                                       | Worker                                                | Fase WhatsApp                                 | Conta, template aprovado e destinatários              | Ausentes inicialmente.                                                                                                                                               |
+
+As flags TikTok negam a operação por padrão e habilitam cada capacidade
+explicitamente. A flag do checkout é independente da autenticação de webhook.
+O primeiro deploy mantém webhooks comerciais desconfigurados nos provedores.
+Não há emissor fiscal ativo, split automático ou transferência de repasses.
+
+## Exercício futuro com o bucket existente
+
+Confira a aba **Credentials** de `collab-media` e use a origem base, região e
+nome S3 fornecidos. As credenciais devem ficar no servidor. A Railway usa
+virtual-host por padrão e pode indicar path-style para buckets legados.
+O código exige HTTPS no modo remoto e bloqueia loopback no modo persistido
+Railway. O bucket é privado e o original nunca recebe URL pública.
+[Railway Object Storage](https://docs.railway.com/storage-buckets) · [Controles da aplicação](media-storage.md)
+
+Antes do deploy da Web, autorize um teste pontual num terminal Linux privado
+do operador. Extraia o SHA publicado, execute `npm ci --include=dev` com Node.js
+24 e disponibilize as referências do bucket somente à sessão de teste.
+O comando abaixo
+gera PNG sintético com Sharp, confere o checksum da leitura assinada, recusa
+leitura anônima e remove apenas o objeto criado por ele. Falha de acesso,
+integridade ou limpeza impede o aceite do S3.
 
 ```sh
-npm ci --include=dev
-npm run build
-npm run start -- --hostname 0.0.0.0
+node --conditions=react-server --import tsx - <<'NODE'
+const { createHash, randomUUID } = require('node:crypto');
+const sharp = require('sharp');
+const storage = require('./src/lib/server/media/storage.ts');
+const key = `smoke-homologacao/${randomUUID()}.png`;
+(async () => {
+  await storage.assertMediaStorageReady();
+  const bytes = await sharp({create:{width:80,height:80,channels:3,background:'#886644'}}).png().toBuffer();
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const origin = new URL(process.env.MEDIA_S3_ENDPOINT);
+  const bucket = process.env.MEDIA_S3_BUCKET;
+  if (process.env.MEDIA_S3_FORCE_PATH_STYLE === 'true') origin.pathname = `/${bucket}/${key}`;
+  else { origin.hostname = `${bucket}.${origin.hostname}`; origin.pathname = `/${key}`; }
+  try {
+    await storage.putPrivateMediaObject({key, bytes, sha256, contentType:'image/png'});
+    await storage.getVerifiedPrivateMediaBytes(key, sha256);
+    const anonymous = await fetch(origin, {redirect:'error', signal:AbortSignal.timeout(10000)});
+    await anonymous.body?.cancel();
+    if (![403,404].includes(anonymous.status)) throw new Error('Acesso anônimo inesperado');
+  } finally {
+    await storage.removePrivateMediaObject(key);
+  }
+  try {
+    const object = await storage.getPrivateMediaObject(key);
+    object.Body?.destroy?.();
+    throw new Error('Objeto ainda legível');
+  } catch (error) {
+    if (error?.$metadata?.httpStatusCode !== 404) throw error;
+  }
+  console.log('S3 privado, integridade e remoção confirmados.');
+})().catch(() => { console.error('Teste S3 interrompido. Chave sintética para conferir limpeza:', key); process.exitCode = 1; });
+NODE
 ```
 
-`npm run build` usa `.next-performance-build` por padrão. Defina
-`COLLAB_NEXT_DIST_DIR` para esse diretório tanto no build quanto no start
-e inclua a saída no artefato. O Next usa a porta entregue por `PORT` em
-runtime. Use o modo otimizado do Next (`NODE_ENV` de produção). Garanta
-que as variáveis exigidas no build estejam disponíveis também em runtime.
-Build e start devem rodar somente a aplicação, sem comandos de migration,
-setup local, provisionamento de contas ou envio de e-mails.
+Depois da Web, use apenas um produto sintético em rascunho. Pelo ADMIN, envie
+PNG/JPEG/WebP estático, valide as variantes e confirme `404` na rota pública
+para o rascunho. Teste leitura privada após reinício do mesmo artefato Linux.
+Rejeite arquivo fora do limite ou com extensão/MIME incompatíveis. Remova o
+vínculo no ADMIN, registre os IDs criados pelo teste e respeite o estado
+`delete_pending` e a retenção. A limpeza física exige identificar os objetos
+sintéticos e verificar ausência de vínculo ou uso antes de apagar somente suas
+chaves. A conciliação automática de órfãos e exclusões permanece pendente.
 
-Configure o healthcheck HTTP em `GET /politica-de-privacidade`, com resposta
-200. Ele comprova que o Next responde. Valide separadamente o banco, a sessão e
-o bucket nos smoke tests. `/api/local-health` tem guarda de loopback e marcador
-do PostgreSQL local e retorna 404 fora desse contexto.
+## Inventário funcional
 
-| Uso                                         | Nomes                                                                                                                                                                                                                                                                  |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Serviço web e banco                         | `PORT`, `NODE_ENV`, `COLLAB_NEXT_DIST_DIR`, `DATABASE_URL`, `CATALOG_DATA_SOURCE`                                                                                                                                                                                      |
-| Rótulo de ambiente opcional                 | `DATABASE_ENVIRONMENT`                                                                                                                                                                                                                                                 |
-| Better Auth                                 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`                                                                                                                                                                                                                                |
-| Bloqueios a definir explicitamente          | `AUTH_PUBLIC_SIGNUP_ENABLED`, `AUTH_EMAIL_PROVIDER`, `MERCADO_PAGO_CHECKOUT_ENABLED`                                                                                                                                                                                   |
-| Bucket remoto privado                       | `MEDIA_STORAGE_MODE`, `MEDIA_S3_ENDPOINT`, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`, `MEDIA_S3_FORCE_PATH_STYLE`                                                                                                   |
-| Mercado Pago, manter sem configuração       | `MERCADO_PAGO_ENVIRONMENT`, `MERCADO_PAGO_RETURN_BASE_URL`, `MERCADO_PAGO_COLLECTOR_ID`, `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET`                                                                                                                    |
-| Melhor Envio, manter sem configuração       | `MELHOR_ENVIO_ENVIRONMENT`, `MELHOR_ENVIO_ORIGIN_POSTAL_CODE`, `MELHOR_ENVIO_APP_NAME`, `MELHOR_ENVIO_TECHNICAL_EMAIL`, `MELHOR_ENVIO_REDIRECT_URI`, `MELHOR_ENVIO_CLIENT_ID`, `MELHOR_ENVIO_CLIENT_SECRET`, `MELHOR_ENVIO_ACCESS_TOKEN`, `MELHOR_ENVIO_REFRESH_TOKEN` |
-| Resend e Instagram, manter sem configuração | `AUTH_EMAIL_FROM`, `RESEND_API_KEY`, `INSTAGRAM_USER_ID`, `INSTAGRAM_ACCESS_TOKEN`                                                                                                                                                                                     |
+Estados nesta entrega `Validado`, `Aguardando homologação externa`, `Parcial`,
+`Bloqueado por dependência externa` ou `Não implementado`. A validação funcional
+citada usa os cenários do repositório e as evidências registradas no resultado
+da Etapa 10.24. Mocks de testes não equivalem a aceite dos provedores.
 
-Mantenha os valores privados no gerenciador do serviço web, com segredos
-exclusivos e sem referências a variáveis de outro ambiente. `DATABASE_ENVIRONMENT`
-é um rótulo e a identidade do banco exige verificação independente. Reserve
-variáveis de runners, evidências e credenciais de DDL para o processo de
-operação autorizado, fora do serviço web. Use uma credencial de aplicação
-com acesso aos dados necessários, sem propriedade do schema nem permissões
-de DDL, e credenciais distintas para o operador de migrations.
+| Módulo                                                        | Estado                            | Evidência e dependência                                                                                                                                           |
+| ------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home e vitrine demonstrativa                                  | Validado                          | Next.js, pacote de vitrine, pôster existente e navegação. Conteúdo e mídia locais em revisão seguem fora do release.                                              |
+| Catálogo, artistas e categorias                               | Validado                          | DTO público, árvore, filtros, visibilidade e CRUD em PostgreSQL isolado. Catálogo remoto depende da identidade do banco.                                          |
+| Variações, SKUs e estoque                                     | Validado                          | Reserva transacional e disputa pela última unidade. Precificação incompatível bloqueia venda.                                                                     |
+| Carrinho e checkout                                           | Aguardando homologação externa    | Carrinho e jornada checkout com provedores simulados. Falta compra de teste oficial, sem cobrança real.                                                           |
+| Better Auth e sessões                                         | Validado                          | Cadastro, verificação, login, recuperação, permissões e isolamento por usuário em PostgreSQL. Deploy mantém cadastro fechado.                                     |
+| Painel e cadastro/edição de produtos                          | Validado                          | CRUD, concorrência e restrições de ADMIN/CUSTOMER. Smoke remoto após provisionamento.                                                                             |
+| Mídia e Sharp                                                 | Aguardando homologação externa    | Processamento, acesso privado e S3Mock aprovados conforme testes locais. Exercício no bucket existente e runtime Linux ainda pendente.                            |
+| Instagram                                                     | Bloqueado por dependência externa | Leitura server-only e fallback implementados. Faltam credenciais/outorga operacionais e janela de teste. O rascunho local do callback não integra este candidato. |
+| Mercado Pago                                                  | Aguardando homologação externa    | Checkout Pro, idempotência, estado e assinatura exercitados com mocks. Teste oficial e simulador de webhook pendentes.                                            |
+| Melhor Envio                                                  | Aguardando homologação externa    | Cotação, OAuth e sandbox isolados. Cotação sem compra de etiquetas. Renovação automática exige armazenamento de credenciais.                                      |
+| TikTok Shop                                                   | Aguardando homologação externa    | Cliente, autorização, refresh, catálogo e fila com testes isolados. Falta Development Shop BR e app aprovado.                                                     |
+| Pedidos multicanal, reservas e sincronização                  | Aguardando homologação externa    | Importação, ordenação de eventos, reconciliação e última unidade com PostgreSQL e API simulada.                                                                   |
+| Financeiro, precificação e margem                             | Validado                          | `collab-pricing-v3` nos dois canais, valores efetivos, reembolso, resíduo e margem negativa. Snapshots históricos preservados.                                    |
+| Fiscal                                                        | Parcial                           | Preparação e trilha de auditoria testadas. Emissor externo, aprovação contábil e habilitação comercial pendentes.                                                 |
+| Notificações transacionais                                    | Aguardando homologação externa    | Outbox atômica, retries e recuperação com mocks. Entrega externa depende de remetente e destinatários autorizados.                                                |
+| WhatsApp                                                      | Bloqueado por dependência externa | Adaptador implementado. Exige conta, template e destinatários aprovados para validação.                                                                           |
+| Webhooks MP e TikTok                                          | Aguardando homologação externa    | Assinatura, idempotência, estado e filas exercitados localmente. Configure URLs e simulações oficiais somente na fase autorizada.                                 |
+| Pós-venda TikTok                                              | Aguardando homologação externa    | Eventos parciais, reembolso e estoque exercitados com mocks.                                                                                                      |
+| Logística TikTok                                              | Bloqueado por dependência externa | Pacotes, rastreio, etiquetas e expedição usam o marketplace. Falta confirmar a modalidade da conta no Seller Center.                                              |
+| Conciliação financeira TikTok                                 | Aguardando homologação externa    | Extratos, ajustes, taxas e reembolsos exercitados com mocks. A prova depende dos extratos oficiais da loja.                                                       |
+| Segurança e auditoria                                         | Validado                          | Guardas de servidor, autorização, segregação, Gitleaks e auditoria de dependências da etapa. Testes de borda ainda são parte do smoke remoto.                     |
+| Split automático, emissor ativo e limpeza automática de mídia | Não implementado                  | A apuração de repasses é interna. Emissão, transferência e exclusão física automatizada estão fora deste release.                                                 |
 
-O Better Auth usa `BETTER_AUTH_URL` como origem confiável. Informe somente a
-origem HTTPS canônica, sem caminho, query ou fragmento. Gere um
-`BETTER_AUTH_SECRET` aleatório exclusivo, com no mínimo 32 caracteres.
-Mantenha cookies `Secure`, `HttpOnly` e `SameSite=Lax`. A borda deve preservar
-o host e protocolo externos e controlar os cabeçalhos encaminhados,
-inclusive `X-Forwarded-For`, usado para limitar tentativas. Valide no
-navegador o redirecionamento de login, o envio do cookie e as verificações
-de mesma origem do upload e das mutações.
+Para R$ 100 de base, o preço do item é R$ 160, com R$ 96 devidos à artista
+e R$ 32 para cada gestora antes dos encargos. Taxas e tributos reduzem
+igualmente somente as gestoras, sem dupla dedução. Margem negativa bloqueia
+fechamento e pedidos anteriores conservam a fórmula e os snapshots da venda.
+Os trechos antigos de 40% e 50/50 no [modelo financeiro](financial-model.md)
+descrevem versões legadas. A implementação vigente é `collab-pricing-v3`.
 
-## Preflight, backup e migrations
+## Validação local da Etapa 10.24
 
-O manifesto local cobre `0000–0008`. O SHA-256 do conjunto, após validação
-dos arquivos SQL pelo verificador do repositório, é
-`56d8658b2a2cc19f1a45e8418c2df60a10084bf8f5cf14c6453bc3d29b2567f6`.
-O plano local `npm run db:migrations:plan` é offline. A autorização de
-`development` que ele exibe é específica daquele ambiente.
+O provisionador e seu teste usam `scripts/provision-homologation-admin.ts`,
+`scripts/lib/homologation-admin.ts` e `tests/integration/homologation-admin.test.ts`.
+O comando npm e a seleção do teste ficam em `package.json` e
+`scripts/db-integration-test.mjs`. O e-mail aprovado foi incluído vazio em
+`.env.example` e é lido pelo helper server-only em `src/lib/server/env.ts`.
+O armazenamento reforçou HTTPS e endereçamento em
+`src/lib/server/media/storage.ts`, com teste em `tests/media-processing-worker.ts`.
+Os documentos existentes de autenticação, migrations, mídia, financeiro,
+Worker e progresso agora remetem ao procedimento de homologação desta etapa.
 
-1. **Após autorização de leitura**, confira projeto, ambiente, ID do serviço
-   PostgreSQL, rede privada, nome de banco e papel de conexão. Confirme a
-   versão principal 18 e registre uma impressão digital do cluster e do
-   banco. Quando permitido ao operador, use o identificador de
-   `pg_control_system()` como parte da identidade, sem elevar a credencial
-   da aplicação. Use um canal privado autenticado e confirme a identidade no
-   próprio banco antes de confiar nas variáveis da plataforma.
-2. Em uma sessão `psql -X -v ON_ERROR_STOP=1`, usando perfil privado de
-   conexão e transação somente leitura, verifique a presença do ledger.
-   Compare cada ID e SHA-256 com `drizzle/manifest.json`.
-   Inspecione o catálogo de tabelas, índices, funções, triggers e tipos
-   comparando com um clone controlado. Ledger ausente só indica baseline
-   pendente se o schema da aplicação estiver vazio. Pare diante de lacunas,
-   objetos sem registro, IDs desconhecidos ou divergência de checksum.
+O candidato foi montado a partir do SHA publicado, com apenas os arquivos
+selecionados. Nenhum banco Railway, bucket remoto ou conta real foi usado.
 
-   ```sql
-   BEGIN TRANSACTION READ ONLY;
-   SELECT current_database(), current_user, current_setting('server_version_num');
-   SELECT to_regclass('public.collab_schema_migrations') IS NOT NULL AS ledger_existe \gset
-   \if :ledger_existe
-   SELECT migration_id, btrim(checksum_sha256)
-   FROM public.collab_schema_migrations ORDER BY migration_id;
-   \endif
-   ROLLBACK;
+| Comando                                                                                    | Resultado                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm test`                                                                                 | 196 aprovados. Inclui segurança, preços, margem, pedidos, pagamentos, frete, notificações e cliente TikTok simulado.                                                           |
+| `npm run test:integration:db`                                                              | 32 aprovados em PostgreSQL 18.7, com jornada comercial e permissões também no Edge. O subprocesso `persisted-railway` com provedores simulados aprovou um cenário de checkout. |
+| `npm run test:integration:db -- --auth`                                                    | 1 aprovado para autenticação, proteção do ADMIN e troca de senha.                                                                                                              |
+| `npm run test:integration:db -- --homologacao-admin`                                       | 5 aprovados para TLS, alvo, autorização individual, concorrência, rollback, mesmas identidades de e-mail e login/logout isolados.                                              |
+| `npm run test:integration:db -- --homologacao`                                             | 7 aprovados para ensaio e runner de migrações no PostgreSQL descartável.                                                                                                       |
+| `npm run test:integration:media`                                                           | 1 cenário aprovado para upload, leitura, reinício do S3Mock e remoção.                                                                                                         |
+| `npm run build:showcase` e `npm run test:showcase`                                         | Pacote da vitrine, pôster, navegação, carrinho, favoritos e rotas protegidas conferidos.                                                                                       |
+| `npm run typecheck` e `npm run build`                                                      | Typecheck aprovado. Build Next.js 16.4.6 com `persisted-railway`, sem conexão PostgreSQL nem credenciais comerciais, 74/74 páginas.                                            |
+| `npm audit --audit-level=moderate` e `npm run db:migrations:plan -- --ledger-state=absent` | Zero vulnerabilidades reportadas. Plano offline conferiu as 23 migrações e o hash do conjunto. O argumento simula um ledger vazio no plano local.                              |
+| Gitleaks do CI e verificação do bundle estático                                            | Histórico com 26 commits, candidato e bundle público verificados, sem vazamentos. O bundle público não contém o DSN sintético de build.                                        |
+
+O lint final passou em 442 arquivos. Antes da reexecução, o Biome
+identificou desalinhamento em tabelas Markdown e o Next formatou o
+`tsconfig.json` isolado da jornada. O lint final usou o arquivo versionado.
+
+Na primeira rodada de navegador, faltou `COLLAB_NEXT_DIST_DIR`. A jornada e
+a suíte de autenticação passaram com `.next-performance-validation-e2e`,
+e a suíte PostgreSQL completa passou na reexecução. Os avisos de senha
+inválida e usuário inexistente pertencem às asserções negativas.
+
+O start local com a variável `PORT` respondeu HTTP 200 em `/politica-de-privacidade`.
+
+A validação local cobre o código. A execução na Railway, o processamento
+Sharp no artefato Linux publicado, a persistência no bucket existente e os
+testes oficiais com credenciais de sandbox permanecem para as janelas
+autorizadas.
+
+## Validação do release na Etapa 10.25
+
+| Comando ou verificação                                                                 | Evidência da branch isolada                                                                                                          |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm ci --offline --include=dev --no-audit --no-fund`                                  | 106 pacotes instalados a partir do lockfile.                                                                                         |
+| `node --import tsx --test tests/media-processing.test.ts tests/media-security.test.ts` | 5 aprovados, incluindo a execução server-only do processamento de mídia.                                                             |
+| `npm run test:integration:db -- --homologacao-admin`                                   | 5 aprovados em PostgreSQL 18.7 descartável, incluindo TLS, rollback, concorrência e login/logout com credencial independente.        |
+| `npm run build` e `npm run typecheck`                                                  | Build `persisted-railway` com 74/74 páginas e typecheck aprovado. PostgreSQL indisponível e integrações desativadas durante o build. |
+| Start local e `GET /politica-de-privacidade`                                           | HTTP 200 em loopback, sem acesso a PostgreSQL nem credenciais comerciais.                                                            |
+| `npm run lint` e `git diff --check`                                                    | Candidato e diff sem erros.                                                                                                          |
+| `npm audit --audit-level=moderate`                                                     | Zero vulnerabilidades reportadas.                                                                                                    |
+| `npm run db:migrations:plan -- --ledger-state=absent`                                  | 23 migrações conferidas offline com o manifesto aprovado. Nenhum SQL alterado.                                                       |
+| Gitleaks e bundle público                                                              | Candidato e histórico Git conferidos. Sem segredos detectados. O DSN sintético está ausente do bundle.                               |
+
+A comparação byte a byte com o candidato da Etapa 10.24 localizou as diferenças
+desta etapa somente na documentação. Reaproveitamos as evidências dos 196
+testes unitários, 32 PostgreSQL, 7 de migrações, autenticação, S3Mock, Edge e
+vitrine da seção anterior. O bucket existente e os provedores permanecem para
+validação externa nas janelas autorizadas.
+
+## Sequência operacional autorizável
+
+1. Revise `git show --name-status release/railway-homologacao` e
+   `git diff --check 38ee34c79c71ce0986f51dc94a4737938776caed..release/railway-homologacao`.
+   Confirme que a branch contém somente o escopo do release e aprove o SHA
+   indicado por `git rev-parse release/railway-homologacao`. As alterações
+   locais de Instagram, Home, conteúdo, imagens e vídeos ficam fora do release.
+2. Com autorização para publicação, envie apenas a branch e compare o SHA
+   retornado pelo GitHub com o SHA aprovado. Preserve `main` e mantenha o
+   autodeploy desligado.
+
+   ```sh
+   git push --set-upstream origin release/railway-homologacao
+   git ls-remote --exit-code origin refs/heads/release/railway-homologacao
    ```
 
-3. **Após autorização de backup**, gere `pg_dump --format=custom` com
-   ferramentas PostgreSQL 18. Armazene o arquivo e as evidências em local
-   privado e criptografado, fora do Git e de pastas sincronizadas. Registre
-   fingerprint, horário, manifesto, ledger, inventário e SHA-256. Verifique
-   o índice do arquivo com `pg_restore --list` e restaure com interrupção em
-   erro em um PostgreSQL 18 descartável de homologação, separado da origem.
-   Compare inventário, ledger e contagens consistentes e ensaie as migrations
-   pendentes no clone. Refaça o backup validado se a origem mudar ou se a
-   evidência tiver 24 horas ou mais.
-4. **Após autorização específica de aplicação**, use um runner exclusivo de
-   homologação. Ele precisa ser preparado e testado no clone antes da janela.
-   Reutilize o manifesto e `scripts/lib/migration-executor.ts`, com guarda
-   própria de destino. Vincule a aprovação ao SHA, destino, fingerprint,
-   backup restaurado, manifesto e lista exata de pendências. Suspenda
-   escritas, reconfirme identidade, schema e ledger sob o advisory lock,
-   fixe o schema de trabalho e aplique somente a sequência autorizada em
-   transação, com registro e checksum no ledger. Exija prefixo canônico
-   completo e recuse reaplicação. Os runners local, descartável e
-   `railway-development` têm alvos próprios e ficam fora desse procedimento.
-5. Reabra uma sessão somente leitura para verificar o ledger `0000–0008`,
-   checksums, zero pendências, objetos e restrições do clone, e preservação
-   dos registros existentes. Consulte [o procedimento de backup e
-restauração](database-migrations.md) para os controles de evidência,
-   usando os perfis e alvos exclusivos que forem aprovados para homologação.
+3. Em Bash, prepare o diretório de upload a partir do commit publicado.
+   Substitua `<SHA_APROVADO>` pelo SHA completo homologado e interrompa se o
+   commit publicado for diferente. Verifique o pôster, os SQL, as flags e o
+   lockfile. Mantenha DDL e credenciais antigas fora do artefato.
 
-## Limites comerciais e bloqueios
+   ```sh
+   RELEASE_SHA='<SHA_APROVADO>'
+   git fetch origin refs/heads/release/railway-homologacao || exit 1
+   test "$(git rev-parse FETCH_HEAD)" = "$RELEASE_SHA" || exit 1
+   RELEASE_DIR="$(mktemp -d)" || exit 1
+   set -o pipefail
+   git archive --format=tar "$RELEASE_SHA" | tar -xf - -C "$RELEASE_DIR" || exit 1
+   ```
+4. Valide S3 pelo procedimento anterior. Confira nas configurações da Web as
+   referências ao banco privado, papel da aplicação, S3, HTTPS e bloqueios.
+   Se o bucket, a rede, o ledger ou as flags divergirem, interrompa.
+5. Com autorização de deploy, a partir do arquivo extraído, faça upload para
+   o serviço existente. Use o comando abaixo, substituindo apenas o caminho
+   e o SHA pelos aprovados. Preserve o mesmo SHA na Web e em qualquer Worker.
+   [CLI de deploy](https://docs.railway.com/cli/up)
 
-| Área               | Condição de homologação                                                                                                                                                                                                                                                                                                 |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Checkout e webhook | Comece com checkout desativado, token e segredo ausentes. O sinalizador do checkout é independente do webhook. Use credenciais de teste e o simulador oficial de webhook na prova autorizada da TTS 24.1. |
-| Cadastro e e-mail  | Defina cadastro público como falso e transporte de e-mail desabilitado. Deixe remetente e chave ausentes. Preserve a verificação de conta. A outbox pode registrar eventos sintéticos do banco após a migration `0008`; mantenha `notifications:process` fora do start, de cron e de workers, em especial com `--send`. |
-| Frete              | Comece com o Melhor Envio sem configuração. Na prova autorizada, cote com `persisted-railway` e o aplicativo OAuth próprio do sandbox. |
-| Fiscal e repasses  | Mantenha o emissor desabilitado e sem certificado ou credenciais. O painel fiscal permite preparação interna. O financeiro registra evidências e não transfere dinheiro. Use apenas registros sintéticos identificados nos exercícios administrativos.                                                                  |
-| Catálogo           | O modo `persisted-local` exige loopback, banco local e marcadores específicos. Para testar publicação do ADMIN na vitrine remota, será preciso um modo explícito de homologação com validação do destino e ensaio isolado, preservando o guard local. A primeira publicação demonstrativa pode usar o modo atual.       |
+   ```sh
+   railway up "$RELEASE_DIR" --path-as-root --project 0609ea19-1bcd-418e-8491-1864d27d11a7 --environment 73671de3-f464-4470-b377-7a99fe161ccd --service collab-web --message "Release $RELEASE_SHA"
+   railway deployment list --project 0609ea19-1bcd-418e-8491-1864d27d11a7 --environment 73671de3-f464-4470-b377-7a99fe161ccd --service collab-web --limit 1
+   curl --fail --silent --show-error --output /dev/null --write-out '%{http_code}\n' https://collab-web-homologacao.up.railway.app/politica-de-privacidade
+   ```
 
-O runtime otimizado aceita credenciais de teste no ambiente Railway
-`homologacao` com identidade própria do PostgreSQL. Use a
-[configuração da TTS 24.1](progresso-tiktok-shop.md#tts-241--checkout-de-teste-em-runtime-otimizado)
-para a cotação e a compra de teste com os provedores.
+6. Confirme deployment correto, HTTPS válido, liveness 200 e proteção do host.
+   Valide o catálogo persistido com a fonte aprovada. Em caso de falha do banco,
+   investigue a rede, o marcador e o ledger. Pause a liberação a revisores.
+7. Com autorização separada para o ADMIN, abra SSH na **nova instância Web**
+   do SHA aprovado, com `scripts/`, `src/` e dependências disponíveis. Confirme
+   no painel o deployment e identifique a instância antes de conectar. O
+   `collab-migrator` antigo permanece uma evidência operacional e não contém
+   o binário/script atualizado. A sessão Web usa o papel da aplicação, que
+   deve conseguir inserir usuário/credencial e bloquear a tabela de usuários.
 
-O adaptador S3 aceita endpoint remoto. Use modo remoto explícito, separado
-de `local-s3`, valide endpoint HTTPS, região, bucket e estilo de endereçamento
-do provedor antes de liberar upload. O cliente não exige HTTPS para modos
-remotos hoje. Valide essa condição no preflight e, se a configuração deixar
-de ser controlada pelo operador, acrescente uma guarda estrita nesse ponto.
-Conceda apenas as operações usadas pelo adaptador no bucket de homologação
-(`HeadBucket`, `PutObject`, `GetObject` e `DeleteObject`). Bloqueie acesso
-anônimo direto. Teste o processamento Sharp no artefato Linux com uma imagem
-sintética, a leitura privada, a negação de acesso anônimo ao original e a
-persistência após reinício.
+   ```sh
+   railway ssh --project 0609ea19-1bcd-418e-8491-1864d27d11a7 --environment 73671de3-f464-4470-b377-7a99fe161ccd --service collab-web --deployment-instance <ID_INSTANCIA_APROVADA>
+   ```
 
-O provisionador `local:admin:create` é exclusivo do ambiente local. Antes de
-abrir o painel aos revisores, prepare e teste um procedimento de operador
-exclusivo de homologação, com verificação de identidade e ledger, confirmação
-para uma única conta inicial e chamada interna a `auth.api.createUser` pelo
-Better Auth. Use uma identidade de teste aprovada pelo operador, com papel
-`ADMIN` e verificação de e-mail registrada apenas nesse provisionamento.
-Receba a senha sem eco e sem logs, deixe o Better Auth gerar o hash e entregue
-o acesso por canal privado. Use a mesma abordagem autorizada para eventual
-recuperação, com rotação de credencial e revogação de sessões. Preserve o
-cadastro bloqueado e a verificação global, sem expor um endpoint de bootstrap.
+   Em Bash interativo dentro da instância aprovada, forneça o e-mail autorizado
+   apenas à sessão, sem eco e sem colocá-lo na linha de comando. Informe o mesmo
+   endereço quando solicitado, nome e senha nova de homologação, com confirmação.
 
-## Sequência futura e checklist de aceite
+   ```sh
+   test -f scripts/provision-homologation-admin.ts || exit 1
+   node -p 'require.resolve("tsx")' >/dev/null || exit 1
+   IFS= read -r -s -p 'E-mail administrativo previamente aprovado: ' COLLAB_HOMOLOGATION_ADMIN_APPROVED_EMAIL
+   printf '\n'
+   export COLLAB_HOMOLOGATION_ADMIN_APPROVED_EMAIL
+   npm run homologacao:admin:create -- --apply
+   unset COLLAB_HOMOLOGATION_ADMIN_APPROVED_EMAIL
+   ```
 
-A autorização desta etapa cobre o plano local. Cada operação externa abaixo
-depende de autorização futura no escopo indicado.
+   Sucesso cria somente a conta inicial e sua credencial. Pare diante de alvo,
+   SSL, e-mail, origem, ledger ou usuários divergentes. Não tente contornar a
+   recusa por UPDATE no banco. [SSH Railway](https://docs.railway.com/cli/ssh)
 
-- [ ] **Provisionar e configurar infraestrutura.** Criar o ambiente, serviço
-      web, banco 18 isolado e reservar o bucket. Configurar a conexão privada,
-      as variáveis do serviço e os bloqueios comerciais. Manter autodeploy
-      desligado.
-- [ ] **Validar banco.** Autorizar leitura, backup e ensaio. Revisar resultados
-      e obter autorização separada para a lista exata de migrations. Confirmar
-      identidade, ledger final e restauração comparada.
-- [ ] **Validar armazenamento e HTTPS.** Configurar o bucket e suas permissões.
-      Definir a URL HTTPS canônica e o controle de acesso dos revisores antes
-      de liberar tráfego. Caso seja escolhido domínio próprio, aprovar o DNS
-      separadamente.
-- [ ] **Publicar e provisionar acesso.** Autorizar o deploy manual do SHA
-      conferido. Após healthcheck 200, autorizar separadamente o
-      provisionamento do primeiro ADMIN de teste e validar login e logout.
-- [ ] **Executar smoke tests autorizados.** Abrir home, catálogo e políticas em
-      HTTPS. Confirmar avisos demo, links e carrinho sem compra. Confirmar
-      bloqueio de visitante e de CUSTOMER no ADMIN e rejeição de cadastro.
-      Usar uma conta CUSTOMER sintética provisionada pelo operador para
-      confirmar que o endpoint de checkout recusa a operação autenticada.
-      Validar painel, lista de pedidos, financeiro, fiscal, histórico da fila,
-      upload e prévia privada com registros de teste. Conferir ausência de
-      chamadas comerciais, envios, cobranças, transferências e emissão.
-- [ ] **Ensaiar rollback e liberar aos revisores.** Conferir compatibilidade
-      da release anterior e testar seu retorno em clone com banco e mídia
-      correspondentes. A homologação fica pronta com acesso HTTPS restrito,
-      banco e bucket verificados, ledger íntegro, smoke tests aprovados e
-      bloqueios comerciais mantidos em runtime.
+8. Valide login/logout em HTTPS, revogação da sessão e acesso ADMIN. Em sessão
+   anônima, verifique redirecionamento do painel, rejeição do cadastro público
+   e bloqueio de API privada. Valide também um CUSTOMER sintético previamente
+   autorizado por procedimento de operador, mantendo cadastro público falso.
+   Acesso indevido, cookie inseguro ou fuga de escopo interrompem a liberação.
+9. Confira catálogo, categorias, produto e imagem sintéticos, estoque reservado,
+   dashboard, pedidos, financeiro e fiscal em preparação. Confirme que nenhum
+   SKU ativo tem preço incompatível com a versão `collab-pricing-v3` usando
+   [a consulta somente leitura já preparada](progresso-tiktok-shop.md#2-railway).
+   Rode o exercício de
+   mídia, incluindo rascunho privado e leitura após reinício. Não finalize
+   pedidos, publique anúncios externos ou gere cobranças nessa fase.
+10. Configure o Worker do mesmo SHA, sem `--send` e com flags intactas. O smoke
+    sem integrações confirma a saída controlada e usa somente dados sintéticos.
+    Quando houver uma fila autorizada, use o comando contínuo da tabela e,
+    para o deploy manual do Worker, o mesmo `railway up` qualificado com
+    `--service collab-worker`. Pare se houver envios, credenciais cruzadas ou
+    processamento não autorizado.
+11. Homologue Mercado Pago e Melhor Envio em janelas separadas. Use comprador,
+    cartão e vendedor de teste oficiais, `init_point` e simulador de webhook
+    em etapas separadas. A compra de teste não dispara webhook automaticamente.
+    Melhor Envio deve cotar no sandbox, sem compra de etiquetas. Confira
+    reservas, cancelamento e ausência de efeito comercial no outro canal.
+    [Configuração e limites TTS 24.1](progresso-tiktok-shop.md#tts-241--checkout-de-teste-em-runtime-otimizado)
+12. Homologue TikTok primeiro com conexão e leitura no Development Shop BR.
+    Depois, com autorizações independentes, use a ordem, flags e critérios do
+    [plano TikTok](progresso-tiktok-shop.md#5-ativação). Homologue Instagram
+    depois de validar autorização, URL HTTPS e permissões de leitura. Use o
+    procedimento presente no SHA aprovado. Variante local do callback exige
+    revisão própria antes de publicação.
+13. Prepare a checklist de production apenas após aceite de Web, S3, isolamento,
+    alertas e integridade comercial. Confirme backup, restore, rollback, papéis,
+    domínios, credenciais exclusivas, fiscal e janelas dos provedores. A entrada
+    em production e cada flag externa dependem de nova autorização.
+14. Preserve as evidências do `collab-migrator` fora do Git antes de retirar o
+    serviço. Confirme zero migrações pendentes, ausência de jobs, ausência de
+    dependências da Web/Worker e validade do backup e da cópia externa. Em
+    janela autorizada, pare somente o deployment do migrator pelo painel,
+    ou `railway down --project 0609ea19-1bcd-418e-8491-1864d27d11a7 --environment 73671de3-f464-4470-b377-7a99fe161ccd --service collab-migrator`.
+    Confirme via `railway deployment list` com os mesmos identificadores que
+    não há execução ativa. Exclusão do serviço vazio é operação separada no
+    painel. Preserve Postgres-wbHa, bucket, papéis e evidências.
 
-## Rollback
+## Pendências, rollback e aceite
 
-Feche o acesso e suspenda escritas e jobs ao detectar falha. Se houver falha
-antes do commit da migration, verifique o rollback transacional, o ledger e o
-inventário antes de qualquer tentativa nova. Se a falha for só da aplicação,
-republique manualmente o último artefato conhecido com a configuração privada
-compatível com o schema atual. Na primeira implantação, volte ao estado de
-serviço fechado caso não haja release anterior. Se houver falha após commit
-de schema ou incompatibilidade, preserve o banco atual e as evidências, restaure
-o backup validado em uma instância nova e valide o conjunto de banco e objetos
-S3 correspondentes. A troca de conexão depende de aprovação separada. Repita
-os smoke tests antes de reabrir o acesso.
+| Classificação                             | Pendência                                                                                                                                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bloqueante para deploy de homologação     | Aprovar o SHA, autorizar push e teste S3, conferir build/start/healthcheck do serviço e autorizar deploy. Confirmar identidade, flags, acesso, TLS e bucket antes de liberar revisores. |
+| Bloqueante para liberar revisão funcional | Provisionar ADMIN no artefato aprovado, passar login/logout e restrições de papéis, conferir persistência de mídia e catálogo e concluir smoke sem operações comerciais.                |
+| Bloqueante por integração                 | Vendedor e webhook sandbox MP, OAuth Melhor Envio sandbox, app/Development Shop/logística e extratos TikTok, outorga Instagram, remetente e template/destinatários autorizados.         |
+| Bloqueante apenas para production         | Aceite fiscal e comercial, operacionalização dos repasses, credenciais e monitoramento exclusivos, recuperação autorizada e aceite real de cada integração.                             |
+| Melhoria não bloqueante                   | Automatizar limpeza de órfãos após retenção. Retirar o migrator após preservar evidências e confirmar ausência de dependências.                                                         |
+
+Se falhar a aplicação, bloqueie acesso e desligue apenas a capacidade envolvida.
+Suspenda escritas e Worker, preserve reservas, filas e histórico e volte ao
+último artefato compatível com o ledger. Sem release anterior, mantenha a Web
+fechada. Ao detectar divergência estrutural, preserve o banco e o bucket para
+evidência. Restaure somente em clone até autorização de uma eventual troca.
+Não reverta a base, remova objetos ou reenvie eventos para mascarar defeitos.

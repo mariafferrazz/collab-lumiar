@@ -3,6 +3,36 @@
 Este documento descreve o runner próprio da COLLAB, os testes destrutivos em
 PostgreSQL descartável e o procedimento obrigatório de backup.
 
+## Homologação — estado confirmado
+
+As 23 migrações `0000–0022` constam no ledger da homologação, conforme a
+evidência fornecida à Etapa 10.24. Backup, restauração, ensaio e cópia externa
+já foram concluídos. Confira identidade, checksum e zero pendências no
+[roteiro do release](homologacao-railway.md#arquitetura-e-evidências).
+Revalidações autorizadas em somente leitura usam
+`npm run db:migrate:homologacao -- --dry-run`, com o papel e alvo próprios.
+Uma divergência interrompe a operação. Uma alteração futura de schema exige
+nova migration versionada, backup, ensaio e autorização.
+
+Na janela autorizada, um preflight somente leitura com o papel da aplicação
+deve confirmar banco, papel, marcador, TLS, acesso ao ledger e ausência de
+DDL e de escrita no ledger. Compare o resultado ao papel e ao banco esperados.
+
+```sql
+BEGIN READ ONLY;
+SELECT current_database(), current_user,
+       current_setting('server_version_num') AS server_version,
+       shobj_description(d.oid, 'pg_database') AS marker,
+       (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()) AS tls,
+       has_schema_privilege('public', 'CREATE') AS can_create,
+       has_table_privilege('public.collab_schema_migrations', 'SELECT') AS ledger_read,
+       has_table_privilege('public.collab_schema_migrations', 'INSERT,UPDATE,DELETE,TRUNCATE') AS ledger_write
+FROM pg_database d WHERE datname = current_database();
+SELECT migration_id, btrim(checksum_sha256)
+FROM public.collab_schema_migrations ORDER BY migration_id;
+ROLLBACK;
+```
+
 ## Estado atual
 
 Em 19 de novembro de 2026, as migrations `0000_collab_catalog`,
