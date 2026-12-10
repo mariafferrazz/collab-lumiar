@@ -335,12 +335,12 @@ async function checkDestinationMedia(
       (m.status = 'ready') AS ready
     FROM public.product_images p LEFT JOIN public.product_media_links l ON l.product_image_id = p.id
     LEFT JOIN public.media_assets m ON m.id = l.media_asset_id
-    WHERE p.product_id = ANY(${tx.array(products)}::uuid[])
+    WHERE p.product_id = ANY(${products}::uuid[])
     UNION ALL
     SELECT m.idempotency_key, i.artist_id, m.created_by_user_id, btrim(m.original_sha256),
       'artist', i.role::text, i.alt_text, 0, false, (m.status = 'ready')
     FROM public.artist_images i JOIN public.media_assets m ON m.id = i.media_asset_id
-    WHERE i.artist_id = ANY(${tx.array(artists)}::uuid[])
+    WHERE i.artist_id = ANY(${artists}::uuid[])
     ORDER BY owner, sort
   `;
   const byKey = new Map(bundle.images.map((image) => [mediaKey(image), image]));
