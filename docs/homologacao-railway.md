@@ -571,13 +571,36 @@ validação externa nas janelas autorizadas.
       Build do candidato aprovado com 74/74 páginas e typecheck concluído,
       usando configuração fictícia de compilação sem acesso ao PostgreSQL.
       O teste do socket confirmou loopback e destino PostgreSQL canônico.
-- [ ] Para o primeiro ADMIN, após autorização usar `scripts/run-production-admin.ps1`
-      com `-Apply` e `-CredentialFile` apontando ao `application.dpapi` da
-      Etapa 10.38.2. O operador valida a Web e o destino, abre túnel SSH local
-      para o Postgres de `production` e usa TLS, marcador e ledger. Informe
-      o e-mail autorizado, o segredo Better Auth exclusivo a ser usado pela
-      Web e a senha nova. O serviço Web ainda está sem runtime e o túnel
-      usa só o serviço Postgres já existente.
+- [x] Etapa 10.40.2. Segredo Better Auth de produção gerado com 48 bytes
+      aleatórios, protegido com DPAPI no LocalAppData e configurado
+      exclusivamente no `collab-web-8xY6` com `replace: false` e
+      `skipDeploys: true`. A conferência confirmou o mesmo segredo no
+      serviço, as demais variáveis preservadas e a Web sem deploy.
+- [x] Primeiro ADMIN de produção provisionado pelo executor do candidato
+      `a0b80c3360e31c274c1e65415dc7e10e1481ad47`, usando o mesmo segredo
+      da Web, o papel da aplicação, TLS, marcador e ledger validados.
+      Confirmados um ADMIN com e-mail verificado, uma credencial e zero
+      sessões. Cadastro público e integrações seguem desabilitados.
+- [x] Lote `catalogo-inicial` revalidado com oito imagens e SHA-256
+      `edb64997cd783b949834c16b34041bf5cb8c8152b57f8cfdedf8a08d9c5eae65`.
+      Gente de Madeira permanece em rascunho no lote.
+- [x] Etapa 10.40.2. A tentativa de importação parou com `ARRAY_REMOVED`
+      antes de gravar catálogo ou imagens. A conferência em leitura
+      confirmou catálogo e bucket vazios. Evidências privadas no
+      LocalAppData, fora do Git.
+- [x] Etapa 10.40.3. A consulta de mídias passou a vincular arrays como
+      parâmetros `uuid[]`. Três testes de transferência passaram e a
+      reexecução da CLI manteve vínculos, mídias e rascunhos no ambiente
+      descartável.
+- [x] Etapa 10.40.4. A finalização de produtos sem imagem principal usa a
+      mesma parametrização. O importador ficou sem chamadas `tx.array()`.
+      Em PostgreSQL 18.7 e S3 descartáveis, duas execuções da CLI mantiveram
+      dois rascunhos e os checksums das imagens. A reexecução removeu a
+      marcação principal legada apenas do produto previsto e manteve dois
+      vínculos e dez objetos, sem duplicidades.
+- [ ] Aguardar nova autorização para importar `catalogo-inicial` em
+      produção com o candidato definitivo. O ADMIN existente e a
+      configuração da Web já foram validados na Etapa 10.40.2.
 
 ### Suspensão e retomada do collab-web
 

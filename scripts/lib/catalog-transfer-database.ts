@@ -390,7 +390,7 @@ async function finalizeProductStatuses(
   if (noPrimary.length) {
     await tx`
       UPDATE public.product_images SET is_primary = false
-      WHERE product_id = ANY(${tx.array(noPrimary)}::uuid[]) AND is_primary
+      WHERE product_id = ANY(${noPrimary}::uuid[]) AND is_primary
     `;
   }
   await checkDestinationMedia(tx, bundle, actor, true);
