@@ -5,6 +5,8 @@ import { ProductPurchaseControls } from "@/components/commerce/product-purchase-
 import { ProductGrid } from "@/components/product/product-grid";
 import { ProductImageCarousel } from "@/components/product/product-image-carousel";
 import { ShippingQuoteCalculator } from "@/components/shipping/shipping-quote-calculator";
+import { deliveryContact } from "@/data/delivery-contact";
+import { institutionalPages } from "@/data/institutional-navigation";
 import { formatPrice } from "@/lib/format";
 import type {
   AdminProductPreview,
@@ -16,6 +18,7 @@ type ProductDetailViewProps = {
   product: PublicProductListing<PublicProductDetail> | AdminProductPreview;
   relatedProducts?: PublicProductListing[];
   preview?: boolean;
+  initialVariationId?: string;
 };
 
 function readableCharacteristic(value: unknown): string | null {
@@ -30,21 +33,35 @@ export function ProductDetailView({
   product,
   relatedProducts = [],
   preview = false,
+  initialVariationId,
 }: ProductDetailViewProps) {
   const images = product.images.length ? product.images : [product.image];
   const characteristics = Object.entries(product.characteristics)
     .map(([label, value]) => [label, readableCharacteristic(value)] as const)
     .filter((entry): entry is readonly [string, string] => entry[1] !== null);
   const isDemo = product.source === "demo";
-  const availableQuantity = product.availableQuantity ?? 0;
+  const linkedVariation = product.variations.find(
+    ({ id, priceInCents }) =>
+      id === initialVariationId && priceInCents !== null,
+  );
+  const priceInCents = linkedVariation?.priceInCents ?? product.priceInCents;
+  const availableQuantity =
+    linkedVariation?.availableQuantity ?? product.availableQuantity ?? 0;
   const previewProduct = preview ? (product as AdminProductPreview) : null;
   const presentation = product.presentation;
   const showCarousel =
     images.length > 1 && (!preview || presentation?.gallery === "carousel");
   const hasPrice = product.priceInCents !== null;
+  const canPurchase =
+    hasPrice &&
+    (isDemo ||
+      product.variations.some(
+        ({ priceInCents, availableQuantity }) =>
+          priceInCents !== null && availableQuantity > 0,
+      ));
   const pendingPrice = previewProduct
     ? "Preço pendente de validação"
-    : "Preço em breve";
+    : "Preço a definir";
 
   return (
     <main id="conteudo">
@@ -138,11 +155,9 @@ export function ProductDetailView({
               por {product.artist.name}
             </Link>
             <p className="mt-7 text-2xl font-bold text-ink">
-              {product.priceInCents === null
-                ? pendingPrice
-                : formatPrice(product.priceInCents)}
+              {priceInCents === null ? pendingPrice : formatPrice(priceInCents)}
             </p>
-            {hasPrice && !isDemo && (
+            {hasPrice && !isDemo && product.availableQuantity !== null && (
               <p className="mt-3 text-sm font-bold text-brand">
                 {availableQuantity > 0
                   ? `Disponível · ${availableQuantity} em estoque`
@@ -169,34 +184,48 @@ export function ProductDetailView({
               </div>
             ) : null}
 
-            {!preview && hasPrice ? (
+            {!preview && canPurchase ? (
               <ProductPurchaseControls
+                key={linkedVariation?.id}
+                initialVariationId={linkedVariation?.id}
                 productId={product.id}
                 productName={product.name}
                 variations={product.variations}
               />
+            ) : !preview && !isDemo ? (
+              <Link
+                className="button-secondary mt-8"
+                href={
+                  deliveryContact?.whatsapp.href ??
+                  institutionalPages.support.href
+                }
+              >
+                Consultar sobre a peça
+              </Link>
             ) : null}
 
-            <div className="mt-8 rounded-2xl bg-sand/60 p-5">
-              <h2 className="font-bold text-ink">Frete separado</h2>
-              <p className="mt-2 text-xs leading-5 text-ink/55">
-                {product.logistics
-                  ? `Embalagem cadastrada: ${product.logistics.packageWeightGrams} g, ${product.logistics.packageHeightCm} × ${product.logistics.packageWidthCm} × ${product.logistics.packageLengthCm} cm.`
-                  : "Perfil logístico ainda não disponível. Nenhuma cotação é realizada nesta etapa."}
-              </p>
-              {previewProduct && presentation && (
-                <>
-                  <p className="mt-2 text-xs text-ink/65">
-                    CEP de origem: {presentation.shippingOriginPostalCode}.
-                  </p>
-                  <ShippingQuoteCalculator
-                    compact
-                    items={[]}
-                    unavailableReason="A cotação fica indisponível na prévia. Para liberar o frete, cadastre o preço, o estoque e os dados da embalagem."
-                  />
-                </>
-              )}
-            </div>
+            {(canPurchase || preview || isDemo) && (
+              <div className="mt-8 rounded-2xl bg-sand/60 p-5">
+                <h2 className="font-bold text-ink">Frete separado</h2>
+                <p className="mt-2 text-xs leading-5 text-ink/55">
+                  {product.logistics
+                    ? `Embalagem cadastrada: ${product.logistics.packageWeightGrams} g, ${product.logistics.packageHeightCm} × ${product.logistics.packageWidthCm} × ${product.logistics.packageLengthCm} cm.`
+                    : "Perfil logístico ainda não disponível. Nenhuma cotação é realizada nesta etapa."}
+                </p>
+                {previewProduct && presentation && (
+                  <>
+                    <p className="mt-2 text-xs text-ink/65">
+                      CEP de origem: {presentation.shippingOriginPostalCode}.
+                    </p>
+                    <ShippingQuoteCalculator
+                      compact
+                      items={[]}
+                      unavailableReason="A cotação fica indisponível na prévia. Para liberar o frete, cadastre o preço, o estoque e os dados da embalagem."
+                    />
+                  </>
+                )}
+              </div>
+            )}
           </section>
         </div>
 

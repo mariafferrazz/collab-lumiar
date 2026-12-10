@@ -360,6 +360,8 @@ export async function readMediaVariant(
     .select({
       objectKey: mediaVariants.objectKey,
       contentType: mediaVariants.contentType,
+      width: mediaVariants.width,
+      height: mediaVariants.height,
       sizeBytes: mediaVariants.sizeBytes,
       sha256: mediaVariants.sha256,
     })

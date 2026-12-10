@@ -133,6 +133,15 @@ async function withProcessingSlot<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
+export async function createCatalogJpeg(bytes: Uint8Array) {
+  return withProcessingSlot(() =>
+    sharp(bytes, { failOn: "error", limitInputPixels: MEDIA_MAX_INPUT_PIXELS })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 86 })
+      .toBuffer(),
+  );
+}
+
 export async function validateAndProcessMedia(input: {
   bytes: Uint8Array;
   fileName: string;

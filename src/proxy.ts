@@ -2,28 +2,28 @@ import { getSessionCookie } from "better-auth/cookies";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+import { isPrivateSeoPath, isPublicProduction } from "@/lib/seo/site";
+
 const protectedPrefixes = ["/minha-conta", "/admin"];
 
 export function proxy(request: NextRequest) {
-  const isProtected = protectedPrefixes.some((prefix) =>
-    request.nextUrl.pathname.startsWith(prefix),
+  const { pathname } = request.nextUrl;
+  const isProtected = protectedPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 
-  if (!isProtected) {
-    return NextResponse.next();
-  }
-
-  const sessionCookie = getSessionCookie(request, { cookiePrefix: "collab" });
-
-  if (!sessionCookie) {
+  let response = NextResponse.next();
+  if (isProtected && !getSessionCookie(request, { cookiePrefix: "collab" })) {
     const signInURL = new URL("/entrar", request.url);
-    signInURL.searchParams.set("next", request.nextUrl.pathname);
-    return NextResponse.redirect(signInURL);
+    signInURL.searchParams.set("next", pathname);
+    response = NextResponse.redirect(signInURL);
   }
-
-  return NextResponse.next();
+  if (!isPublicProduction() || isPrivateSeoPath(pathname)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return response;
 }
 
 export const config = {
-  matcher: ["/minha-conta/:path*", "/admin/:path*"],
+  matcher: ["/((?!_next/|images/|videos/|brand/|favicon.ico).*)"],
 };

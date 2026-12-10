@@ -4,7 +4,10 @@ import { describe, it } from "node:test";
 import sharp from "sharp";
 
 import { MEDIA_MAX_FILE_BYTES, MediaOperationError } from "@/lib/media/types";
-import { validateAndProcessMedia } from "@/lib/server/media/processing";
+import {
+  createCatalogJpeg,
+  validateAndProcessMedia,
+} from "@/lib/server/media/processing";
 import { assertMediaStorageReady } from "@/lib/server/media/storage";
 
 const productTarget = {
@@ -161,4 +164,19 @@ describe("processamento seguro de mídia", () => {
         error.code === "INVALID_DIMENSIONS",
     );
   });
+});
+
+it("o JPEG comercial reaproveita a variante WebP e preserva as dimensões", async () => {
+  const input = await sharp({
+    create: { width: 650, height: 600, channels: 4, background: "#12345680" },
+  })
+    .webp()
+    .toBuffer();
+  const jpeg = await createCatalogJpeg(input);
+  const meta = await sharp(jpeg).metadata();
+  assert.equal(meta.format, "jpeg");
+  assert.equal(meta.width, 650);
+  assert.equal(meta.height, 600);
+  assert.equal(meta.hasAlpha, false);
+  assert.ok(jpeg.byteLength < 8_000_000);
 });

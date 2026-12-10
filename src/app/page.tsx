@@ -11,9 +11,17 @@ import {
 } from "@/components/instagram-preview";
 import { HeroVideo } from "@/components/layout/hero-video";
 import { ProductGrid } from "@/components/product/product-grid";
+import { StructuredData } from "@/components/seo/structured-data";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { isDemoShowcase } from "@/lib/demo-showcase";
+import {
+  HOME_DESCRIPTION,
+  HOME_TITLE,
+  homeStructuredData,
+  isPublicProduction,
+  publicPageMetadata,
+} from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 
 const heroTitleFont = EB_Garamond({
@@ -23,9 +31,19 @@ const heroTitleFont = EB_Garamond({
   display: "swap",
 });
 
+export const metadata = {
+  ...publicPageMetadata({
+    path: "/",
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+  }),
+  title: { absolute: HOME_TITLE },
+};
+
 export default function Home() {
   return (
     <main id="conteudo" className="peer/home">
+      {isPublicProduction() && <StructuredData value={homeStructuredData} />}
       <section className="page-shell py-4 sm:py-6" aria-labelledby="hero-title">
         <div className="grid overflow-hidden rounded-[2rem] border border-brand/15 bg-surface lg:grid-cols-[0.92fr_1.08fr]">
           <div className="flex flex-col justify-center px-6 py-12 sm:px-12 sm:py-16 lg:min-h-[42rem] lg:px-16">
@@ -44,6 +62,10 @@ export default function Home() {
               className={`${heroTitleFont.className} mt-5 text-lg italic text-ink/70 sm:text-xl`}
             >
               — Elisa Quadros, idealizadora da loja
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-ink/70">
+              Loja colaborativa de artesanato e produtos autorais de Lumiar,
+              Nova Friburgo e região.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row">
               <Link className="button-primary" href="/produtos">

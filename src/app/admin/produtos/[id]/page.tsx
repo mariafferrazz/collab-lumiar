@@ -103,7 +103,7 @@ export default async function ProductDetailPage({
         {product.publicationStatus !== "published" ? (
           <AdminMutationForm
             action={setProductStatusAction}
-            confirmMessage="Publicar agora? O banco validará categoria, variação padrão ativa, imagem principal e campos obrigatórios."
+            confirmMessage="Publicar na vitrine? Confira a categoria, a descrição e a imagem principal. Preço, SKU e embalagem podem ser completados depois."
             fields={{ id, status: "published" }}
             label="Publicar"
             tone="primary"

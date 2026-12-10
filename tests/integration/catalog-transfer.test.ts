@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import sharp from "sharp";
 import {
@@ -23,6 +24,9 @@ import {
   PRODUCTION,
   productionTarget,
 } from "../../scripts/lib/production-target";
+import * as schema from "../../src/db/schema";
+import { prepareMetaCatalog } from "../../src/lib/catalog/meta-catalog";
+import { readMetaCatalogProducts } from "../../src/lib/catalog/public-catalog-repository";
 
 const keys = {
   artist: randomUUID(),
@@ -272,5 +276,80 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
   await assert.rejects(
     sql.begin((tx) => stageCatalogRows(tx, bundle, actor)),
     /Conflito/u,
+  );
+  await t.test(
+    "exportação Meta lê preço, estoque multicanal e mídia do catálogo persistido",
+    async () => {
+      const imageId = randomUUID();
+      const mediaId = randomUUID();
+      const digest = "a".repeat(64);
+      await sql.begin(async (tx) => {
+        await tx`
+        INSERT INTO shipping_profiles (
+          product_id, item_weight_grams, item_height_cm, item_width_cm, item_length_cm,
+          package_weight_grams, package_height_cm, package_width_cm, package_length_cm
+        ) VALUES (${keys.product}, 200, 10, 12, 14, 250, 12, 14, 16)
+      `;
+        await tx`
+        INSERT INTO product_images (id, product_id, file_path, alt_text, is_primary)
+        VALUES (${imageId}, ${keys.product}, 'synthetic', 'Imagem sintética', true)
+      `;
+        await tx`
+        INSERT INTO media_assets (
+          id, product_id, status, original_object_key, original_content_type,
+          original_size_bytes, original_width, original_height, original_sha256,
+          idempotency_key, created_by_user_id
+        ) VALUES (
+          ${mediaId}, ${keys.product}, 'ready', 'private/fixture/original.png',
+          'image/png', 900, 650, 600, ${digest}, 'synthetic-meta', ${actor}
+        )
+      `;
+        for (const kind of ["card", "gallery", "large"]) {
+          await tx`
+          INSERT INTO media_variants (media_asset_id, kind, object_key, content_type,
+            size_bytes, width, height, sha256)
+          VALUES (${mediaId}, ${kind}, ${`private/fixture/${kind}.webp`},
+            'image/webp', 700, 650, 600, ${digest})
+        `;
+        }
+        await tx`INSERT INTO product_media_links (product_image_id, media_asset_id) VALUES (${imageId}, ${mediaId})`;
+        await tx`UPDATE products SET publication_status = 'published', published_at = now() WHERE id = ${keys.product}`;
+        await tx.unsafe("SET CONSTRAINTS ALL IMMEDIATE");
+      });
+      const db = drizzle({ client: sql, schema });
+      const catalog = prepareMetaCatalog(await readMetaCatalogProducts(db));
+      assert.equal(catalog.rows.length, 1);
+      assert.equal(catalog.rows[0]?.price, "160.00 BRL");
+      assert.equal(catalog.rows[0]?.availability, "in stock");
+      assert.equal(
+        catalog.rows[0]?.image_link,
+        `https://www.collablumiar.com.br/media/public/${mediaId}/catalog.jpg`,
+      );
+      assert.equal(catalog.rows[0]?.product_type, "Madeira teste");
+      assert.ok(
+        catalog.issues.some(
+          ({ productId, reasons }) =>
+            productId === keys.draft && reasons.includes("unpublished"),
+        ),
+      );
+
+      await sql.begin(async (tx) => {
+        await tx`UPDATE product_variations SET available_quantity = 0 WHERE id = ${keys.sku}`;
+        await tx`INSERT INTO stock_channel_policies (variation_id, exclusive_channel) VALUES (${keys.sku}, 'tiktok_shop')`;
+      });
+      const exclusive = prepareMetaCatalog(await readMetaCatalogProducts(db));
+      assert.equal(exclusive.rows[0]?.availability, "out of stock");
+      assert.equal(exclusive.rows[0]?.id, catalog.rows[0]?.id);
+
+      await sql`UPDATE media_variants SET width = 400 WHERE media_asset_id = ${mediaId} AND kind = 'gallery'`;
+      const undersized = prepareMetaCatalog(await readMetaCatalogProducts(db));
+      assert.equal(undersized.rows.length, 0);
+      assert.ok(
+        undersized.issues.some(
+          ({ productId, reasons }) =>
+            productId === keys.product && reasons.includes("image"),
+        ),
+      );
+    },
   );
 });

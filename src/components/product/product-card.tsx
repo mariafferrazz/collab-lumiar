@@ -5,6 +5,8 @@ import {
   FavoriteButton,
   ProductCardCartButton,
 } from "@/components/commerce/product-commerce-actions";
+import { deliveryContact } from "@/data/delivery-contact";
+import { institutionalPages } from "@/data/institutional-navigation";
 import { formatPrice } from "@/lib/format";
 import type { PublicProductListing } from "@/types/public-catalog";
 
@@ -16,6 +18,8 @@ type ProductCardProps = {
 export function ProductCard({ product, eager = false }: ProductCardProps) {
   const category = product.categories[0];
   const hasPrice = product.priceInCents !== null;
+  const canAddToCart =
+    hasPrice && (product.defaultVariation?.availableQuantity ?? 0) > 0;
   const productHref = `/produtos/${product.slug}`;
 
   return (
@@ -59,7 +63,7 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
               {product.shortDescription}
             </p>
           </div>
-          {hasPrice && (
+          {canAddToCart && (
             <ProductCardCartButton
               productId={product.id}
               productName={product.name}
@@ -70,15 +74,25 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
         </div>
         <p className="mt-3 text-base font-bold text-brand">
           {product.priceInCents === null
-            ? "Preço em breve"
+            ? "Preço a definir"
             : formatPrice(product.priceInCents)}
         </p>
-        {hasPrice && product.source !== "demo" && (
+        {product.source !== "demo" && product.availableQuantity !== null && (
           <p className="mt-1 text-xs text-ink/50">
-            {(product.availableQuantity ?? 0) > 0
+            {product.availableQuantity > 0
               ? `${product.availableQuantity} em estoque`
               : "Esgotado"}
           </p>
+        )}
+        {product.source !== "demo" && !canAddToCart && (
+          <Link
+            className="text-link mt-2 inline-block text-sm"
+            href={
+              deliveryContact?.whatsapp.href ?? institutionalPages.support.href
+            }
+          >
+            Consultar sobre a peça
+          </Link>
         )}
       </div>
     </article>

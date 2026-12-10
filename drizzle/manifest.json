@@ -115,6 +115,11 @@
       "id": "0022_collab_site_pricing_v3",
       "file": "0022_collab_site_pricing_v3.sql",
       "sha256": "2c4e02562bb6922b929f6803b1696ca141b4ba034890790f06a0ee34e5a7011a"
+    },
+    {
+      "id": "0023_collab_storefront_publication",
+      "file": "0023_collab_storefront_publication.sql",
+      "sha256": "305c7c844f86d2252ec4507003fac23c992fd7805983a003dec0326c6285ad2e"
     }
   ]
 }

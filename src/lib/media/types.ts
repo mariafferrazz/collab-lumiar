@@ -1,5 +1,6 @@
 import type { ArtistImageRole, MediaVariantKind } from "@/db/schema/enums";
 
+export const CATALOG_IMAGE_MIN_DIMENSION = 500;
 export const MEDIA_MAX_FILE_BYTES = 12 * 1024 * 1024;
 export const MEDIA_MAX_INPUT_PIXELS = 40_000_000;
 export const MEDIA_MAX_PRODUCT_IMAGES = 12;

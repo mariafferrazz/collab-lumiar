@@ -8,6 +8,8 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
 import { isDemoShowcase } from "@/lib/demo-showcase";
+import { HOME_DESCRIPTION, isPublicProduction, noIndex } from "@/lib/seo/site";
+import { SITE_ORIGIN } from "@/lib/site-origin";
 
 import "./globals.css";
 
@@ -25,13 +27,14 @@ const sansFont = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  ...(isDemoShowcase ? { robots: { index: false, follow: false } } : {}),
+  ...(isPublicProduction()
+    ? { metadataBase: new URL(SITE_ORIGIN) }
+    : { robots: noIndex }),
   title: {
     default: "COLLAB Lumiar",
     template: "%s | COLLAB",
   },
-  description:
-    "Produtos autorais de artistas e produtores de Lumiar e Nova Friburgo, RJ.",
+  description: HOME_DESCRIPTION,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -8,6 +8,7 @@ import { HeroVideo } from "@/components/layout/hero-video";
 import { ProductGrid } from "@/components/product/product-grid";
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/icons";
 import { artists as demoArtists } from "@/data/catalog";
+import { catalogSeoPath, noIndex, publicPageMetadata } from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 
 type ArtistPageProps = {
@@ -23,8 +24,13 @@ export async function generateMetadata({
 }: ArtistPageProps): Promise<Metadata> {
   const { slug } = await params;
   const artist = await publicCatalog.artistBySegment(slug);
-  if (!artist) return { title: "Artista não encontrado" };
-  return { title: artist.name, description: artist.biography.slice(0, 160) };
+  if (!artist) return { title: "Artista não encontrado", robots: noIndex };
+  return publicPageMetadata({
+    path: catalogSeoPath("artistas", artist.pathSegment),
+    title: artist.name,
+    description: artist.biography.slice(0, 160),
+    image: artist.image,
+  });
 }
 
 export default function ArtistProfilePage({ params }: ArtistPageProps) {

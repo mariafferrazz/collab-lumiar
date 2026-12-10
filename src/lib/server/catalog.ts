@@ -139,7 +139,7 @@ async function localDatabase() {
   return database;
 }
 
-async function persistedDatabase() {
+export async function persistedDatabase() {
   if (resolvePublicCatalogSource(process.env) !== "persisted-railway") {
     return localDatabase();
   }

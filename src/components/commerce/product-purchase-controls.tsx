@@ -11,15 +11,19 @@ type ProductPurchaseControlsProps = {
   productId: string;
   productName: string;
   variations: PublicProductVariation[];
+  initialVariationId?: string;
 };
 
 export function ProductPurchaseControls({
   productId,
   productName,
   variations,
+  initialVariationId,
 }: ProductPurchaseControlsProps) {
   const defaultVariation =
-    variations.find((variation) => variation.isDefault) ?? variations[0];
+    variations.find(({ id }) => id === initialVariationId) ??
+    variations.find((variation) => variation.isDefault) ??
+    variations[0];
   const [variationId, setVariationId] = useState(defaultVariation?.id ?? "");
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState("");

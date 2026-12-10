@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { CatalogCategories } from "@/components/catalog/catalog-categories";
+import { publicPageMetadata } from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 
-export const metadata: Metadata = {
-  title: "Categorias",
-  description: "Navegue pelas categorias publicadas da COLLAB LUMIAR.",
-};
+export const metadata: Metadata = publicPageMetadata({
+  path: "/categorias",
+  title: "Categorias de artesanato",
+  description:
+    "Navegue pela curadoria de artesanato e peças autorais da COLLAB Lumiar.",
+});
 
 async function CategoriesContent() {
   const categories = await publicCatalog.categories();

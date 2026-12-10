@@ -6,14 +6,16 @@ import { CatalogCategories } from "@/components/catalog/catalog-categories";
 import { ProductGrid } from "@/components/product/product-grid";
 import { SearchIcon } from "@/components/ui/icons";
 import { readPublicProductSearchInput } from "@/lib/catalog/public-query";
+import { publicPageMetadata } from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 import type { PublicProductSearchInput } from "@/types/public-catalog";
 
-export const metadata: Metadata = {
-  title: "Produtos",
+export const metadata: Metadata = publicPageMetadata({
+  path: "/produtos",
+  title: "Artesanato e produtos autorais",
   description:
-    "Explore produtos autorais publicados por artistas da região serrana do Rio.",
-};
+    "Explore peças feitas à mão por artistas de Lumiar, Nova Friburgo e região na loja colaborativa COLLAB.",
+});
 
 function catalogHref(input: PublicProductSearchInput, page: number): string {
   const parameters = new URLSearchParams();

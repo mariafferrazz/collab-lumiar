@@ -537,3 +537,16 @@ As mídias reais mais recentes ficam no ambiente local até a revisão de direit
 O repositório usa a capa já autorizada quando o vídeo local não está disponível.
 Para exibir o contato público de entrega, configure `DELIVERY_PICKUP_ADDRESS` e
 `DELIVERY_WHATSAPP_NUMBER` no ambiente privado.
+
+### Exportação de catálogo para a Meta
+
+Em **ADMIN → Produtos → Exportar para Meta**, revise o resumo e baixe o CSV
+para importar manualmente no Commerce Manager. O download usa a origem
+comercial HTTPS já configurada em `BETTER_AUTH_URL` e o catálogo persistido
+na Railway. Cada variação tem um ID estável, preço em BRL e disponibilidade
+pelo saldo livre para o site. O campo `product_type` leva a categoria da
+COLLAB, e `condition` usa `new` para o catálogo de peças vendidas como novas.
+
+Use a mesma fonte de dados para atualizar itens já importados. Revise
+manualmente no Commerce Manager os anúncios que deixaram de ser elegíveis.
+[Especificação CSV da Meta](https://developers.facebook.com/documentation/ads-commerce/catalog/reference)

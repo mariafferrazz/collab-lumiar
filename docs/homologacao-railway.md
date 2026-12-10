@@ -599,9 +599,181 @@ validação externa nas janelas autorizadas.
       dois rascunhos e os checksums das imagens. A reexecução removeu a
       marcação principal legada apenas do produto previsto e manteve dois
       vínculos e dez objetos, sem duplicidades.
-- [ ] Aguardar nova autorização para importar `catalogo-inicial` em
-      produção com o candidato definitivo. O ADMIN existente e a
-      configuração da Web já foram validados na Etapa 10.40.2.
+- [x] Etapa 10.40.5. Lote `catalogo-inicial` importado no PostgreSQL de
+      `production` com o candidato `4c7f166b8ca56458ebb3e7a6ebb81d0d87a88308`. Marcador,
+      identidade do banco, TLS, ledger, ADMIN existente e SHA-256 do
+      lote reconfirmados antes da gravação.
+      Conferidos 1 artista, 1 categoria, 1 produto e 1
+      vínculo de categoria. Gente de Madeira permanece em rascunho. As 8 imagens
+      originais tiveram os checksums SHA-256 confirmados no bucket privado
+      `collab-media-production`, com 32 variantes e 40 objetos
+      distintos no total. Os 8 vínculos de mídia foram conferidos sem
+      duplicidades. A Web permanece sem deploy e as integrações
+      seguem desabilitadas.
+
+- [x] Etapa 10.41. O candidato `4c7f166b8ca56458ebb3e7a6ebb81d0d87a88308`
+      foi publicado apenas na branch `codex/release-producao`. A `main`
+      permaneceu no SHA-base. O Secret Scan aprovou o SHA publicado.
+      [Secret Scan](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48601764884)
+- [x] Etapa 10.41. O CI do SHA inicial reprovou a formatação da lista DNS.
+      Typecheck e build ficaram sem execução naquele SHA. A correção foi
+      aprovada na Etapa 10.41.1.
+      [CI inicial](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48601764882)
+
+- [x] Etapa 10.41.1. A correção publicada em `codex/release-producao` no
+      SHA `dd1a3578cae8b8c44253e797d6ee1674a7accddc` alterou apenas a
+      formatação da lista DNS. CI e Secret Scan aprovaram o SHA. A
+      `main` permaneceu no SHA-base.
+      [CI](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48603469647)
+      [Secret Scan](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48603469841)
+- [x] Primeiro deploy de `collab-web-8xY6` em `production` concluído em
+      `SUCCESS` pelo `git archive` desse SHA, com upload manual e
+      autodeploy desligado. `DATABASE_URL` privado verificado com o papel
+      `collab_app_production` e TLS. O runtime confirmou o marcador
+      `COLLAB_RAILWAY_PRODUCTION_7438B82C`, o ledger e o catálogo persistido.
+      [Deployment](https://railway.com/project/0609ea19-1bcd-418e-8491-1864d27d11a7/service/576f246e-ff02-4869-9497-f0a9190e4ae2?id=fb206554-6c2b-4297-bfd8-6842f9a96335)
+- [x] No domínio HTTPS `www.collablumiar.com.br`, Home, catálogo, login e
+      healthcheck retornaram HTTP 200 pelo acesso de validação. O login
+      do ADMIN existente abriu o painel e o detalhe do produto. Foram
+      conferidos os SHA-256 dos oito originais no S3 e das oito imagens
+      da galeria servidas no ADMIN. O logout revogou a sessão do teste.
+      A prévia de vitrine permanece exclusiva do ambiente local.
+- [x] Gente de Madeira permanece em rascunho e fora da Home e do catálogo
+      público. A rota do produto exibiu a página de não encontrado do
+      Next.js com HTTP 200 por streaming. As oito rotas públicas de
+      imagem retornaram 404. O acesso temporário de validação foi
+      revogado e a borda retornou 403 até a Etapa 10.42. Checkout, cadastro
+      público e integrações seguem desabilitados. Serviços e deployments
+      de development e homologação foram preservados.
+
+- [x] Etapa 10.42. Removido somente o bloqueio temporário de acesso público
+      de `collab-web-8xY6` em `production`. O deployment
+      `fb206554-6c2b-4297-bfd8-6842f9a96335` continuou em `SUCCESS`
+      no SHA `dd1a3578cae8b8c44253e797d6ee1674a7accddc`, com autodeploy
+      desligado.
+- [x] Home, catálogo, Artistas e login responderam HTTP 200 no domínio
+      oficial. Navegação conferida em desktop e no modo mobile de 390 px,
+      incluindo o menu e os links para Produtos e Artistas, sem rolagem
+      horizontal. O ADMIN redirecionou visitantes para o login e o acesso
+      anônimo à mídia administrativa retornou HTTP 401.
+- [x] Gente de Madeira permaneceu em rascunho, ausente da Home e do catálogo
+      público. Sua rota mostrou a página de não encontrado do Next.js e
+      as oito rotas públicas de mídia retornaram HTTP 404. Cadastro público,
+      checkout e integrações comerciais continuam desabilitados. Development
+      e homologação conservaram os deployments existentes.
+
+- [x] Etapa 10.43. Em **Produtos → Exportar para Meta**, o ADMIN pode
+      conferir produtos elegíveis, SKUs exportáveis e impedimentos antes
+      de baixar o CSV. A consulta usa somente leitura do PostgreSQL,
+      no catálogo persistido da Railway com a origem HTTPS comercial.
+- [x] O CSV usa uma linha e um ID estável por variação. O link abre o SKU
+      correspondente, a taxonomia da COLLAB vai em `product_type`, o
+      preço vem de `collab-pricing-v3` e o saldo livre para o site
+      determina `in stock` ou `out of stock`. Para exportar, os produtos
+      publicados precisam de SKU ativo, preço validado, categoria, embalagem e
+      imagem principal pronta. As imagens JPEG de pelo menos 500 × 500 px
+      usam a mesma checagem pública de publicação.
+      [Referência de feeds da Meta](https://developers.facebook.com/documentation/ads-commerce/catalog/reference)
+- [x] Onze testes direcionados passaram, incluindo PostgreSQL descartável
+      e as regras de mídia. Build e typecheck aprovados. O smoke do
+      build confirmou redirecionamento do download anônimo para o login
+      e ausência da rota JPEG de catálogo no modo demonstrativo.
+- [ ] Para homologar a importação, disponibilizar a branch aprovada e
+      carregar o CSV manualmente em **Catálogo → Fontes de dados → Feed
+      de dados**. Reutilizar a mesma fonte nas próximas cargas e revisar
+      itens já cadastrados que deixaram de aparecer no arquivo. A
+      taxonomia oficial da Meta pode ser complementada no Commerce Manager.
+
+- [x] Etapa 10.43.1. O ADMIN pode publicar um produto real com categoria,
+      conteúdo e imagem principal pronta enquanto completa preço, SKU,
+      estoque e embalagem. O produto aparece na Home, no catálogo, nas
+      categorias e no perfil da artista. Sem preço validado, a vitrine
+      mostra **Preço a definir** e oferece consulta pelo atendimento.
+      Rascunhos e suas mídias continuam privados.
+- [x] A elegibilidade comercial é validada no servidor para carrinho,
+      reserva, frete, checkout e CSV Meta. Em PostgreSQL descartável,
+      o teste direcionado confirmou a publicação sem preço, as imagens
+      públicas, a exclusão do CSV e a liberação após completar os dados.
+- [ ] Antes de ativar o release, validar o ledger e aplicar a migração
+      `0023_collab_storefront_publication` pelo runner autorizado.
+      O manifesto passa a conter 24 migrações. A migração não muda
+      o status de publicação dos registros existentes.
+
+### Etapa 10.44 · SEO e release com 24 migrações
+
+- [x] O sitemap de produção inclui Home, catálogo, artistas, categorias,
+      atendimento e produtos publicados, inclusive os que estão só em
+      vitrine. Rascunhos e rotas privadas ficam fora do sitemap. Políticas
+      institucionais provisórias mantêm `noindex`.
+- [x] A indexação exige o ambiente Railway `production`, o catálogo
+      `persisted-railway` e a origem oficial em `BETTER_AUTH_URL`.
+      Development, homologação, localhost e demo bloqueiam indexação.
+      As páginas públicas usam canonical, Open Graph e dados estruturados
+      sem anunciar ofertas, preços ou disponibilidade. A Home e os metadados
+      contextualizam o artesanato de Lumiar e Nova Friburgo.
+      [Sitemap no Next.js](https://nextjs.org/docs/app/api-reference/file-conventions/metadata/sitemap)
+      [Diretiva noindex no Google](https://developers.google.com/search/docs/crawling-indexing/block-indexing)
+
+- [x] Lint, build sem banco acessível, três testes de SEO, dois do CSV Meta,
+      um do JPEG comercial e um de integração PostgreSQL passaram. O ensaio partiu do ledger de 23 migrações,
+      aplicou somente a 0023, confirmou o ledger de 24 e reexecutou sem
+      reaplicar. Preservou os registros, os rascunhos e os vínculos de
+      imagem. As verificações HTTP no build confirmaram `robots.txt`,
+      sitemap dinâmico, SEO de uma peça sem preço e proteção de rotas
+      privadas, em configurações simuladas de produção e homologação.
+
+#### Próxima janela de produção · backup, migração e validação
+
+1. Fixar o SHA local validado desta branch e guardar o SHA e o deployment
+   anterior `dd1a3578cae8b8c44253e797d6ee1674a7accddc` /
+   `fb206554-6c2b-4297-bfd8-6842f9a96335`. Após autorização, publicar
+   a branch isolada e aguardar CI e Secret Scan no SHA que será usado
+   no deploy. Manter autodeploy, checkout, cadastro e integrações desligados.
+2. Iniciar uma janela sem escritas da Web, do ADMIN ou dos workers e
+   registrar a identidade do PostgreSQL 18 de `production`, por TLS
+   no túnel privado. Conferir o marcador
+   `COLLAB_RAILWAY_PRODUCTION_7438B82C`, o fingerprint, o papel
+   `collab_migrator_production` e o ledger com 23 IDs e checksums
+   aprovados. O papel `collab_app_production` continua com leitura
+   do ledger e sem DDL. Inventariar o catálogo, os rascunhos, vínculos
+   de mídia e objetos referenciados no bucket privado.
+3. Gerar **novo** backup com `pg_dump --format=custom` na sessão privada.
+   Guardar dump, SHA-256 e evidência de identidade no LocalAppData,
+   fora do Git e do OneDrive. Restaurar com `pg_restore --exit-on-error`
+   em PostgreSQL 18 descartável antes da aplicação e conferir dados,
+   ledger, permissões e vínculos de mídia. Registrar em separado as
+   permissões e o marcador do banco que não estejam no dump. Preservar
+   os objetos no S3 durante a janela.
+4. Preparar uma cópia do `run-production-migrations.ps1` protegido da
+   Etapa 10.38.2 para usar o arquivo do SHA aprovado, as evidências do
+   novo backup, o manifesto com 24 entradas e a aprovação desta janela.
+   Preservar as guardas de ambiente, fingerprint, TLS, lock e checksum.
+   Exercitar essa cópia no ensaio descartável. Executar `-Mode dry-run`
+   na sessão do operador e prosseguir somente se a única pendência
+   for `0023_collab_storefront_publication`. Com autorização vinculada
+   ao novo manifesto e ao backup, executar `-Mode apply -Approval`
+   com aprovação fornecida privadamente. Conferir o ledger com 24
+   entradas, zero pendências e os mesmos registros, rascunhos e referências.
+5. Publicar a Web por arquivo do SHA aprovado conforme a Etapa 10.41.1.
+   Confirmar o healthcheck, a Home, o catálogo, o login e a privacidade
+   do ADMIN e dos rascunhos. Conferir `/robots.txt`, `/sitemap.xml`,
+   canonical, Open Graph e JSON-LD no domínio oficial antes de
+   liberar escritas. Após a validação, enviar `/sitemap.xml` ao
+   Search Console já verificado.
+
+#### Rollback
+
+- Se a migração falhar antes do commit da transação, conferir que o ledger
+  continua com 23 entradas e retomar o deployment anterior.
+- Com a migração registrada, preferir corrigir a Web mantendo o ledger
+  com 24 entradas. O deployment anterior exige 23 por igualdade exata.
+  Para voltar ao par anterior, manter a janela sem escritas, validar a
+  restauração do backup pré-migração em destino separado com 23 entradas
+  e obter autorização para trocar a conexão privada e reativar o
+  deployment anterior. Conferir marcador, papéis, registros e mídia em
+  seguida. Se houve escritas após o backup, guardar uma cópia atual e
+  reconciliar as mudanças antes da troca. Preservar S3 e o ledger,
+  sem apagar manualmente a entrada da 0023.
 
 ### Suspensão e retomada do collab-web
 
