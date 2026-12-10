@@ -487,8 +487,9 @@ validação externa nas janelas autorizadas.
       vinculada, credenciais de integrações ou deployment.
 - [x] Domínio `www.collablumiar.com.br` com DNS verificado na Railway,
       certificado HTTPS válido e destino na porta `3000`.
-      - CNAME `www` → `7wwaapfz.up.railway.app`.
-      - TXT `_railway-verify.www` → `railway-verify=c0c9427dbd153b03588a94b8d5d64063029a530aef98c4796b73552c50811dc6`.
+  - CNAME `www` → `7wwaapfz.up.railway.app`.
+  - TXT `_railway-verify.www` → `railway-verify=c0c9427dbd153b03588a94b8d5d64063029a530aef98c4796b73552c50811dc6`.
+
 - [ ] Antes do primeiro deploy da Web de `production`, autorizar a configuração
       da conexão privada da aplicação, os segredos restantes e a carga do
       catálogo comercial e das mídias reais. O redirecionamento HTTPS do
