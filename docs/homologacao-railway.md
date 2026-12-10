@@ -428,24 +428,185 @@ validação externa nas janelas autorizadas.
     alertas e integridade comercial. Confirme backup, restore, rollback, papéis,
     domínios, credenciais exclusivas, fiscal e janelas dos provedores. A entrada
     em production e cada flag externa dependem de nova autorização.
-14. Preserve as evidências do `collab-migrator` fora do Git antes de retirar o
-    serviço. Confirme zero migrações pendentes, ausência de jobs, ausência de
-    dependências da Web/Worker e validade do backup e da cópia externa. Em
-    janela autorizada, pare somente o deployment do migrator pelo painel,
-    ou `railway down --project 0609ea19-1bcd-418e-8491-1864d27d11a7 --environment 73671de3-f464-4470-b377-7a99fe161ccd --service collab-migrator`.
-    Confirme via `railway deployment list` com os mesmos identificadores que
-    não há execução ativa. Exclusão do serviço vazio é operação separada no
-    painel. Preserve Postgres-wbHa, bucket, papéis e evidências.
+14. Concluído na Etapa 10.29. As evidências foram conferidas e arquivadas fora
+    do Git. O deployment `a8a0f1c3-cb72-4d02-92e7-4f8643541f61` do
+    `collab-migrator` terminou em `REMOVED`. O serviço continua cadastrado.
+
+## Checklist operacional após a Etapa 10.29
+
+- [x] Web de homologação em `SUCCESS`, no SHA
+      `fff4576c28f52e5139ba9ce26455341d0510f150`, com acesso por SSH e bloqueio
+      público na borda. PostgreSQL privado, volume e bucket ativos.
+- [x] Backup custom, inventário e restauração conferidos pelos hashes.
+      Evidências do clone e das 23 migrações guardadas fora do Git. Ledger da
+      homologação completo, sem sessões ou locks do migrator. Web e Worker
+      referenciam o PostgreSQL privado diretamente.
+- [x] Deployment do migrator desligado, serviço preservado e Worker sem deploy.
+      O ADMIN existente continua em localhost. O provisionamento na Railway
+      foi adiado.
+- [ ] Em janela autorizada, iniciar pelas integrações do site. Preparar
+      catálogo/estoque sintéticos e credenciais oficiais de teste, validar
+      checkout Mercado Pago e seu webhook de teste, sem cobrança real. Definir
+      o acesso autorizado aos endpoints externos antes de registrar os webhooks.
+- [x] Etapa 10.33. As sete variáveis do Melhor Envio Sandbox foram gravadas
+      somente no `collab-web` de `homologacao`, em lote com `replace: false`
+      e `skipDeploys: true`. As demais variáveis foram conferidas. O checkout
+      Mercado Pago e as oito flags TikTok permaneceram desabilitados.
+      O deployment `bae52e24-c8ca-4d0a-855f-df017972bf80` permaneceu em
+      `SUCCESS` durante a gravação.
+- [x] Etapa 10.34. O release `fff4576c28f52e5139ba9ce26455341d0510f150`
+      foi publicado no `collab-web` de `homologacao`. O deployment
+      `83c6e0bf-8106-45f6-a045-0786b9e0836f` chegou a `SUCCESS` e
+      carregou as sete variáveis do Melhor Envio Sandbox. A função
+      `quoteKnownMelhorEnvioPackage` cotou no runtime um pacote sintético de
+      20 × 15 × 10 cm, 300 g e valor segurado de R$ 100,00, de 28616-095 para
+      20040-002. Correios PAC, R$ 15,45 em 6 dias. Correios SEDEX, R$ 19,00 em 2 dias.
+      Mercado Pago e as oito flags TikTok seguiram desabilitados.
+      Cotação Melhor Envio Sandbox pelo servidor Railway aprovada.
+- [ ] Etapa 10.35 adiada. A cotação na vitrine depende de catálogo publicado
+      com SKU ativo, estoque, preço `collab-pricing-v3` validado, mídia primária
+      e perfil de embalagem. A homologação ainda carece dos pré-requisitos de
+      catálogo e validação administrativa. O túnel SSH atual retorna HTTP 403
+      na checagem de origem da cotação. Retomar quando houver catálogo elegível
+      e acesso privado compatível com a checagem de origem.
+- [ ] Antes de liberar o Melhor Envio em produção, validar a renovação segura
+      dos tokens OAuth com credenciais exclusivas de produção e persistência
+      protegida do novo par no servidor. Manter a renovação automática bloqueada
+      até que essa persistência esteja disponível.
+- [ ] Depois, homologar TikTok primeiro em autorização e leitura no Development
+      Shop BR. A conexão via dashboard da Railway depende de acesso ADMIN
+      naquele ambiente. O login de localhost é de outro ambiente. Para Instagram,
+      confirmar outorga Meta, origem HTTPS e callback antes da homologação.
+      Manter as integrações e o Worker desligados fora das janelas autorizadas.
+- [x] Etapa 10.37.1. Web de `production` criada como serviço vazio
+      `collab-web-8xY6`, nome atribuído pela Railway. Railpack com Node 24,
+      build `npm run build`, start `npm run start -- --hostname 0.0.0.0`
+      e liveness `/politica-de-privacidade`. Catálogo `persisted-railway`,
+      `BETTER_AUTH_URL=https://www.collablumiar.com.br`, checkout, cadastro
+      público, notificações e as oito flags TikTok desabilitados. Sem fonte
+      vinculada, credenciais de integrações ou deployment.
+- [x] Domínio `www.collablumiar.com.br` com DNS verificado na Railway,
+      certificado HTTPS válido e destino na porta `3000`.
+      - CNAME `www` → `7wwaapfz.up.railway.app`.
+      - TXT `_railway-verify.www` → `railway-verify=c0c9427dbd153b03588a94b8d5d64063029a530aef98c4796b73552c50811dc6`.
+- [ ] Antes do primeiro deploy da Web de `production`, autorizar a configuração
+      da conexão privada da aplicação, os segredos restantes e a carga do
+      catálogo comercial e das mídias reais. O redirecionamento HTTPS do
+      domínio raiz para `www` fica para outra janela.
+- [x] Etapa 10.38.1. Identidade do PostgreSQL 18.6 de `production` reconfirmada
+      em leitura. Backup custom com SHA-256 conferido na origem e no arquivo,
+      inventário e restauração validados em PostgreSQL 18.7 descartável.
+      Evidências e comandos do ensaio guardados em diretório protegido no
+      LocalAppData, fora do Git e do OneDrive.
+- [x] Ensaio de `production` com o manifesto canônico `0000–0022` e o executor
+      existente. A guarda rejeitou evidência de outro ambiente e cópia sem o
+      marcador esperado antes de DDL. Preflight somente leitura com 23 pendentes,
+      23 aplicadas na cópia, 23 conferidas no ledger e reexecução com zero
+      reaplicações. Contêiner e rede descartáveis removidos.
+- [x] Etapa 10.38.2. Banco de `production` identificado pelo backup válido
+      da Etapa 10.38.1. Marcador `COLLAB_RAILWAY_PRODUCTION_7438B82C` conferido.
+      Papéis `collab_migrator_production` e `collab_app_production` autenticados
+      por TLS no túnel privado. Somente o migrador pode criar no schema
+      `public`. Credenciais exclusivas protegidas por DPAPI no LocalAppData.
+- [x] Dry-run de produção em transação somente leitura. O manifesto canônico
+      confirmou 23 pendências, zero aplicações e ausência do ledger.
+      Evidências e runner de produção guardados fora do Git e do OneDrive.
+- [x] Etapa 10.38.3. Aplicadas as 23 migrações canônicas `0000–0022` somente
+      em `production`, após revalidação do backup, identidade, marcador e
+      fingerprint. Ledger com 23 IDs e checksums conferidos e zero pendências.
+      Schema com 63 tabelas, zero índices inválidos, zero constraints pendentes
+      de validação e trigger de reservas ativo. O papel da aplicação lê o
+      ledger e opera o catálogo sem permissão de DDL ou escrita no ledger.
+      Verificação pós-migração em leitura, com evidência no LocalAppData.
+      Serviços, volumes e buckets conferidos antes e depois nos três ambientes.
+- [x] Etapa 10.39. Bucket privado `collab-media-production` criado somente
+      em `production`. Infraestrutura `sjc`, API S3 `auto`, HTTPS e estilo
+      virtual-host. Sete configurações S3 conferidas no `collab-web-8xY6`,
+      com credenciais exclusivas referenciadas ao bucket e sem deploy.
+      Smoke sintético no SHA aprovado, com Node 24.24.0 e Sharp 0.35.5.
+      HeadBucket e upload aprovados, leitura autenticada com SHA-256 igual,
+      leitura anônima HTTP 403, exclusão confirmada por HTTP 404 e listagem
+      autenticada com zero objetos antes e depois.
+- [x] Etapa 10.40. Comandos preparados no worktree isolado. O provisionador
+      reutiliza a criação transacional do primeiro ADMIN e exige o alvo
+      privado de `production`, `COLLAB_RAILWAY_PRODUCTION_7438B82C`, TLS,
+      ledger canônico, cadastro público desligado e aprovação individual.
+      A senha nova é lida sem eco. A guarda de `homologacao` foi preservada.
+- [x] Transferência preparada com manifesto e SHA-256. A exportação lê apenas
+      artistas, categorias, produtos, SKUs, disponibilidade, custos e cenários
+      v3, embalagens e originais protegidos com checksum. Contas, sessões,
+      credenciais, pedidos, ledger, movimentos históricos e modo de
+      apresentação local ficam fora do lote. Reservas, alocações pendentes,
+      mídia sem original verificável e conflitos de IDs/SKUs bloqueiam a carga.
+- [x] Testes direcionados. Cinco do provisionador compartilhado em PostgreSQL
+      descartável e três da transferência, incluindo repetição sem movimento
+      duplicado, guarda de alvo e validação do original sintético e da regra v3.
+      Biome e typecheck limitados aos arquivos atingidos.
+- [ ] Após autorização, disponibilizar os comandos preparados em runtime
+      privado de produção com `DATABASE_URL` do papel da aplicação,
+      `BETTER_AUTH_SECRET` exclusivo e `COLLAB_PRODUCTION_ADMIN_APPROVED_EMAIL`.
+      Executar `npm run production:admin:create -- --apply` e informar a senha
+      nova no terminal privado. A tabela `user` precisa estar vazia.
+- [ ] Em janela autorizada, exportar o lote pelo ambiente protegido do ADMIN
+      local com `npm run catalog:transfer -- --export LOTE`, validar via
+      `npm run catalog:transfer -- --validate LOTE` e guardar fora do Git e do
+      OneDrive. Para aplicar em produção, informar o ADMIN validado em
+      `COLLAB_PRODUCTION_CATALOG_ADMIN_ID`, aprovar o SHA-256 do lote em
+      `COLLAB_PRODUCTION_CATALOG_APPROVED_SHA256` e executar
+      `npm run catalog:transfer -- --apply LOTE SHA256`. A carga preserva
+      rascunhos e prepara publicação somente depois de mídia e preço válidos.
+      Aprovações locais de preço não carregam IDs de usuários. O ADMIN de
+      produção assume a aprovação das configurações v3 no lote autorizado.
+- [x] Etapa 10.40.1. Exportado e validado o lote `catalogo-inicial` no
+      LocalAppData, com ACL privada e SHA-256 em `SHA256SUMS`. Origem local
+      em leitura, sem reservas ativas. O exportador aceita o esquema local
+      anterior à visão de estoque multicanal, sem executar migrations.
+      Inventário de 1 artista, 1 categoria, 1 vínculo, 1 produto em rascunho
+      e 8 imagens originais verificadas. Gente de Madeira segue em rascunho
+      sem SKU, estoque comercial, preço v3 validado ou perfil de embalagem.
+- [x] Candidato local de produção a partir do release aprovado. Inclui os
+      scripts da Etapa 10.40, capa com vídeo e favicon, com catálogo persistido.
+      Os arquivos do lote e as mídias particulares dos cadastros permanecem
+      no pacote privado. O modo de apresentação local fica fora do candidato.
+      Build do candidato aprovado com 74/74 páginas e typecheck concluído,
+      usando configuração fictícia de compilação sem acesso ao PostgreSQL.
+      O teste do socket confirmou loopback e destino PostgreSQL canônico.
+- [ ] Para o primeiro ADMIN, após autorização usar `scripts/run-production-admin.ps1`
+      com `-Apply` e `-CredentialFile` apontando ao `application.dpapi` da
+      Etapa 10.38.2. O operador valida a Web e o destino, abre túnel SSH local
+      para o Postgres de `production` e usa TLS, marcador e ledger. Informe
+      o e-mail autorizado, o segredo Better Auth exclusivo a ser usado pela
+      Web e a senha nova. O serviço Web ainda está sem runtime e o túnel
+      usa só o serviço Postgres já existente.
+
+### Suspensão e retomada do collab-web
+
+Quando a Web estiver ociosa, confira o ambiente `homologacao`, a ausência de
+testes ou callbacks em andamento e o deployment ativo. Em **Deployments** do
+`collab-web`, use **Remove** no deployment. O comando equivalente remove apenas
+a execução e conserva o serviço, suas variáveis, o domínio e a regra de borda.
+
+```sh
+railway down --project 0609ea19-1bcd-418e-8491-1864d27d11a7 --environment 73671de3-f464-4470-b377-7a99fe161ccd --service 60737fb7-afc4-4c1e-9d47-91c744d79ac1 --yes
+```
+
+Para reativar, selecione o deployment do SHA aprovado no histórico e use
+**Rollback** se a imagem ainda estiver retida e as variáveis do snapshot
+corresponderem às atuais. No plano Hobby, a retenção da imagem é de 72 horas
+após a remoção. Fora desse prazo, ou se as configurações tiverem mudado,
+faça o upload manual a partir do `git archive` aprovado, conforme o passo 5.
+Mantenha autodeploy desligado. Confirme `SUCCESS`, HTTP 200 no healthcheck
+pelo túnel SSH e HTTP 403 para acesso público.
+[Retenção de imagens](https://docs.railway.com/pricing/plans#image-retention-policy)
 
 ## Pendências, rollback e aceite
 
-| Classificação                             | Pendência                                                                                                                                                                               |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bloqueante para deploy de homologação     | Aprovar o SHA, autorizar push e teste S3, conferir build/start/healthcheck do serviço e autorizar deploy. Confirmar identidade, flags, acesso, TLS e bucket antes de liberar revisores. |
-| Bloqueante para liberar revisão funcional | Provisionar ADMIN no artefato aprovado, passar login/logout e restrições de papéis, conferir persistência de mídia e catálogo e concluir smoke sem operações comerciais.                |
-| Bloqueante por integração                 | Vendedor e webhook sandbox MP, OAuth Melhor Envio sandbox, app/Development Shop/logística e extratos TikTok, outorga Instagram, remetente e template/destinatários autorizados.         |
-| Bloqueante apenas para production         | Aceite fiscal e comercial, operacionalização dos repasses, credenciais e monitoramento exclusivos, recuperação autorizada e aceite real de cada integração.                             |
-| Melhoria não bloqueante                   | Automatizar limpeza de órfãos após retenção. Retirar o migrator após preservar evidências e confirmar ausência de dependências.                                                         |
+| Classificação                 | Pendência                                                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Revisão funcional autenticada | O provisionamento ADMIN na Railway foi adiado. Quando autorizado, validar login/logout, papéis e o smoke com mídia e catálogo sintéticos.                             |
+| Homologação de integrações    | Mercado Pago de teste, OAuth Melhor Envio sandbox, app e Development Shop BR com logística e extratos, outorga Instagram e destinatários de notificações autorizados. |
+| Liberação para produção       | Aceite fiscal e comercial, repasses, credenciais e monitoramento exclusivos, recuperação autorizada e aceite de cada integração.                                      |
+| Melhoria não bloqueante       | Automatizar limpeza de órfãos após retenção.                                                                                                                          |
 
 Se falhar a aplicação, bloqueie acesso e desligue apenas a capacidade envolvida.
 Suspenda escritas e Worker, preserve reservas, filas e histórico e volte ao

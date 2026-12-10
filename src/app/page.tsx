@@ -1,5 +1,3 @@
-import { access } from "node:fs/promises";
-import { join } from "node:path";
 import { EB_Garamond } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
@@ -58,13 +56,7 @@ export default function Home() {
             </div>
           </div>
 
-          <Suspense
-            fallback={
-              <div className="min-h-[28rem] bg-sand lg:min-h-[42rem]" />
-            }
-          >
-            <HomeHeroMedia />
-          </Suspense>
+          <HomeHeroMedia />
         </div>
       </section>
 
@@ -83,21 +75,12 @@ export default function Home() {
   );
 }
 
-async function HomeHeroMedia() {
-  const hasVideo =
-    !isDemoShowcase &&
-    (await access(
-      join(process.cwd(), "public", "videos", "collab-hero.mp4"),
-    ).then(
-      () => true,
-      () => false,
-    ));
-
+function HomeHeroMedia() {
   return (
     <div
-      className={`relative min-h-[28rem] lg:min-h-[42rem]${!hasVideo ? " border-t border-brand/10 lg:border-l lg:border-t-0" : ""}`}
+      className={`relative min-h-[28rem] lg:min-h-[42rem]${isDemoShowcase ? " border-t border-brand/10 lg:border-l lg:border-t-0" : ""}`}
     >
-      {!hasVideo ? (
+      {isDemoShowcase ? (
         <Image
           src="/images/collab-hero-poster.webp"
           alt=""

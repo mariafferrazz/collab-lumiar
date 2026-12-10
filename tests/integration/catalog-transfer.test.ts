@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import postgres from "postgres";
+import sharp from "sharp";
+import {
+  CATALOG_FORMAT,
+  type CatalogBundle,
+  catalogTables,
+  imageFile,
+  parseCatalogBundle,
+  readVerifiedCatalogImage,
+  sha256,
+} from "../../scripts/lib/catalog-transfer";
+import { stageCatalogRows } from "../../scripts/lib/catalog-transfer-database";
+import { executeVerifiedMigrations } from "../../scripts/lib/migration-executor";
+import { loadVerifiedMigrations } from "../../scripts/lib/migration-manifest.mjs";
+import {
+  PRODUCTION,
+  productionTarget,
+} from "../../scripts/lib/production-target";
+
+const keys = {
+  artist: randomUUID(),
+  category: randomUUID(),
+  product: randomUUID(),
+  draft: randomUUID(),
+  sku: randomUUID(),
+  policy: randomUUID(),
+  cost: randomUUID(),
+  scenario: randomUUID(),
+  image: randomUUID(),
+};
+
+async function fixture() {
+  const bytes = await sharp({
+    create: { width: 80, height: 80, channels: 3, background: "#554433" },
+  })
+    .png()
+    .toBuffer();
+  const rows = Object.fromEntries(
+    catalogTables.map((table) => [table, [] as Record<string, unknown>[]]),
+  ) as CatalogBundle["rows"];
+  rows.artists.push({
+    id: keys.artist,
+    artistic_name: "Artista teste",
+    biography: "Fixture",
+    instagram_handle: null,
+    is_active: true,
+  });
+  rows.categories.push({
+    id: keys.category,
+    name: "Madeira teste",
+    slug: "madeira-teste",
+    description: null,
+    parent_id: null,
+    display_order: 0,
+  });
+  const product = {
+    id: keys.product,
+    name: "Produto sintético",
+    slug: "produto-sintetico",
+    description: "Fixture",
+    artist_id: keys.artist,
+    material: "Madeira",
+    production_technique: "Escultura",
+    characteristics: {},
+    price_in_cents: 16000,
+    publication_status: "published",
+    published_at: "2026-01-01T00:00:00+00:00",
+  };
+  rows.products.push(product, {
+    ...product,
+    id: keys.draft,
+    slug: "rascunho-test",
+    price_in_cents: 0,
+    publication_status: "draft",
+    published_at: null,
+  });
+  rows.product_categories.push({
+    product_id: keys.product,
+    category_id: keys.category,
+  });
+  rows.product_variations.push({
+    id: keys.sku,
+    product_id: keys.product,
+    sku: "SYNTHETIC-01",
+    color: null,
+    size: null,
+    characteristics: {},
+    available_quantity: 2,
+    specific_price_in_cents: null,
+    is_active: true,
+    is_default: true,
+  });
+  rows.financial_pricing_policies.push({
+    id: keys.policy,
+    code: "SYNTHETIC",
+    version: 1,
+    commercial_markup_basis_points: 4000,
+    owner_share_basis_points: 5000,
+    organizer_share_basis_points: 5000,
+    status: "approved",
+    effective_from: "2020-01-01T00:00:00+00:00",
+    effective_until: null,
+    source: "Fixture",
+  });
+  rows.product_financial_costs.push({
+    id: keys.cost,
+    product_id: keys.product,
+    variation_id: null,
+    policy_id: keys.policy,
+    artist_cost_in_cents: 10000,
+    commercial_addition_in_cents: 4000,
+    owner_share_in_cents: 2000,
+    organizer_share_in_cents: 2000,
+    rounding_residual_in_cents: 0,
+    commercial_base_in_cents: 14000,
+    calculation_version: "collab-pricing-v1",
+  });
+  rows.product_pricing_scenarios.push({
+    id: keys.scenario,
+    cost_id: keys.cost,
+    payment_method: "pix",
+    payment_fee_rule_id: null,
+    tax_rule_id: null,
+    expected_payment_fee_in_cents: null,
+    expected_tax_in_cents: null,
+    calculation_residual_in_cents: 0,
+    final_merchandise_price_in_cents: 16000,
+    status: "validated",
+    is_default: true,
+    calculation_version: "collab-pricing-v3",
+  });
+  const bundle = parseCatalogBundle({
+    format: CATALOG_FORMAT,
+    pricing: "collab-pricing-v3",
+    rows,
+    images: [
+      {
+        id: keys.image,
+        target: { type: "product", id: keys.product },
+        contentType: "image/png",
+        sha256: sha256(bytes),
+        altText: "Imagem sintética",
+        order: 0,
+        primary: true,
+      },
+    ],
+  });
+  return { bundle, bytes };
+}
+
+test("a guarda de produção recusa ambiente, marker, origem ou cadastro público divergentes", () => {
+  const env = {
+    RAILWAY_PROJECT_ID: PRODUCTION.projectId,
+    RAILWAY_ENVIRONMENT_ID: PRODUCTION.environmentId,
+    RAILWAY_ENVIRONMENT_NAME: "production",
+    CATALOG_DATA_SOURCE: "persisted-railway",
+    COLLAB_RAILWAY_DATABASE_MARKER: PRODUCTION.marker,
+    AUTH_PUBLIC_SIGNUP_ENABLED: "false",
+    MERCADO_PAGO_CHECKOUT_ENABLED: "false",
+    BETTER_AUTH_URL: PRODUCTION.origin,
+    DATABASE_URL:
+      "postgresql://collab_app_production:fixture@postgres.railway.internal:5432/railway?sslmode=require",
+  };
+  assert.equal(productionTarget(env).marker, PRODUCTION.marker);
+  assert.throws(() =>
+    productionTarget({ ...env, RAILWAY_ENVIRONMENT_NAME: "homologacao" }),
+  );
+  assert.throws(() =>
+    productionTarget({
+      ...env,
+      COLLAB_RAILWAY_DATABASE_MARKER: "COLLAB_LOCAL_DEVELOPMENT_DATABASE",
+    }),
+  );
+  assert.throws(() =>
+    productionTarget({ ...env, AUTH_PUBLIC_SIGNUP_ENABLED: "true" }),
+  );
+  assert.throws(() =>
+    productionTarget({
+      ...env,
+      BETTER_AUTH_URL: "https://fixture.example.invalid",
+    }),
+  );
+});
+
+test("o lote exclui contas, mantém rascunhos e valida v3 e originais", async () => {
+  const { bundle, bytes } = await fixture();
+  assert.equal(bundle.rows.products[1]?.publication_status, "draft");
+  assert.deepEqual(bundle.images[0]?.target, {
+    type: "product",
+    id: keys.product,
+  });
+  assert.throws(() =>
+    parseCatalogBundle({ ...bundle, rows: { ...bundle.rows, user: [] } }),
+  );
+  const wrong = structuredClone(bundle);
+  const scenario = wrong.rows.product_pricing_scenarios[0];
+  assert.ok(scenario);
+  scenario.final_merchandise_price_in_cents = 14000;
+  assert.throws(() => parseCatalogBundle(wrong), /collab-pricing-v3/u);
+  scenario.final_merchandise_price_in_cents = 16000;
+  scenario.validated_by_user_id = randomUUID();
+  assert.throws(() => parseCatalogBundle(wrong), /lista permitida/u);
+  const root = await mkdtemp(
+    path.join(os.tmpdir(), "collab-transfer-fixture-"),
+  );
+  try {
+    await mkdir(path.join(root, "images"));
+    const [image] = bundle.images;
+    assert.ok(image);
+    const file = imageFile(root, image);
+    await writeFile(file, bytes);
+    assert.deepEqual(await readVerifiedCatalogImage(root, image), bytes);
+    await writeFile(file, "PNG modificado");
+    await assert.rejects(
+      () => readVerifiedCatalogImage(root, image),
+      /Checksum/u,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez", {
+  skip: !process.env.COLLAB_TRANSFER_FIXTURE_URL,
+}, async (t) => {
+  const url = new URL(process.env.COLLAB_TRANSFER_FIXTURE_URL ?? "");
+  assert.equal(url.hostname, "127.0.0.1");
+  assert.equal(url.pathname, "/collab_transfer_fixture");
+  assert.equal(url.username, "collab_transfer_fixture");
+  const sql = postgres(url.toString(), { onnotice() {}, prepare: false });
+  t.after(() => sql.end({ timeout: 5 }));
+  const [guard] =
+    await sql`SELECT shobj_description(oid, 'pg_database') AS marker FROM pg_database WHERE datname = current_database()`;
+  assert.equal(guard?.marker, "COLLAB_TRANSFER_DISPOSABLE_FIXTURE");
+  await sql.begin(async (tx) =>
+    executeVerifiedMigrations(tx, await loadVerifiedMigrations("drizzle"), {
+      raise: (code) => {
+        throw new Error(code);
+      },
+    }),
+  );
+  const actor = randomUUID();
+  await sql`INSERT INTO "user" (id, name, email, role) VALUES (${actor}, 'Fixture', 'transfer@example.invalid', 'ADMIN')`;
+  const { bundle } = await fixture();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await sql.begin(async (tx) => {
+      await stageCatalogRows(tx, bundle, actor);
+      await tx.unsafe("SET CONSTRAINTS ALL IMMEDIATE");
+    });
+  }
+  const [counts] = await sql`
+    SELECT (SELECT count(*)::int FROM products WHERE publication_status = 'draft') AS drafts,
+      (SELECT count(*)::int FROM stock_movements WHERE variation_id = ${keys.sku}) AS openings,
+      (SELECT site_available FROM stock_balances WHERE variation_id = ${keys.sku}) AS available,
+      (SELECT final_merchandise_price_in_cents FROM product_pricing_scenarios WHERE id = ${keys.scenario}) AS price,
+      (SELECT validated_by_user_id FROM product_pricing_scenarios WHERE id = ${keys.scenario}) AS actor
+  `;
+  assert.deepEqual(
+    { ...counts },
+    { drafts: 2, openings: 1, available: 2, price: 16000, actor },
+  );
+  const variation = bundle.rows.product_variations[0];
+  assert.ok(variation);
+  variation.available_quantity = 3;
+  await assert.rejects(
+    sql.begin((tx) => stageCatalogRows(tx, bundle, actor)),
+    /Conflito/u,
+  );
+});
