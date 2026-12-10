@@ -14,10 +14,9 @@ precificação e operações comerciais por canal.
 **Estado em 10 de dezembro de 2026.** A vitrine pública e o ADMIN protegido
 estão em produção na Railway. O catálogo usa PostgreSQL e armazenamento
 privado de mídia. O produto importado no lote inicial segue em rascunho.
-O checkout, o cadastro público e as integrações comerciais estão
-desabilitados. O candidato da branch `codex/meta-catalogo-csv` inclui
-publicação de vitrine sem preço, exportação Meta e SEO. Sua aplicação em
-produção depende da migração `0023` e da janela de deploy autorizada.
+A Etapa 10.46 colocou em produção a publicação de peças sem preço, o
+exportador Meta no ADMIN e o SEO da vitrine. O checkout, o cadastro
+público e as integrações comerciais seguem desabilitados.
 
 - [Estado por ambiente](#estado-por-ambiente)
 - [Stack e arquitetura](#stack-e-arquitetura)
@@ -32,7 +31,7 @@ produção depende da migração `0023` e da janela de deploy autorizada.
 
 | Ambiente               | Estado confirmado                                                                                                                                                                                                                                                            |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Produção               | Site no domínio oficial, ADMIN protegido, PostgreSQL 18 privado e bucket de mídia exclusivo. A Web ativa usa o release `dd1a3578cae8b8c44253e797d6ee1674a7accddc` e o ledger contém 23 migrações, de `0000` a `0022`.                                                        |
+| Produção               | Site no domínio oficial, ADMIN protegido, PostgreSQL 18 privado e bucket de mídia exclusivo. A Web ativa usa o release `9ec1753c5cacd61c84ba2567f4a4b387967374ed` e o ledger contém 24 migrações, de `0000` a `0023`.                                                        |
 | Homologação            | Web, PostgreSQL e bucket separados. Armazenamento e cotação do Melhor Envio Sandbox validados no runtime. O teste de frete na interface aguarda catálogo elegível e acesso privado que preserve a checagem de origem. O worker segue sem deploy e o migrator está desligado. |
 | Development na Railway | PostgreSQL separado para desenvolvimento e verificações autorizadas.                                                                                                                                                                                                         |
 | Local persistido       | Site completo e ADMIN local com PostgreSQL e S3 compatível em Docker. Conta, catálogo, imagens e sessões pertencem ao ambiente local.                                                                                                                                        |
@@ -52,11 +51,12 @@ produção depende da migração `0023` e da janela de deploy autorizada.
    Sandbox. Produção recebeu banco, bucket e ADMIN próprios. O lote inicial
    foi importado preservando vínculos e rascunhos, e a vitrine abriu no
    domínio oficial.
-5. As Etapas 10.43 a 10.45 prepararam a atualização de vitrine, Meta e SEO.
-   O backup de produção foi restaurado em banco descartável e o ensaio
-   avançou o ledger de 23 para 24 entradas. O dry-run em produção confirmou
-   apenas `0023_collab_storefront_publication` pendente.
-   [Plano de homologação](docs/homologacao-railway.md)
+5. As Etapas 10.43 a 10.45 prepararam a atualização e validaram a
+   restauração do backup. Na Etapa 10.46, a migração
+   `0023_collab_storefront_publication` levou o ledger de produção a
+   24 entradas. A vitrine foi publicada pelo SHA aprovado e o acesso
+   público foi restabelecido após as verificações.
+   [Checklist da atualização](docs/homologacao-railway.md#etapa-1046--migração-e-deploy-da-nova-vitrine)
 
 ## Stack e arquitetura
 
@@ -79,13 +79,13 @@ flowchart TB
 
   subgraph web["Web Next.js na Railway ou em localhost"]
     public["Vitrine e conta do cliente<br/>Home, catálogo, artistas e categorias"]
-    seo["Metadata, sitemap, robots e JSON-LD<br/>Atualização no candidato"]
+    seo["Metadata, sitemap, robots e JSON-LD<br/>Em produção"]
     admin["Dashboard ADMIN<br/>Catálogo, estoque, pedidos e financeiro"]
     auth["Better Auth<br/>Sessões, papéis e autorização"]
     commerce["Serviços server-only<br/>Catálogo, preços, reservas, frete e checkout"]
     media["Mídia<br/>Upload autorizado, Sharp e entrega por rota"]
     ingress["APIs e webhooks<br/>Validação, assinatura e idempotência"]
-    export["CSV Meta por SKU<br/>Atualização no candidato"]
+    export["CSV Meta por SKU<br/>Em produção"]
   end
 
   db[("PostgreSQL privado por ambiente<br/>Catálogo, sessões, estoque, pedidos e ledger")]
@@ -157,8 +157,9 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
 - **Migrações.** O manifesto em `drizzle/manifest.json` registra os checksums.
   O executor verifica ordem e identidade e usa transação, advisory lock e
   ledger persistente. O app lê o ledger. DDL e a gravação do histórico
-  pertencem ao executor autorizado. O candidato exige 24 entradas e o
-  deployment atual exige 23. [Guia de migrações](docs/database-migrations.md)
+  pertencem ao executor autorizado. O deployment atual exige as
+  24 entradas do manifesto. O deployment anterior exige um ledger com
+  23 entradas. [Guia de migrações](docs/database-migrations.md)
 - **Identidade e ADMIN.** Better Auth valida sessão e papéis no servidor.
   Cada ambiente tem suas próprias contas e sessões. O provisionador
   autorizado cria o primeiro ADMIN do ambiente. O painel administra
@@ -180,7 +181,7 @@ o modo de dados configurado.
 
 ### Vitrine pública e elegibilidade comercial
 
-**Regra incluída no candidato 10.43.1.** A publicação depende do conteúdo,
+**Regra ativa em produção desde a Etapa 10.46.** A publicação depende do conteúdo,
 da categoria e da imagem principal pronta. Uma peça pode entrar na Home,
 no catálogo, na categoria e no perfil da artista antes de ter preço, SKU,
 estoque ou embalagem. A vitrine exibe **Preço a definir** quando o preço
@@ -213,14 +214,16 @@ para evitar reservas duplicadas e saldo negativo.
 
 ### Exportação para a Meta
 
-**Incluída no candidato 10.43.** Em **ADMIN → Produtos → Exportar para Meta**,
+**Ativo em produção desde a Etapa 10.46.** Em **ADMIN → Produtos → Exportar para Meta**,
 o painel informa elegibilidade e impedimentos e gera um CSV para importação
 manual no Commerce Manager. O arquivo tem uma linha e um ID estável por
 SKU, preço em BRL, saldo livre para o site e URLs HTTPS do produto e das
 imagens autorizadas. Reutilizar a mesma fonte de dados permite atualizar os
 itens já importados. O plano usa um único catálogo para Instagram Shopping
 e WhatsApp Business. A vinculação dos ativos da Meta e a homologação da
-importação ainda estão pendentes.
+importação ainda estão pendentes. Na validação de produção, o ADMIN
+abriu o exportador e o download retornou HTTP 409 porque o catálogo
+tinha zero SKUs elegíveis.
 [Especificação do feed da Meta](https://developers.facebook.com/documentation/ads-commerce/catalog/reference)
 
 ## Integrações e SEO
@@ -234,14 +237,15 @@ importação ainda estão pendentes.
 | Melhor Envio       | Cotação server-only com os perfis de embalagem. OAuth e cotação Sandbox validados no servidor de homologação. Teste na interface adiado até haver catálogo elegível e acesso privado compatível com a checagem de origem. Renovação segura dos tokens e credenciais de produção exclusivas são requisitos de ativação.                                                                                                      |
 | Resend             | Adaptador e templates transacionais disponíveis. Notificações comerciais passam por outbox com retentativas e idempotência. Envio comercial requer homologação, domínio remetente e configuração aprovada. [Notificações](docs/transactional-notifications.md)                                                                                                                                                              |
 
-**SEO.** O Google Search Console está verificado e a indexação da Home já
-foi solicitada. O candidato 10.44 acrescenta sitemap dinâmico de páginas
-públicas, artistas, categorias e produtos publicados, inclusive peças
-somente em vitrine. A origem canônica, Open Graph e JSON-LD usam dados do
-catálogo e conteúdo local de Lumiar e Nova Friburgo. `robots.txt` é
-configurado por ambiente e as páginas privadas e os ambientes fora de
-produção recebem `noindex`. A validação do sitemap pelo domínio oficial
-e seu envio ao Search Console ficam para depois do deploy desse candidato.
+**SEO.** A vitrine em produção tem sitemap dinâmico de páginas públicas,
+artistas, categorias e produtos publicados, inclusive peças somente em
+vitrine. A origem canônica, Open Graph e JSON-LD usam dados do catálogo
+e conteúdo local de Lumiar e Nova Friburgo. `robots.txt` é configurado
+por ambiente e as páginas privadas e os ambientes fora de produção recebem
+`noindex`. O [sitemap.xml](https://www.collablumiar.com.br/sitemap.xml)
+e o [robots.txt](https://www.collablumiar.com.br/robots.txt) responderam
+HTTP 200 no domínio oficial. O Google Search Console está verificado e
+a indexação da Home já foi solicitada. O envio do sitemap segue pendente.
 
 ## Execução local e manutenção
 
@@ -256,7 +260,7 @@ npm run local:setup
 O setup verifica PostgreSQL 18 e S3 local, preserva a configuração privada
 existente e usa o conjunto permitido pelo runner local. Em uma instalação
 nova que ainda precise de migrações adicionais, siga o roteiro específico
-de evolução do schema. O manifesto do candidato inclui migrações cuja
+de evolução do schema. O manifesto canônico inclui migrações cuja
 aplicação é uma operação separada do setup local.
 [Guia local](docs/local-admin-preview.md) · [Migrações locais](docs/database-migrations.md)
 
@@ -316,8 +320,10 @@ da demo funciona sem PostgreSQL, S3 ou configuração privada.
   em estoque e migrações. As suítes de integração rodam em serviços
   descartáveis e usam fixtures e provedores simulados nos fluxos comerciais.
 - O CI executa lint, typecheck e build. Secret Scan e o hook do Gitleaks
-  verificam segredos. A revisão de dependências e o Dependabot apoiam
-  manutenção. O deploy é manual por SHA validado, em janela autorizada.
+  verificam segredos. O deploy é manual por SHA validado, em janela
+  autorizada. No PR de consolidação, o Dependency Review aguarda a
+  habilitação do Dependency Graph.
+  [Diagnóstico](docs/homologacao-railway.md#etapa-1047--revisão-no-github)
 - Antes de SQL em produção, a operação gera backup custom protegido,
   confere SHA-256, restaura em PostgreSQL descartável e faz dry-run
   com identidade e ledger conferidos. Evidências e credenciais ficam
@@ -352,22 +358,22 @@ reconcilie escritas posteriores ao backup antes de trocar a conexão.
 - Checkout e pedidos exercitados em ambiente isolado, com estoque
   transacional e regras financeiras por versão.
 - Cotação do Melhor Envio Sandbox validada pelo servidor de homologação.
+- Publicação de peças só para vitrine, exportador Meta no ADMIN e SEO
+  dinâmico em produção. A migração 0023 completou o ledger de 24 entradas.
 - Search Console verificado e pedido de indexação da Home enviado.
 
-### Implementado e aguardando deploy ou homologação
+### Implementado e aguardando homologação
 
-- Publicação de peças só para vitrine, exportação Meta e SEO dinâmico
-  reunidos no candidato. Backup e dry-run de produção validados.
 - TikTok Shop implementado com ativação progressiva pendente.
 - Mercado Pago de teste, leitura do Instagram e notificações por
   WhatsApp Business e Resend aguardam as respectivas validações externas.
 
 ### Pendente
 
-- Aplicar a `0023` e publicar o candidato na janela autorizada. Validar
-  produção pelo domínio oficial e enviar o sitemap ao Search Console.
-- Após validar a atualização em produção, preparar o Pull Request de
-  consolidação para `main` com revisão humana.
+- Enviar o sitemap validado ao Google Search Console.
+- Concluir o Dependency Review e a revisão humana do
+  [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7).
+  O merge para `main` depende de autorização.
 - Homologar a cotação pela interface, a renovação segura do OAuth do
   Melhor Envio e os fluxos externos de pagamento, logística e pós-venda.
 - Homologar a importação do CSV Meta e vincular o catálogo único aos canais

@@ -1,10 +1,16 @@
-# Etapa 10.24 · Release de homologação da COLLAB na Railway
+# Homologação e operação da COLLAB na Railway
 
-O SHA publicado `38ee34c79c71ce0986f51dc94a4737938776caed` é a base da branch
-`release/railway-homologacao`. A Etapa 10.25 consolida as correções locais das
-etapas 10.23 e 10.24 nesta branch. A publicação requer aprovação do seu SHA.
-A existência e o estado dos recursos remotos abaixo foram informados pela
-operadora. Esta etapa valida o candidato e a configuração localmente.
+## Estado operacional
+
+O [site oficial](https://www.collablumiar.com.br) está em produção com o
+SHA `9ec1753c5cacd61c84ba2567f4a4b387967374ed` e o ledger de 24 migrações.
+A vitrine com preço a definir, o exportador Meta no ADMIN e o SEO dinâmico
+estão ativos. Checkout, cadastro público e integrações comerciais seguem
+desabilitados. [Resultado da Etapa 10.46](#etapa-1046--migração-e-deploy-da-nova-vitrine)
+
+Os inventários e roteiros abaixo registram o estado de cada etapa no
+momento da execução. Os resultados mais recentes estão no checklist
+operacional.
 
 ## Arquitetura e evidências
 
@@ -694,10 +700,9 @@ validação externa nas janelas autorizadas.
       reserva, frete, checkout e CSV Meta. Em PostgreSQL descartável,
       o teste direcionado confirmou a publicação sem preço, as imagens
       públicas, a exclusão do CSV e a liberação após completar os dados.
-- [ ] Antes de ativar o release, validar o ledger e aplicar a migração
-      `0023_collab_storefront_publication` pelo runner autorizado.
-      O manifesto passa a conter 24 migrações. A migração não muda
-      o status de publicação dos registros existentes.
+- [x] A Etapa 10.46 aplicou `0023_collab_storefront_publication` em
+      produção pelo runner autorizado. O ledger passou a ter 24 entradas
+      e os status de publicação foram preservados.
 
 ### Etapa 10.44 · SEO e release com 24 migrações
 
@@ -722,7 +727,7 @@ validação externa nas janelas autorizadas.
       sitemap dinâmico, SEO de uma peça sem preço e proteção de rotas
       privadas, em configurações simuladas de produção e homologação.
 
-#### Próxima janela de produção · backup, migração e validação
+#### Procedimento usado na Etapa 10.46 · backup, migração e validação
 
 1. Fixar o SHA local validado desta branch e guardar o SHA e o deployment
    anterior `dd1a3578cae8b8c44253e797d6ee1674a7accddc` /
@@ -761,7 +766,7 @@ validação externa nas janelas autorizadas.
    liberar escritas. Após a validação, enviar `/sitemap.xml` ao
    Search Console já verificado.
 
-#### Rollback
+#### Rollback da atualização 0023
 
 - Se a migração falhar antes do commit da transação, conferir que o ledger
   continua com 23 entradas e retomar o deployment anterior.
@@ -774,6 +779,53 @@ validação externa nas janelas autorizadas.
   seguida. Se houve escritas após o backup, guardar uma cópia atual e
   reconciliar as mudanças antes da troca. Preservar S3 e o ledger,
   sem apagar manualmente a entrada da 0023.
+
+### Etapa 10.45 · Preparação da atualização de produção
+
+- [x] Backup protegido restaurado em PostgreSQL 18 descartável. O ensaio
+      preservou os registros e os vínculos de mídia ao passar de 23 para
+      24 entradas no ledger. O dry-run de produção indicou somente a
+      `0023_collab_storefront_publication`.
+- [x] Candidato publicado em branch isolada com CI e Secret Scan aprovados.
+      A operação guardou as evidências e credenciais fora do Git.
+
+### Etapa 10.46 · Migração e deploy da nova vitrine
+
+- [x] A manutenção suspendeu o acesso público antes do dry-run final.
+      O runner aplicou exclusivamente a `0023_collab_storefront_publication`.
+      O ledger passou a 24 entradas sem pendências. Os registros, as
+      permissões da aplicação, os vínculos de mídia e o trigger de reservas
+      foram preservados.
+- [x] A Web foi publicada manualmente pelo SHA
+      `9ec1753c5cacd61c84ba2567f4a4b387967374ed`. O deployment
+      `71fe4fdc-e497-464a-884e-5793c7e20d95` terminou em `SUCCESS`.
+- [x] A validação restrita conferiu healthcheck, Home, catálogo, login
+      do ADMIN, preço opcional no formulário e o exportador Meta.
+      O download respondeu HTTP 409 com zero SKUs elegíveis. A peça
+      do lote inicial e suas oito mídias permaneceram privadas.
+      O formulário foi conferido sem publicar o rascunho.
+- [x] O acesso público foi restabelecido após o aceite. Home, catálogo,
+      `robots.txt` e `sitemap.xml` responderam HTTP 200 no domínio oficial.
+      Checkout, cadastro público e integrações comerciais ficaram
+      desabilitados.
+- [ ] Enviar o [sitemap de produção](https://www.collablumiar.com.br/sitemap.xml)
+      ao Google Search Console.
+
+### Etapa 10.47 · Revisão no GitHub
+
+- [x] O [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7)
+      consolida o release e o registro da atualização. O merge para
+      `main` depende de revisão e autorização.
+- [ ] O Dependency Review recebeu HTTP 403 na comparação de dependências.
+      A consulta autenticada ao mesmo endpoint reproduziu a falha e a
+      página pública do repositório indica que o Dependency Graph está
+      desativado. Para concluir a verificação, um administrador deve
+      habilitar o grafo em **Settings → Advanced Security → Dependency Graph**
+      e reexecutar o job antes de autorizar o merge. O workflow mantém a
+      permissão de leitura e a política de severidade atuais.
+      [Log do job](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48630184698/job/149451680577)
+      · [Estado do grafo](https://github.com/mariafferrazz/collab-lumiar/network/dependencies)
+      · [Como habilitar o grafo](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/enable-dependency-graph)
 
 ### Suspensão e retomada do collab-web
 
@@ -797,12 +849,12 @@ pelo túnel SSH e HTTP 403 para acesso público.
 
 ## Pendências, rollback e aceite
 
-| Classificação                 | Pendência                                                                                                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Revisão funcional autenticada | O provisionamento ADMIN na Railway foi adiado. Quando autorizado, validar login/logout, papéis e o smoke com mídia e catálogo sintéticos.                             |
-| Homologação de integrações    | Mercado Pago de teste, OAuth Melhor Envio sandbox, app e Development Shop BR com logística e extratos, outorga Instagram e destinatários de notificações autorizados. |
-| Liberação para produção       | Aceite fiscal e comercial, repasses, credenciais e monitoramento exclusivos, recuperação autorizada e aceite de cada integração.                                      |
-| Melhoria não bloqueante       | Automatizar limpeza de órfãos após retenção.                                                                                                                          |
+| Classificação                  | Pendência                                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Revisão funcional autenticada  | Em homologação, preparar acesso ADMIN autorizado e catálogo elegível para conferir o frete pela interface.                                       |
+| Homologação de integrações     | Mercado Pago de teste, frete Melhor Envio pela interface e renovação OAuth, Development Shop BR, outorga Instagram e validação das notificações. |
+| Ativação comercial em produção | Aceite fiscal e comercial, repasses, credenciais e monitoramento exclusivos, recuperação autorizada e aceite de cada integração.                 |
+| Melhoria não bloqueante        | Automatizar limpeza de órfãos após retenção.                                                                                                     |
 
 Se falhar a aplicação, bloqueie acesso e desligue apenas a capacidade envolvida.
 Suspenda escritas e Worker, preserve reservas, filas e histórico e volte ao
