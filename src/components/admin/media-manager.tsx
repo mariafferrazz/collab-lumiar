@@ -4,6 +4,14 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import type { ArtistImageRole } from "@/db/schema/enums";
+
+const artistRoleLabels: Record<ArtistImageRole, string> = {
+  profile: "Foto de perfil",
+  presentation: "Apresentação",
+  logo: "Logo",
+};
+
 type ProductMediaItem = {
   assetId: string;
   imageId: string;
@@ -17,7 +25,7 @@ type ArtistMediaItem = {
   assetId: string;
   imageId: string;
   altText: string;
-  role: "profile" | "presentation";
+  role: ArtistImageRole;
   status: string;
 };
 
@@ -34,6 +42,7 @@ type MediaManagerProps =
       targetId: string;
       subjectName: string;
       schemaReady: boolean;
+      logoReady: boolean;
       items: ArtistMediaItem[];
     };
 
@@ -54,6 +63,7 @@ async function responseMessage(response: Response): Promise<string> {
 export function MediaManager(props: MediaManagerProps) {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
   const [altText, setAltText] = useState(`Imagem de ${props.subjectName}`);
   const [artistRole, setArtistRole] = useState<"profile" | "presentation">(
     "profile",
@@ -71,7 +81,10 @@ export function MediaManager(props: MediaManagerProps) {
     );
   }
 
-  async function uploadFiles(files: FileList | null) {
+  async function uploadFiles(
+    files: FileList | null,
+    role: ArtistImageRole = artistRole,
+  ) {
     if (!files?.length || !altText.trim()) return;
     const selected = Array.from(files);
     setBusy(true);
@@ -99,7 +112,7 @@ export function MediaManager(props: MediaManagerProps) {
                 ? "true"
                 : "false",
             ...(props.target === "artist"
-              ? { "X-Artist-Image-Role": artistRole }
+              ? { "X-Artist-Image-Role": role }
               : {}),
           },
           body: file,
@@ -131,6 +144,7 @@ export function MediaManager(props: MediaManagerProps) {
     }
     setBusy(false);
     if (fileInput.current) fileInput.current.value = "";
+    if (logoInput.current) logoInput.current.value = "";
     router.refresh();
   }
 
@@ -202,6 +216,29 @@ export function MediaManager(props: MediaManagerProps) {
           ref={fileInput}
           type="file"
         />
+        {props.target === "artist" && (
+          <div className="grid gap-2 border-t border-brand/10 pt-3">
+            <label className="text-sm font-bold" htmlFor="artist-logo">
+              {props.items.some((item) => item.role === "logo")
+                ? "Substituir logo"
+                : "Logo (opcional)"}
+            </label>
+            <input
+              accept="image/jpeg,image/png,image/webp"
+              className="min-w-0"
+              disabled={busy || !props.logoReady}
+              id="artist-logo"
+              onChange={(event) => void uploadFiles(event.target.files, "logo")}
+              ref={logoInput}
+              type="file"
+            />
+            {!props.logoReady && (
+              <p className="text-xs text-muted">
+                O upload de logo depende da migração 0024.
+              </p>
+            )}
+          </div>
+        )}
         <p className="text-xs leading-5 text-muted">
           JPEG, PNG ou WebP; até 12 MB. Metadados são removidos e as variantes
           são geradas no servidor. SVG, GIF e arquivos inconsistentes são
@@ -243,7 +280,7 @@ export function MediaManager(props: MediaManagerProps) {
                 <p>{item.altText}</p>
                 <p className="text-xs text-muted">
                   {"role" in item
-                    ? item.role
+                    ? artistRoleLabels[item.role]
                     : `ordem ${item.displayOrder}${item.isPrimary ? " · capa" : ""}`}
                   {` · ${item.status}`}
                 </p>
@@ -317,7 +354,9 @@ export function MediaManager(props: MediaManagerProps) {
                   }}
                   type="button"
                 >
-                  Remover
+                  {"role" in item && item.role === "logo"
+                    ? "Remover logo"
+                    : "Remover"}
                 </button>
               </div>
             </li>

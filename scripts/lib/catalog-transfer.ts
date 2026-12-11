@@ -12,7 +12,7 @@ import {
   type FinancialChargeInput,
 } from "@/lib/financial/calculation";
 import type { MediaTarget } from "@/lib/media/types";
-import { MEDIA_MAX_FILE_BYTES } from "@/lib/media/types";
+import { isArtistImageRole, MEDIA_MAX_FILE_BYTES } from "@/lib/media/types";
 
 export const CATALOG_FORMAT = "collab-catalog-transfer-v1";
 export const CATALOG_LOCK = [1129270348, 1128354881] as const;
@@ -280,7 +280,7 @@ export function parseCatalogBundle(raw: unknown): CatalogBundle {
           exactKeys(image.target, ["type", "id"])) ||
           (image.target.type === "artist" &&
             exactKeys(image.target, ["type", "id", "role"]) &&
-            ["profile", "presentation"].includes(image.target.role))) &&
+            isArtistImageRole(image.target.role))) &&
         Object.hasOwn(imageExtensions, image.contentType) &&
         /^[0-9a-f]{64}$/u.test(image.sha256) &&
         typeof image.altText === "string" &&

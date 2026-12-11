@@ -81,12 +81,13 @@ export default async function ArtistDetailPage({
       <section className="rounded-2xl border border-brand/12 bg-surface p-6">
         <h2 className="font-display text-3xl text-brand">Imagens do artista</h2>
         <p className="mt-3 text-sm leading-6 text-muted">
-          A foto de perfil e a imagem de apresentação permanecem privadas até
-          que o artista esteja ativo e a mídia esteja processada.
+          Envie a foto de perfil, a imagem de apresentação e uma logo opcional.
+          A vitrine exibe apenas mídias processadas de artistas ativos.
         </p>
         <div className="mt-5">
           <MediaManager
             items={media.items}
+            logoReady={media.logoReady}
             schemaReady={media.schemaReady}
             subjectName={detail.artist.artisticName}
             target="artist"

@@ -120,6 +120,11 @@
       "id": "0023_collab_storefront_publication",
       "file": "0023_collab_storefront_publication.sql",
       "sha256": "305c7c844f86d2252ec4507003fac23c992fd7805983a003dec0326c6285ad2e"
+    },
+    {
+      "id": "0024_collab_artist_logo",
+      "file": "0024_collab_artist_logo.sql",
+      "sha256": "b216273217a190b5f92b71c1d9c29360a623346fa26af45826d5351e94666413"
     }
   ]
 }

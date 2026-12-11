@@ -51,7 +51,11 @@ test("migração 0023 preserva catálogo e mídia, inclui vitrine no sitemap e b
         },
       }),
     );
-  const previousManifest = migrations.slice(0, -1);
+  const storefrontIndex = migrations.findIndex(
+    ({ id }) => id === "0023_collab_storefront_publication",
+  );
+  assert.equal(storefrontIndex, 23);
+  const previousManifest = migrations.slice(0, storefrontIndex);
   assert.equal(previousManifest.length, 23);
   assert.equal((await apply(previousManifest)).applied.length, 23);
   const database = drizzle({ client: sql, schema });
@@ -168,17 +172,23 @@ test("migração 0023 preserva catálogo e mídia, inclui vitrine no sitemap e b
     /identidade ou o schema/u,
   );
   const expectedMigration = "0023_collab_storefront_publication";
-  const migration = await apply(migrations);
+  const storefrontManifest = migrations.slice(0, storefrontIndex + 1);
+  const migration = await apply(storefrontManifest);
   assert.deepEqual(migration.applied, [expectedMigration]);
   assert.equal(migration.skipped.length, 23);
-  await verifyRailwayCatalogDatabase(database, targetDatabase);
+  await assert.rejects(
+    verifyRailwayCatalogDatabase(database, targetDatabase),
+    /identidade ou o schema/u,
+  );
   assert.deepEqual(await catalogSnapshot(), preservedRows);
   const migratedLedger = await ledger();
   assert.equal(migratedLedger.length, 24);
   assert.deepEqual(migratedLedger.slice(0, 23), [...oldLedger]);
-  const replay = await apply(migrations);
+  const replay = await apply(storefrontManifest);
   assert.equal(replay.applied.length, 0);
   assert.deepEqual(await ledger(), migratedLedger);
+  await apply(migrations);
+  await verifyRailwayCatalogDatabase(database, targetDatabase);
   assert.deepEqual(await catalogSnapshot(), preservedRows);
   assert.equal(await media(), null);
   assert.equal(

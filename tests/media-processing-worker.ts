@@ -83,6 +83,24 @@ describe("processamento seguro de mídia", () => {
     assert.equal(metadata.hasAlpha, true);
   });
 
+  it("gera a logo com transparência e uma miniatura administrativa", async () => {
+    const result = await validateAndProcessMedia({
+      bytes: await fixture("png"),
+      fileName: "logo.png",
+      declaredContentType: "image/png",
+      target: { type: "artist", id: productTarget.id, role: "logo" },
+    });
+    assert.deepEqual(
+      result.variants.map(({ kind }) => kind),
+      ["admin_thumbnail", "artist_logo"],
+    );
+    const logo = result.variants.find(({ kind }) => kind === "artist_logo");
+    assert.ok(logo);
+    const metadata = await sharp(logo.bytes).metadata();
+    assert.equal(metadata.hasAlpha, true);
+    assert.equal(metadata.exif, undefined);
+  });
+
   it("recusa extensão proibida mesmo quando o conteúdo é imagem", async () => {
     const bytes = await fixture("png");
     await assert.rejects(

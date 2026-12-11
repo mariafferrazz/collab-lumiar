@@ -4,6 +4,7 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 
 import { artists } from "@/db/schema/artists";
 import { products } from "@/db/schema/catalog";
+import type { MediaVariantKind } from "@/db/schema/enums";
 import {
   artistImages,
   mediaAssets,
@@ -40,6 +41,19 @@ export async function isMediaSchemaReady(
     sql`SELECT to_regclass('public.media_assets') IS NOT NULL AS ready`,
   );
   return rows[0]?.ready === true;
+}
+
+async function isArtistLogoSchemaReady(): Promise<boolean> {
+  const [row] = await database.execute<{ ready: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT FROM pg_enum
+      WHERE enumtypid = to_regtype('public.artist_image_role') AND enumlabel = 'logo'
+    ) AND EXISTS (
+      SELECT FROM pg_enum
+      WHERE enumtypid = to_regtype('public.media_variant_kind') AND enumlabel = 'artist_logo'
+    ) AS ready
+  `);
+  return row?.ready === true;
 }
 
 export async function assertMediaSchemaReady(
@@ -87,6 +101,17 @@ export async function assertMediaTarget(
       "TARGET_NOT_FOUND",
       "O registro de destino não existe.",
       404,
+    );
+  }
+  if (
+    target.type === "artist" &&
+    target.role === "logo" &&
+    !(await isArtistLogoSchemaReady())
+  ) {
+    throw new MediaOperationError(
+      "ARTIST_LOGO_SCHEMA_PENDING",
+      "O upload de logo depende da migração 0024.",
+      503,
     );
   }
   if (target.type === "product") {
@@ -182,13 +207,7 @@ export async function finalizeMediaAsset(input: {
   altText: string;
   isPrimary: boolean;
   variantRows: Array<{
-    kind:
-      | "admin_thumbnail"
-      | "card"
-      | "gallery"
-      | "large"
-      | "artist_profile"
-      | "presentation";
+    kind: MediaVariantKind;
     objectKey: string;
     contentType: "image/webp";
     sizeBytes: number;
@@ -352,7 +371,11 @@ export async function readMediaVariant(
         WHERE public_artist_image.media_asset_id = media_assets.id
           AND media_assets.artist_id = public_artist.id
           AND public_artist.is_active = true
-          AND media_variants.kind IN ('artist_profile', 'presentation')
+          AND media_variants.kind::text = CASE public_artist_image.role::text
+            WHEN 'profile' THEN 'artist_profile'
+            WHEN 'presentation' THEN 'presentation'
+            WHEN 'logo' THEN 'artist_logo'
+          END
       )
     )`);
   }
@@ -527,19 +550,22 @@ export async function listAdminProductMedia(productId: string) {
 
 export async function listAdminArtistMedia(artistId: string) {
   if (!(await isMediaSchemaReady())) {
-    return { schemaReady: false, items: [] };
+    return { schemaReady: false, logoReady: false, items: [] };
   }
-  const rows = await database
-    .select({
-      assetId: mediaAssets.id,
-      imageId: artistImages.id,
-      altText: artistImages.altText,
-      role: artistImages.role,
-      status: mediaAssets.status,
-    })
-    .from(artistImages)
-    .innerJoin(mediaAssets, eq(mediaAssets.id, artistImages.mediaAssetId))
-    .where(eq(artistImages.artistId, artistId))
-    .orderBy(asc(artistImages.role));
-  return { schemaReady: true, items: rows };
+  const [items, logoReady] = await Promise.all([
+    database
+      .select({
+        assetId: mediaAssets.id,
+        imageId: artistImages.id,
+        altText: artistImages.altText,
+        role: artistImages.role,
+        status: mediaAssets.status,
+      })
+      .from(artistImages)
+      .innerJoin(mediaAssets, eq(mediaAssets.id, artistImages.mediaAssetId))
+      .where(eq(artistImages.artistId, artistId))
+      .orderBy(asc(artistImages.role)),
+    isArtistLogoSchemaReady(),
+  ]);
+  return { schemaReady: true, logoReady, items };
 }

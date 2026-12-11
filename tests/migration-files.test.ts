@@ -164,6 +164,11 @@ test("mantém checksums e ordem das migrations no manifesto", async () => {
         file: tiktokNotificationsMigrationFile,
       },
       { id: "0022_collab_site_pricing_v3", file: sitePricingMigrationFile },
+      {
+        id: "0023_collab_storefront_publication",
+        file: "0023_collab_storefront_publication.sql",
+      },
+      { id: "0024_collab_artist_logo", file: "0024_collab_artist_logo.sql" },
     ],
   );
   assert.equal(

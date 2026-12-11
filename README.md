@@ -31,7 +31,7 @@ público e as integrações comerciais seguem desabilitados.
 
 | Ambiente               | Estado confirmado                                                                                                                                                                                                                                                            |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Produção               | Site no domínio oficial, ADMIN protegido, PostgreSQL 18 privado e bucket de mídia exclusivo. A Web ativa usa o release `9ec1753c5cacd61c84ba2567f4a4b387967374ed` e o ledger contém 24 migrações, de `0000` a `0023`.                                                        |
+| Produção               | Site no domínio oficial, ADMIN protegido, PostgreSQL 18 privado e bucket de mídia exclusivo. A Web ativa usa o release `313a8ecea7182f2db15a825b4a56f14f3860273c` e o ledger contém 24 migrações, de `0000` a `0023`.                                                        |
 | Homologação            | Web, PostgreSQL e bucket separados. Armazenamento e cotação do Melhor Envio Sandbox validados no runtime. O teste de frete na interface aguarda catálogo elegível e acesso privado que preserve a checagem de origem. O worker segue sem deploy e o migrator está desligado. |
 | Development na Railway | PostgreSQL separado para desenvolvimento e verificações autorizadas.                                                                                                                                                                                                         |
 | Local persistido       | Site completo e ADMIN local com PostgreSQL e S3 compatível em Docker. Conta, catálogo, imagens e sessões pertencem ao ambiente local.                                                                                                                                        |
@@ -157,9 +157,10 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
 - **Migrações.** O manifesto em `drizzle/manifest.json` registra os checksums.
   O executor verifica ordem e identidade e usa transação, advisory lock e
   ledger persistente. O app lê o ledger. DDL e a gravação do histórico
-  pertencem ao executor autorizado. O deployment atual exige as
-  24 entradas do manifesto. O deployment anterior exige um ledger com
-  23 entradas. [Guia de migrações](docs/database-migrations.md)
+  pertencem ao executor autorizado. A Web em produção exige 24 entradas
+  no ledger. Este candidato requer a 25ª entrada,
+  `0024_collab_artist_logo`, antes do deploy. A migração é aditiva
+  e aguarda aplicação autorizada. [Guia de migrações](docs/database-migrations.md)
 - **Identidade e ADMIN.** Better Auth valida sessão e papéis no servidor.
   Cada ambiente tem suas próprias contas e sessões. O provisionador
   autorizado cria o primeiro ADMIN do ambiente. O painel administra
@@ -171,6 +172,17 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
   O S3 guarda originais e variantes de uso privado. Rotas da aplicação
   autorizam o acesso por ativo. A mídia pública depende da publicação
   e os rascunhos usam acesso administrativo. [Armazenamento](docs/media-storage.md)
+
+**Logo de artista.** Neste candidato, abra **ADMIN → Artistas → perfil →
+Imagens do artista**. Preencha o texto alternativo e selecione um JPEG, PNG ou
+WebP no campo **Logo (opcional)**. A miniatura usa a rota privada do ADMIN.
+Use **Substituir logo** para trocar a imagem ou **Remover logo** para desvinculá-la.
+A Home e a página Artistas usam a foto e a logo persistidas para a transição ao
+passar o mouse. Só artistas ativos têm mídias acessíveis ao público. Sem uma
+foto ou logo cadastrada para Elisa Quadros, a vitrine usa o respectivo original.
+O vídeo e o pôster originais passam pela mesma proteção de artista ativo.
+A alteração não exige novas variáveis S3. O upload de vídeo fica para uma
+etapa posterior.
 
 `persisted-railway` confere a identidade e a compatibilidade do banco em
 runtime Node.js. O build funciona sem conexão com PostgreSQL. Uma
@@ -364,6 +376,8 @@ reconcilie escritas posteriores ao backup antes de trocar a conexão.
 
 ### Implementado e aguardando homologação
 
+- Logo opcional de artistas no ADMIN e na vitrine. A migração 0024
+  e o deploy aguardam autorização.
 - TikTok Shop implementado com ativação progressiva pendente.
 - Mercado Pago de teste, leitura do Instagram e notificações por
   WhatsApp Business e Resend aguardam as respectivas validações externas.

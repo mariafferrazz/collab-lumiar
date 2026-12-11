@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres, { type ReservedSql, type TransactionSql } from "postgres";
 
 import * as schema from "@/db/schema";
+import type { ArtistImageRole } from "@/db/schema/enums";
 import { isUuid } from "@/lib/admin/validation";
 import { AUTH_ROLES } from "@/lib/auth/permissions";
 import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
@@ -38,7 +39,7 @@ type SourceImage = {
   id: string;
   targetType: "artist" | "product";
   ownerId: string;
-  role: "profile" | "presentation" | null;
+  role: ArtistImageRole | null;
   contentType: ImageEntry["contentType"];
   objectKey: string;
   sha256: string;
@@ -159,7 +160,7 @@ export async function exportLocalCatalog(directory: string) {
               : {
                   type: "artist",
                   id: image.ownerId,
-                  role: image.role as "profile" | "presentation",
+                  role: image.role as ArtistImageRole,
                 },
           contentType: image.contentType,
           sha256: image.sha256,

@@ -55,11 +55,13 @@ export const mediaVariantKind = pgEnum("media_variant_kind", [
   "large",
   "artist_profile",
   "presentation",
+  "artist_logo",
 ]);
 
 export const artistImageRole = pgEnum("artist_image_role", [
   "profile",
   "presentation",
+  "logo",
 ]);
 
 export type MediaAssetStatus = (typeof mediaAssetStatus.enumValues)[number];

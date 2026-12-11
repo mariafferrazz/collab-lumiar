@@ -367,6 +367,7 @@ test(
           "0021_collab_tiktok_shop_notifications",
           "0022_collab_site_pricing_v3",
           "0023_collab_storefront_publication",
+          "0024_collab_artist_logo",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -395,6 +396,7 @@ test(
           "0021_collab_tiktok_shop_notifications",
           "0022_collab_site_pricing_v3",
           "0023_collab_storefront_publication",
+          "0024_collab_artist_logo",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);

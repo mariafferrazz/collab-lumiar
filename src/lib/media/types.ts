@@ -6,6 +6,18 @@ export const MEDIA_MAX_INPUT_PIXELS = 40_000_000;
 export const MEDIA_MAX_PRODUCT_IMAGES = 12;
 export const MEDIA_LOCAL_CAPACITY_BYTES = 2 * 1024 * 1024 * 1024;
 
+export const ARTIST_IMAGE_VARIANT = {
+  profile: "artist_profile",
+  presentation: "presentation",
+  logo: "artist_logo",
+} as const satisfies Record<ArtistImageRole, MediaVariantKind>;
+
+export function isArtistImageRole(
+  value: string | null,
+): value is ArtistImageRole {
+  return value !== null && Object.hasOwn(ARTIST_IMAGE_VARIANT, value);
+}
+
 export type MediaTarget =
   | { type: "product"; id: string }
   | { type: "artist"; id: string; role: ArtistImageRole };

@@ -43,6 +43,7 @@ import type {
   PaginatedResult,
   PublicArtist,
   PublicArtistSearchInput,
+  PublicCatalogImage,
   PublicCategory,
   PublicProductDetail,
   PublicProductListing,
@@ -92,16 +93,21 @@ async function readPrimaryProductMedia(
   return new Map(rows.map((row) => [row.productId, row]));
 }
 
-async function readArtistProfileMedia(
+type ArtistCardMedia = Partial<Record<"profile" | "logo", PublicCatalogImage>>;
+
+async function readArtistCardMedia(
   database: CatalogDatabase,
   artistIds: string[],
 ) {
+  const byArtist = new Map<string, ArtistCardMedia>();
   if (!artistIds.length || !(await mediaSchemaReady(database))) {
-    return new Map<string, { assetId: string; alt: string }>();
+    return byArtist;
   }
   const rows = await database
     .select({
       artistId: artistImages.artistId,
+      role: artistImages.role,
+      kind: mediaVariants.kind,
       assetId: mediaAssets.id,
       alt: artistImages.altText,
     })
@@ -111,12 +117,30 @@ async function readArtistProfileMedia(
     .where(
       and(
         inArray(artistImages.artistId, artistIds),
-        eq(artistImages.role, "profile"),
+        eq(mediaAssets.artistId, artistImages.artistId),
         eq(mediaAssets.status, "ready"),
-        eq(mediaVariants.kind, "artist_profile"),
+        or(
+          and(
+            eq(artistImages.role, "profile"),
+            eq(mediaVariants.kind, "artist_profile"),
+          ),
+          and(
+            sql`${artistImages.role}::text = 'logo'`,
+            sql`${mediaVariants.kind}::text = 'artist_logo'`,
+          ),
+        ),
       ),
     );
-  return new Map(rows.map((row) => [row.artistId, row]));
+  for (const row of rows) {
+    if (row.role !== "profile" && row.role !== "logo") continue;
+    const entry = byArtist.get(row.artistId) ?? {};
+    entry[row.role] = {
+      src: `/media/public/${row.assetId}/${row.kind}`,
+      alt: row.alt,
+    };
+    byArtist.set(row.artistId, entry);
+  }
+  return byArtist;
 }
 
 const UUID_PATTERN =
@@ -880,17 +904,18 @@ function mapArtistRow(
     instagramHandle: string | null;
     productCount: number;
   },
-  media?: { assetId: string; alt: string },
+  media?: ArtistCardMedia,
 ): PublicArtist {
   return {
     id: row.id,
     pathSegment: row.id,
     name: row.name,
     ...readArtistBiography(row.biography),
-    image: {
-      src: media ? `/media/public/${media.assetId}/artist_profile` : null,
-      alt: media?.alt ?? `Fotografia de ${row.name} ainda não disponível`,
+    image: media?.profile ?? {
+      src: null,
+      alt: `Fotografia de ${row.name} ainda não disponível`,
     },
+    brandLogo: media?.logo,
     instagramUrl: instagramUrl(row.instagramHandle),
     productCount: row.productCount,
   };
@@ -924,7 +949,7 @@ export async function searchPersistedActiveArtists(
       .where(and(...conditions)),
   ]);
   const total = totalRows[0]?.total ?? 0;
-  const artistMedia = await readArtistProfileMedia(
+  const artistMedia = await readArtistCardMedia(
     database,
     rows.map(({ id }) => id),
   );
@@ -954,7 +979,7 @@ export async function getPersistedActiveArtistBySegment(
     .where(and(eq(artists.id, segment), eq(artists.isActive, true)))
     .limit(1);
   if (!rows[0]) return null;
-  const artistMedia = await readArtistProfileMedia(database, [rows[0].id]);
+  const artistMedia = await readArtistCardMedia(database, [rows[0].id]);
   return mapArtistRow(rows[0], artistMedia.get(rows[0].id));
 }
 

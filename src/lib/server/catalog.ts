@@ -1,7 +1,5 @@
 import "server-only";
 
-import { stat } from "node:fs/promises";
-import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { connection } from "next/server";
 
@@ -27,6 +25,10 @@ import {
   searchPersistedProductListings,
 } from "@/lib/catalog/public-catalog-repository";
 import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
+import {
+  ELISA_QUADROS_ID,
+  elisaOriginalUrl,
+} from "@/lib/media/elisa-originals";
 import type {
   AdminProductPreview,
   PublicArtist,
@@ -37,20 +39,7 @@ import type {
 } from "@/types/public-catalog";
 
 const EXPECTED_LOCAL_DATABASE_MARKER = "COLLAB_LOCAL_DEVELOPMENT_DATABASE";
-const ELISA_QUADROS_ID = "e5df160e-cf00-46b8-b464-a2dd0ad79a05";
-const ARTIST_LOGO_PATHS: Partial<Record<string, string>> = {
-  [ELISA_QUADROS_ID]: "/images/artists/logos/elisa-quadros.webp",
-};
 let localDatabaseValidation: Promise<void> | undefined;
-
-async function existingPublicFile(src: string) {
-  try {
-    const file = await stat(join(process.cwd(), "public", src));
-    return file.isFile() && file.size > 0 ? src : undefined;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-}
 
 function withGenteDeMadeiraPresentation<
   T extends AdminProductPreview | PublicProductListing<PublicProductDetail>,
@@ -66,40 +55,19 @@ function withGenteDeMadeiraPresentation<
   };
 }
 
-async function withElisaPhoto(artist: PublicArtist): Promise<PublicArtist> {
-  if (artist.id !== ELISA_QUADROS_ID || artist.image.src) return artist;
-
-  const src = await existingPublicFile("/images/artists/elisa-quadros.png");
-  if (!src) return artist;
-
-  return { ...artist, image: { ...artist.image, src, alt: artist.name } };
-}
-
-async function withArtistCardImages(
-  artist: PublicArtist,
-): Promise<PublicArtist> {
-  const artistWithPhoto = await withElisaPhoto(artist);
-  const logoPath = ARTIST_LOGO_PATHS[artist.id];
-  if (!logoPath || !artistWithPhoto.image.src) return artistWithPhoto;
-
-  const src = await existingPublicFile(logoPath);
-  return src
-    ? { ...artistWithPhoto, brandLogo: { src, alt: "" } }
-    : artistWithPhoto;
-}
-
-async function withArtistPresentation(artist: PublicArtist) {
+function withElisaOriginals(artist: PublicArtist): PublicArtist {
   if (artist.id !== ELISA_QUADROS_ID) return artist;
 
-  const src = await existingPublicFile("/videos/elisa-quadros.mp4");
   return {
     ...artist,
-    presentationVideo: src
-      ? {
-          src,
-          poster: await existingPublicFile("/images/elisa-quadros-poster.webp"),
-        }
-      : undefined,
+    image: artist.image.src
+      ? artist.image
+      : { ...artist.image, src: elisaOriginalUrl("photo"), alt: artist.name },
+    brandLogo: artist.brandLogo ?? { src: elisaOriginalUrl("logo"), alt: "" },
+    presentationVideo: {
+      src: elisaOriginalUrl("video"),
+      poster: elisaOriginalUrl("poster"),
+    },
   };
 }
 
@@ -194,7 +162,7 @@ export const publicCatalog = {
     );
     return {
       ...result,
-      rows: await Promise.all(result.rows.map(withArtistCardImages)),
+      rows: result.rows.map(withElisaOriginals),
     };
   },
   artistBySegment: async (segment: string) => {
@@ -205,7 +173,7 @@ export const publicCatalog = {
       await persistedDatabase(),
       segment,
     );
-    return artist && withArtistPresentation(await withElisaPhoto(artist));
+    return artist && withElisaOriginals(artist);
   },
   categories: async () => {
     if (resolvePublicCatalogSource(process.env) === "demo") {
