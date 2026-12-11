@@ -54,8 +54,9 @@ export function ProductDetailView({
     linkedVariation?.availableQuantity ?? product.availableQuantity ?? 0;
   const previewProduct = preview ? (product as AdminProductPreview) : null;
   const presentation = product.presentation;
-  const showCarousel =
-    images.length > 1 && (!preview || presentation?.gallery === "carousel");
+  const showCarousel = preview
+    ? images.length > 1 && presentation?.gallery === "carousel"
+    : images.length > 1 || (!isDemo && Boolean(images[0]?.src));
   const hasPrice = product.priceInCents !== null;
   const canPurchase =
     hasPrice &&

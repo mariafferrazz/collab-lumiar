@@ -223,6 +223,14 @@ Descrições e biografias extensas continuam no HTML e podem ser expandidas.
 O perfil enquadra a fotografia inteira e mantém o vídeo em área contínua.
 A página do produto usa a foto vinculada à opção escolhida, quando
 disponível, e recupera a galeria geral ao voltar à opção padrão dos inaladores.
+Produtos persistidos com uma foto pública usam o mesmo enquadramento
+da galeria, com a imagem inteira e sem controles de troca.
+
+Os três produtos Botánē tiveram as descrições revistas com base no conteúdo
+local e nos rótulos conferidos. A vitrine mostra nove fotos do Inalador,
+uma do Roll On e uma da Sinergia. Os outros 12 originais permanecem no
+armazenamento privado. As variações e a ordem dos registros foram
+preservadas. [Revisão por produto](docs/homologacao-railway.md#etapa-1056--conteúdo-e-galerias-da-botānē)
 
 A transferência incremental usa o catálogo existente e conserva os
 identificadores das imagens vinculadas às variações. A autorização de

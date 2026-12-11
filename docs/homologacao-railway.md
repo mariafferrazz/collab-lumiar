@@ -2,8 +2,9 @@
 
 ## Estado operacional
 
-O [site oficial](https://www.collablumiar.com.br) está em produção com o
-SHA `a32e18141712920f443f983df5bac2facd0e8eca` e o ledger de 25 migrações.
+O [site oficial](https://www.collablumiar.com.br) está em produção na
+Railway com o ledger de 25 migrações. O histórico das versões e
+deployments está no checklist operacional abaixo.
 A vitrine exibe os quatro produtos publicados com **Preço a definir** e a
 Home alterna as fotos por um temporizador compartilhado. Checkout, cadastro
 público e integrações comerciais seguem desabilitados.
@@ -928,6 +929,54 @@ validação externa nas janelas autorizadas.
 - [ ] Manter fora da vitrine as alegações, composições e fotos ainda
       pendentes de revisão. A leitura do saldo para o exportador Meta precisa
       de validação antes da homologação comercial.
+
+### Etapa 10.56 · Conteúdo e galerias da Botánē
+
+A comparação usou os três cadastros do localhost e seus registros em
+produção. Os IDs dos produtos, imagens e 14 variações, a ordem das fotos,
+a categoria Farmácia Natural e a artista coincidem. Os 23 originais
+correspondem por SHA-256 entre os ambientes. O Roll On tem três rótulos
+de opção por cor na vitrine. Os nomes completos e as referências
+originais de foto por variação continuam identificáveis no catálogo local.
+
+| Produto             | Fotos local / vitrine | Variações | Conteúdo publicado                                                                                                                                                                     |
+| ------------------- | --------------------: | --------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inalador nasal      |                 9 / 9 |         6 | Seis essências, notas aromáticas cadastradas, volume de 0,5 mL e modo de usar. O título e a descrição públicos omitem “grau terapêutico”. A fórmula completa aguarda o rótulo legível. |
+| Roll On Natural     |                 9 / 1 |         8 | Frasco de 10 mL, aplicador esférico, oito opções, indicação de rótulo natural e vegano, uso e composição aromática conferida de Concentração, Calma, Verde e Azul.                     |
+| Sinergia para Unhas |                 5 / 1 |         0 | Descrição integral, notas de orégano, melaleuca e lavanda, orientações da fabricante e frasco de 10 mL com conta-gotas.                                                                |
+
+O Roll On mantém os nomes públicos Rosa-claro, Verde e Azul no seletor.
+As referências locais “Imunidade”, “Respirando Melhor”, “Alívio Dor de
+Cabeça” e “Regulando os Hormônios” aguardam revisão. O mesmo vale para
+“Anti Stress, Sono, Foco e Mais” no título e no SEO local, os trechos sobre
+ansiedade, prevenção de doenças, sintomas hormonais e alívio imediato,
+e as declarações “sem parabenos” e “não testado em animais”. As instruções
+de inalar e de aplicar em áreas específicas aguardam a orientação da
+fabricante. As listas de Energia, Alegria, Mulher e Rosa-claro dependem de
+rótulo legível e compatível com a formulação de cada opção.
+
+Os arquivos abaixo permanecem no armazenamento privado. A proposta é
+revisar o cadastro a partir da ficha da fabricante e usar fotografias
+legíveis dos rótulos corrigidos, preservando os originais.
+
+| Arquivo                                                    | Motivo específico para manter privado                                                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `roll-on1.png`                                             | A montagem exibe “Alívio da Dor de Cabeça” e menções a TPM e menopausa. As listas de Alegria e Rosa-claro divergem do cadastro.                                    |
+| `roll-on2.png`                                             | Há menções a dor de cabeça, TPM, rinite, sinusite e asma. O rótulo Concentração inclui cravo-da-índia, alecrim e sálvia, diferentes da lista cadastrada.           |
+| `roll-on3.png`                                             | Um frasco indica 60 mL numa linha cadastrada com 10 mL e traz “Alívio do Stress”. O frasco Concentração mostra hortelã-pimenta e alecrim em uma fórmula diferente. |
+| `roll-on-amarelo.png`                                      | O rótulo Alegria cita anis e limão siciliano, ausentes da composição local.                                                                                        |
+| `roll-on-rosa-claro.png`                                   | O rótulo “Imunidade” acrescenta rosas aos ingredientes cadastrados.                                                                                                |
+| `roll-on-rosa.png`                                         | O rótulo menciona TPM, climatério e menopausa. Ylang-ylang, cedro e bergamota aparecem no lugar de ingredientes da fórmula cadastrada.                             |
+| `roll-on-verde.png`                                        | O rótulo “Respirando Melhor” cita rinite, sinusite, bronquite e asma.                                                                                              |
+| `roll-on-azul.png`                                         | O rótulo diz “Alívio Dor de Cabeça” e atribui alívio da tensão e do desconforto.                                                                                   |
+| `micose1.png`, `micose2.png`, `micose4.png`, `micose5.png` | O rótulo fotografado traz “Tratamento de Micoses”. A apresentação usa `micose3.png`, que mostra o conta-gotas.                                                     |
+
+A comparação visual das três páginas confirmou os seletores, os textos
+expansíveis e **Preço a definir**. A diferença de enquadramento nas páginas
+com uma única foto pública motivou o reaproveitamento da galeria existente
+com `object-contain`. A foto única conserva a largura da coluna e fica
+estática. A atualização editorial preservou os cadastros, os originais e
+o bloqueio comercial.
 
 ### Suspensão e retomada do collab-web
 
