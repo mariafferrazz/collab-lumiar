@@ -13,12 +13,11 @@ precificação e operações comerciais por canal.
 
 **Estado em 11 de dezembro de 2026.** A vitrine pública e o ADMIN protegido
 estão em produção na Railway. O catálogo usa PostgreSQL e armazenamento
-privado de mídia. Gente de Madeira permanece publicado. A Etapa 10.50
-publicou o perfil de Adriana Cezar e importou os três produtos Botánē em
-rascunho para revisão dos rótulos e das composições.
-A Etapa 10.46 colocou em produção a publicação de peças sem preço, o
-exportador Meta no ADMIN e o SEO da vitrine. O checkout, o cadastro
-público e as integrações comerciais seguem desabilitados.
+privado de mídia. Elisa Quadros e Adriana Cezar · Botánē têm perfis públicos.
+A Home e o catálogo exibem Gente de Madeira e os três produtos Botánē.
+Os produtos são apresentados com **Preço a definir** e consulta pela
+página de atendimento. Checkout, cadastro público e integrações comerciais
+seguem desabilitados. [Checklist operacional](docs/homologacao-railway.md)
 
 - [Estado por ambiente](#estado-por-ambiente)
 - [Stack e arquitetura](#stack-e-arquitetura)
@@ -209,19 +208,21 @@ no CSV como indisponível.
 
 ### Home, perfis e opções de produto
 
-Desde a Etapa 10.50, a produção carrega todos os artistas ativos e produtos publicados
-da vitrine persistida na Home. A ordem muda a cada visita e as fotos gerais dos
-produtos alternam a cada três segundos, com pausa ao passar o mouse. Os
-carrosséis oferecem controle por teclado e toque e respeitam movimento reduzido.
-As descrições completas continuam no HTML e podem ser expandidas na interface.
-O perfil enquadra a fotografia inteira quando não há vídeo. A foto e a logo
-são lidas dos vínculos persistidos, mantendo os originais protegidos de Elisa.
+A Home carrega todos os artistas ativos e produtos publicados no catálogo
+persistido. Os carrosséis têm rolagem automática, ordem sorteada a cada
+visita, controles por teclado e toque e respeito à preferência por movimento
+reduzido. Os cartões de artistas alternam entre a foto e a logo persistidas,
+com os originais protegidos de Elisa preservados.
 
-A Etapa 10.51 reúne na branch do PR #7 a alternância da Home em um único
-temporizador de três segundos. Cada card mantém seu próprio ciclo, prepara
-a próxima foto antes da transição e exibe a foto atual enquanto a próxima
-carrega. Ao retirar o mouse, o card volta a participar no próximo intervalo.
-Essa atualização aguarda deploy.
+Em produção desde a Etapa 10.52, um único temporizador de três segundos
+coordena as galerias gerais da Home. Cada card prepara a próxima foto e
+mantém a atual se a seguinte estiver carregando. O mouse pausa somente
+o card sob o cursor, que retoma no próximo ciclo. Uma foto fica estática.
+
+Descrições e biografias extensas continuam no HTML e podem ser expandidas.
+O perfil enquadra a fotografia inteira e mantém o vídeo em área contínua.
+A página do produto usa a foto vinculada à opção escolhida, quando
+disponível, e recupera a galeria geral ao voltar à opção padrão dos inaladores.
 
 A transferência incremental usa o catálogo existente e conserva os
 identificadores das imagens vinculadas às variações. A autorização de
@@ -247,16 +248,16 @@ para evitar reservas duplicadas e saldo negativo.
 
 ### Exportação para a Meta
 
-**Ativo em produção desde a Etapa 10.46.** Em **ADMIN → Produtos → Exportar para Meta**,
-o painel informa elegibilidade e impedimentos e gera um CSV para importação
-manual no Commerce Manager. O arquivo tem uma linha e um ID estável por
-SKU, preço em BRL, saldo livre para o site e URLs HTTPS do produto e das
-imagens autorizadas. Reutilizar a mesma fonte de dados permite atualizar os
-itens já importados. O plano usa um único catálogo para Instagram Shopping
-e WhatsApp Business. A vinculação dos ativos da Meta e a homologação da
-importação ainda estão pendentes. Na validação de produção, o ADMIN
-abriu o exportador e o download retornou HTTP 409 porque o catálogo
-tinha zero SKUs elegíveis.
+O exportador está no **ADMIN → Produtos → Exportar para Meta** desde a
+Etapa 10.46. O formato para importação manual no Commerce Manager usa uma
+linha e um ID estável por SKU, preço em BRL, saldo livre para o site e URLs
+HTTPS do produto e das imagens autorizadas. A configuração da Meta prevê
+um único catálogo para Instagram Shopping e WhatsApp Business.
+
+A vitrine atual tem zero SKUs elegíveis para exportação. A conferência de
+produção também identificou uma pendência de leitura do saldo ao consultar
+o exportador. A homologação do CSV e a vinculação dos ativos Meta seguem
+pendentes.
 [Especificação do feed da Meta](https://developers.facebook.com/documentation/ads-commerce/catalog/reference)
 
 ## Integrações e SEO
@@ -404,7 +405,8 @@ trocar a conexão.
 
 ### Pendente
 
-- Revisar rótulos, composições e alegações dos três produtos Botánē em rascunho.
+- Confirmar rótulos e composições da Botánē antes de incorporar as imagens
+  e as informações mantidas fora da vitrine pública.
 - Enviar o sitemap validado ao Google Search Console.
 - Concluir o Dependency Review e a revisão humana do
   [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7).

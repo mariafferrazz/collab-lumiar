@@ -3,10 +3,11 @@
 ## Estado operacional
 
 O [site oficial](https://www.collablumiar.com.br) está em produção com o
-SHA `9ab1fe879727e621089f048e69f71ff4982684c6` e o ledger de 25 migrações.
-A vitrine com preço a definir, o exportador Meta no ADMIN e o SEO dinâmico
-estão ativos. Checkout, cadastro público e integrações comerciais seguem
-desabilitados. [Resultado da Etapa 10.50](#etapa-1050--home-dinâmica-e-catálogo-botānē)
+SHA `a32e18141712920f443f983df5bac2facd0e8eca` e o ledger de 25 migrações.
+A vitrine exibe os quatro produtos publicados com **Preço a definir** e a
+Home alterna as fotos por um temporizador compartilhado. Checkout, cadastro
+público e integrações comerciais seguem desabilitados.
+[Validação da vitrine pública](#etapas-1052-a-1055--vitrine-pública-e-sincronização)
 
 Os inventários e roteiros abaixo registram o estado de cada etapa no
 momento da execução. Os resultados mais recentes estão no checklist
@@ -863,9 +864,9 @@ validação externa nas janelas autorizadas.
       produtos, 14 variações e 25 imagens originais. Onze imagens mantêm seus
       vínculos individuais com variações. O lote contém apenas os cadastros
       novos e conserva os três produtos em rascunho.
-- [ ] A publicação dos produtos Botánē depende da conferência do rótulo
-      completo dos inaladores e da revisão das alegações e composições do
-      Roll On e da alegação impressa no rótulo da Sinergia para Unhas.
+- [x] Os produtos Botánē entraram em rascunho para revisão de rótulos
+      e composições. A Etapa 10.54 publicou os itens como vitrine com
+      descrições revisadas e seleção das fotos aptas para exibição.
 - [x] CI e Secret Scan aprovados no SHA `9ab1fe879727e621089f048e69f71ff4982684c6`.
       O dry-run em produção confirmou a 0024 como única pendência. O runner
       aplicou a migração e confirmou o ledger de 25 entradas e as permissões.
@@ -894,9 +895,39 @@ validação externa nas janelas autorizadas.
       cópias removidas do Git tinham o mesmo SHA-256 dos originais
       verificados na importação. As mídias originais usadas pela rota de
       Elisa e os arquivos do vídeo da Home continuam versionados.
-- [ ] O deploy da sincronização fica para uma próxima etapa. A produção
-      continua no SHA da Etapa 10.50. Revisão e verificações da branch no
+- [x] A sincronização entrou em produção na Etapa 10.52. Revisão e
+      verificações da branch no
       [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7).
+
+### Etapas 10.52 a 10.55 · Vitrine pública e sincronização
+
+- [x] Etapa 10.52. Deploy manual do SHA
+      `a32e18141712920f443f983df5bac2facd0e8eca` em `SUCCESS` no
+      `collab-web-8xY6`, deployment `517d65f1-73fe-4267-8231-0d1e8ce871f1`.
+      O healthcheck retornou HTTP 200.
+- [x] Etapa 10.53. O backup protegido foi restaurado em PostgreSQL 18
+      descartável. Foram conferidos o ledger de 25 migrações e os checksums
+      de 62 tabelas. Os 23 originais dos produtos Botánē foram conferidos
+      no S3 de produção e correspondiam ao lote já transferido.
+- [x] Etapa 10.54. Os três registros existentes da Botánē foram publicados
+      como vitrine, com as 14 variações. Foram mantidas nove fotos dos
+      inaladores, uma do Roll On e uma da Sinergia. As outras 12 fotos
+      permanecem no armazenamento privado. Os textos e endereços públicos
+      foram revisados. As fotos privadas retornaram HTTP 404 e os três
+      produtos foram recusados na validação do carrinho.
+- [x] Etapa 10.55. A Home, o catálogo e os perfis mostraram os quatro
+      produtos e as duas artistas esperadas. No desktop, Gente de Madeira
+      e o Inalador trocaram fotos já carregadas na mesma amostra do ciclo
+      de três segundos. O mouse pausou só Gente de Madeira, que retomou
+      junto do Inalador. Em 390 px foram verificados rolagem, sorteio a
+      cada visita, carregamento de fotos e seleção de essência.
+- [x] Etapa 10.55. A foto de Adriana enquadrou inteira, a biografia abriu
+      e recolheu, e a foto trocou para a logo nos dois cartões de artistas.
+      Quatorze arquivos do runtime de produção coincidiram por SHA-256 com
+      o release publicado. A atualização do GitHub foi documental.
+- [ ] Manter fora da vitrine as alegações, composições e fotos ainda
+      pendentes de revisão. A leitura do saldo para o exportador Meta precisa
+      de validação antes da homologação comercial.
 
 ### Suspensão e retomada do collab-web
 
