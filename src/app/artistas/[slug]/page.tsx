@@ -59,6 +59,15 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
   const artist = await publicCatalog.artistBySegment(slug);
   if (!artist) notFound();
   const products = await publicCatalog.listProducts(artist.id);
+  const instagramLinks = [
+    {
+      href: artist.instagramUrl,
+      label: artist.brandInstagramUrl
+        ? "Instagram da artista"
+        : "Instagram profissional",
+    },
+    { href: artist.brandInstagramUrl, label: "Instagram da marca" },
+  ].filter((link) => link.href);
 
   return (
     <main id="conteudo">
@@ -113,16 +122,21 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
                   <p key={index}>{paragraph}</p>
                 ))}
             </div>
-            {artist.instagramUrl ? (
-              <a
-                className="mt-8 inline-flex w-fit items-center gap-2 rounded-full border border-ink/15 px-4 py-2 text-xs font-bold text-ink/70 hover:border-brand hover:text-brand"
-                href={artist.instagramUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <InstagramIcon className="size-4" />
-                Instagram profissional
-              </a>
+            {instagramLinks.length ? (
+              <div className="mt-8 flex flex-wrap gap-3">
+                {instagramLinks.map(({ href, label }) => (
+                  <a
+                    className="inline-flex w-fit items-center gap-2 rounded-full border border-ink/15 px-4 py-2 text-xs font-bold text-ink/70 hover:border-brand hover:text-brand"
+                    href={href ?? undefined}
+                    key={label}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <InstagramIcon className="size-4" />
+                    {label}
+                  </a>
+                ))}
+              </div>
             ) : null}
           </div>
         </section>

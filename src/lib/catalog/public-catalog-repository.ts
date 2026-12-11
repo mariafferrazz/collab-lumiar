@@ -267,9 +267,18 @@ function readArtistBiography(biography: string) {
   const declaredBrand = /^Marca:[ \t]*([^\r\n]+)(?:\r?\n|$)/iu.exec(biography);
   const brandName = declaredBrand?.[1]?.trim();
   if (declaredBrand && brandName) {
+    const body = biography.slice(declaredBrand[0].length).trimStart();
+    const brandInstagram =
+      /^Instagram da marca:[ \t]*@?([A-Za-z0-9._]{1,30})[ \t]*(?:\r?\n|$)/iu.exec(
+        body,
+      );
+
     return {
       brandName,
-      biography: biography.slice(declaredBrand[0].length).trimStart(),
+      brandInstagramUrl: instagramUrl(brandInstagram?.[1] ?? null) ?? undefined,
+      biography: brandInstagram
+        ? body.slice(brandInstagram[0].length).trimStart()
+        : body,
     };
   }
 
