@@ -217,6 +217,12 @@ As descrições completas continuam no HTML e podem ser expandidas na interface.
 O perfil enquadra a fotografia inteira quando não há vídeo. A foto e a logo
 são lidas dos vínculos persistidos, mantendo os originais protegidos de Elisa.
 
+A Etapa 10.51 reúne na branch do PR #7 a alternância da Home em um único
+temporizador de três segundos. Cada card mantém seu próprio ciclo, prepara
+a próxima foto antes da transição e exibe a foto atual enquanto a próxima
+carrega. Ao retirar o mouse, o card volta a participar no próximo intervalo.
+Essa atualização aguarda deploy.
+
 A transferência incremental usa o catálogo existente e conserva os
 identificadores das imagens vinculadas às variações. A autorização de
 publicação é separada da importação em rascunho e da elegibilidade comercial.

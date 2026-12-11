@@ -883,6 +883,21 @@ validação externa nas janelas autorizadas.
       HTTP 200. Checkout, cadastro público e integrações comerciais
       permaneceram desabilitados.
 
+### Etapa 10.51 · Sincronização das fotos da Home
+
+- [x] No localhost, as galerias próximas da área visível alternaram no
+      mesmo intervalo de três segundos. Uma foto com carregamento atrasado
+      manteve a anterior no seu card. O mouse pausou apenas o card sob o
+      cursor, com retomada no próximo intervalo. Uma galeria com uma única
+      foto permanece estática.
+- [x] Foto e logo de Adriana são servidas pelos vínculos persistidos. As
+      cópias removidas do Git tinham o mesmo SHA-256 dos originais
+      verificados na importação. As mídias originais usadas pela rota de
+      Elisa e os arquivos do vídeo da Home continuam versionados.
+- [ ] O deploy da sincronização fica para uma próxima etapa. A produção
+      continua no SHA da Etapa 10.50. Revisão e verificações da branch no
+      [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7).
+
 ### Suspensão e retomada do collab-web
 
 Quando a Web estiver ociosa, confira o ambiente `homologacao`, a ausência de
