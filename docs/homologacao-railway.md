@@ -850,6 +850,26 @@ validação externa nas janelas autorizadas.
       horizontal. A publicação preservou o design e dispensou migração,
       importação de dados ou mudanças no ambiente local.
 
+### Etapa 10.50 · Home dinâmica e catálogo Botánē
+
+- [x] Backup lógico de produção protegido fora do Git. A restauração em
+      PostgreSQL 18 descartável conferiu 62 relações, o ADMIN, as permissões
+      e o histórico do ledger. A única pendência foi
+      a migração aditiva 0024 de logo de artistas. O ensaio aplicou a entrada
+      e verificou as 25 migrações, os registros e o trigger de reservas.
+- [x] O backup confirmou Gente de Madeira já publicado em produção. Seu
+      registro, estado e mídias ficam fora da transferência incremental.
+- [x] Lote incremental conferido com Adriana Cezar, Farmácia Natural, três
+      produtos, 14 variações e 25 imagens originais. Onze imagens mantêm seus
+      vínculos individuais com variações. O lote contém apenas os cadastros
+      novos e conserva os três produtos em rascunho.
+- [ ] A publicação dos produtos Botánē depende da conferência do rótulo
+      completo dos inaladores e da revisão das alegações e composições do
+      Roll On e da alegação impressa no rótulo da Sinergia para Unhas.
+- [ ] Confirmar CI e Secret Scan no SHA candidato, dry-run protegido no
+      destino e deploy, preservando o bloqueio comercial. Validar a Home, os
+      perfis, o ADMIN e a privacidade dos novos rascunhos antes de reabrir.
+
 ### Suspensão e retomada do collab-web
 
 Quando a Web estiver ociosa, confira o ambiente `homologacao`, a ausência de

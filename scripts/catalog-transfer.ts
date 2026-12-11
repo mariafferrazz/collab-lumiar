@@ -1,5 +1,6 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isUuid } from "@/lib/admin/validation";
 
 import {
   CatalogTransferError,
@@ -42,7 +43,7 @@ async function bundleDirectory(name: string, mode: string) {
   const candidate = path.resolve(configured);
   if (isWithin(process.cwd(), candidate))
     throw new CatalogTransferError("Mantenha o lote fora do repositório.");
-  if (mode === "--export")
+  if (mode === "--export" || mode === "--export-artist-drafts")
     await mkdir(candidate, { recursive: true, mode: 0o700 });
   const root = await realpath(candidate);
   if (
@@ -54,7 +55,7 @@ async function bundleDirectory(name: string, mode: string) {
     );
   }
   const directory = path.join(root, name);
-  if (mode !== "--export") {
+  if (mode !== "--export" && mode !== "--export-artist-drafts") {
     if (
       path.relative(directory, await realpath(directory)) ||
       path.relative(
@@ -75,14 +76,18 @@ async function main() {
   if (
     !mode ||
     !name ||
-    !["--export", "--validate", "--apply"].includes(mode) ||
+    !["--export", "--export-artist-drafts", "--validate", "--apply"].includes(
+      mode,
+    ) ||
     extra.length ||
     (mode === "--apply"
       ? !digest || !/^[0-9a-f]{64}$/u.test(digest)
-      : digest !== undefined)
+      : mode === "--export-artist-drafts"
+        ? !digest || !isUuid(digest)
+        : digest !== undefined)
   ) {
     throw new CatalogTransferError(
-      "Use catalog:transfer -- --export LOTE, --validate LOTE ou --apply LOTE SHA256.",
+      "Use catalog:transfer -- --export LOTE, --export-artist-drafts LOTE UUID, --validate LOTE ou --apply LOTE SHA256.",
     );
   }
   if (
@@ -95,8 +100,11 @@ async function main() {
   }
   const directory = await bundleDirectory(name, mode);
   const file = path.join(directory, "catalog.json");
-  if (mode === "--export") {
-    const bundle = await exportLocalCatalog(directory);
+  if (mode === "--export" || mode === "--export-artist-drafts") {
+    const bundle = await exportLocalCatalog(
+      directory,
+      mode === "--export-artist-drafts" ? digest : undefined,
+    );
     const bytes = `${JSON.stringify(bundle, null, 2)}\n`;
     await writeFile(file, bytes, { flag: "wx", mode: 0o600 });
     console.log(

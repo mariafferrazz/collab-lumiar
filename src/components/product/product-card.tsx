@@ -5,17 +5,26 @@ import {
   FavoriteButton,
   ProductCardCartButton,
 } from "@/components/commerce/product-commerce-actions";
+import { HomeProductGallery } from "@/components/product/home-product-gallery";
 import { deliveryContact } from "@/data/delivery-contact";
 import { institutionalPages } from "@/data/institutional-navigation";
 import { formatPrice } from "@/lib/format";
-import type { PublicProductListing } from "@/types/public-catalog";
+import type {
+  PublicCatalogImage,
+  PublicProductListing,
+} from "@/types/public-catalog";
 
 type ProductCardProps = {
   product: PublicProductListing;
   eager?: boolean;
+  homeGallery?: PublicCatalogImage[];
 };
 
-export function ProductCard({ product, eager = false }: ProductCardProps) {
+export function ProductCard({
+  product,
+  eager = false,
+  homeGallery,
+}: ProductCardProps) {
   const category = product.categories[0];
   const hasPrice = product.priceInCents !== null;
   const canAddToCart =
@@ -26,12 +35,16 @@ export function ProductCard({ product, eager = false }: ProductCardProps) {
     <article className="product-card group rounded-[1.5rem] border border-brand/10 bg-surface p-2 pb-5">
       <div className="relative aspect-[4/5] overflow-hidden rounded-[1.05rem] bg-sand">
         <Link className="absolute inset-0" href={productHref}>
-          <CatalogImage
-            image={product.image}
-            eager={eager}
-            sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 25vw"
-            className="object-cover transition duration-500 group-hover:scale-[1.025]"
-          />
+          {homeGallery?.length ? (
+            <HomeProductGallery images={homeGallery} productId={product.id} />
+          ) : (
+            <CatalogImage
+              image={product.image}
+              eager={eager}
+              sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 25vw"
+              className="object-cover transition duration-500 group-hover:scale-[1.025]"
+            />
+          )}
         </Link>
         <span className="absolute left-3 top-3 rounded-full bg-surface/90 px-3 py-1 text-[0.65rem] font-bold uppercase tracking-[0.12em] text-brand backdrop-blur">
           {category?.name ?? "COLLAB"}

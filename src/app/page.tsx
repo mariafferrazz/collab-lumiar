@@ -1,19 +1,22 @@
 import { EB_Garamond } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ArtistCard } from "@/components/artist/artist-card";
 import { CatalogCategories } from "@/components/catalog/catalog-categories";
+import { HomeCarousel } from "@/components/catalog/home-carousel";
 import {
   InstagramPreview,
   InstagramPreviewLoading,
 } from "@/components/instagram-preview";
 import { HeroVideo } from "@/components/layout/hero-video";
-import { ProductGrid } from "@/components/product/product-grid";
+import { ProductCard } from "@/components/product/product-card";
 import { StructuredData } from "@/components/seo/structured-data";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { shuffle } from "@/lib/catalog/shuffle";
 import { isDemoShowcase } from "@/lib/demo-showcase";
 import {
   HOME_DESCRIPTION,
@@ -132,9 +135,10 @@ function HomeCatalogFallback() {
 }
 
 async function HomeCatalogContent() {
+  await connection();
   const [products, artists] = await Promise.all([
-    publicCatalog.listProducts(),
-    publicCatalog.searchArtists({ query: "", page: 1, pageSize: 4 }),
+    publicCatalog.homeProducts(),
+    publicCatalog.activeArtists(),
   ]);
 
   return (
@@ -151,7 +155,18 @@ async function HomeCatalogContent() {
             linkLabel="Ver todo o catálogo"
           />
           {products.length ? (
-            <ProductGrid products={products} />
+            <HomeCarousel
+              label="Produtos da Home"
+              rotatingImages={products.some(({ images }) => images.length > 1)}
+            >
+              {shuffle(products).map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  homeGallery={product.images}
+                />
+              ))}
+            </HomeCarousel>
           ) : (
             <p className="rounded-2xl border border-dashed border-brand/20 bg-paper p-7 text-sm text-ink/60">
               Ainda não há produtos no catálogo.
@@ -170,12 +185,12 @@ async function HomeCatalogContent() {
           href="/artistas"
           linkLabel="Conhecer todos"
         />
-        {artists.rows.length ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {artists.rows.map((artist) => (
+        {artists.length ? (
+          <HomeCarousel label="Artistas da Home">
+            {shuffle(artists).map((artist) => (
               <ArtistCard key={artist.id} artist={artist} />
             ))}
-          </div>
+          </HomeCarousel>
         ) : (
           <p className="rounded-2xl border border-dashed border-brand/20 p-7 text-sm text-ink/60">
             Nenhum perfil ativo está disponível neste catálogo.

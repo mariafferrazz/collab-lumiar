@@ -276,3 +276,53 @@ textarea {
     animation-iteration-count: 1;
   }
 }
+
+.home-carousel {
+  container-type: inline-size;
+  --gap: 1.25rem;
+  --card-width: 100cqw;
+
+  --carousel-width: min(
+    100%,
+    calc((var(--card-width) + var(--gap)) * var(--slide-count) - var(--gap))
+  );
+}
+
+.home-carousel-controls,
+.home-carousel-viewport {
+  width: var(--carousel-width);
+}
+
+.home-carousel-viewport {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.home-carousel-cycle {
+  display: flex;
+  flex: none;
+  gap: var(--gap);
+  padding-inline-end: var(--gap);
+}
+
+.home-carousel-slide {
+  flex: 0 0 var(--card-width);
+  width: var(--card-width);
+  min-width: 0;
+}
+
+.home-carousel-slide > article {
+  height: 100%;
+}
+
+@media (min-width: 40rem) {
+  .home-carousel {
+    --card-width: calc((100cqw - var(--gap)) / 2);
+  }
+}
+
+@media (min-width: 64rem) {
+  .home-carousel {
+    --card-width: calc((100cqw - 3 * var(--gap)) / 4);
+  }
+}

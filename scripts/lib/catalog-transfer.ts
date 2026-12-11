@@ -48,6 +48,7 @@ export const imageExtensions = {
 export type ImageEntry = {
   id: string;
   target: MediaTarget;
+  sourceProductImageId?: string;
   contentType: keyof typeof imageExtensions;
   sha256: string;
   altText: string;
@@ -261,6 +262,7 @@ export function parseCatalogBundle(raw: unknown): CatalogBundle {
   const ids = new Set<string>();
   const slots = new Set<string>();
   const primaries = new Set<string>();
+  const sourceImageOwners = new Map<string, string>();
   for (const image of images) {
     assert(
       record(image) &&
@@ -272,6 +274,9 @@ export function parseCatalogBundle(raw: unknown): CatalogBundle {
           "altText",
           "order",
           "primary",
+          ...(Object.hasOwn(image, "sourceProductImageId")
+            ? ["sourceProductImageId"]
+            : []),
         ]) &&
         uuid(image.id) &&
         record(image.target) &&
@@ -302,6 +307,15 @@ export function parseCatalogBundle(raw: unknown): CatalogBundle {
       !ids.has(image.id) && !slots.has(key),
       "Mídia duplicada no catálogo.",
     );
+    if (Object.hasOwn(image, "sourceProductImageId")) {
+      assert(
+        image.target.type === "product" &&
+          uuid(image.sourceProductImageId) &&
+          !sourceImageOwners.has(image.sourceProductImageId),
+        "Identificador original de imagem inválido ou duplicado.",
+      );
+      sourceImageOwners.set(image.sourceProductImageId, image.target.id);
+    }
     ids.add(image.id);
     slots.add(key);
     if (image.target.type === "product" && image.primary) {
@@ -310,6 +324,17 @@ export function parseCatalogBundle(raw: unknown): CatalogBundle {
         "Produto com mais de uma mídia principal.",
       );
       primaries.add(image.target.id);
+    }
+  }
+  for (const variation of rows.product_variations) {
+    const details = variation.characteristics;
+    if (record(details) && Object.hasOwn(details, "productImageId")) {
+      assert(
+        uuid(details.productImageId) &&
+          sourceImageOwners.get(details.productImageId) ===
+            variation.product_id,
+        "A imagem de uma variação precisa pertencer ao produto do mesmo lote.",
+      );
     }
   }
   for (const product of rows.products) {

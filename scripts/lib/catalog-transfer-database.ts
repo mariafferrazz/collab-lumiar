@@ -40,6 +40,7 @@ type SourceImage = {
   targetType: "artist" | "product";
   ownerId: string;
   role: ArtistImageRole | null;
+  sourceProductImageId: string | null;
   contentType: ImageEntry["contentType"];
   objectKey: string;
   sha256: string;
@@ -73,6 +74,7 @@ async function readImages(tx: TransactionSql): Promise<SourceImage[]> {
   }
   return tx<SourceImage[]>`
     SELECT m.id, 'product' AS "targetType", p.product_id AS "ownerId", NULL AS role,
+      p.id AS "sourceProductImageId",
       m.original_content_type AS "contentType", m.original_object_key AS "objectKey",
       btrim(m.original_sha256) AS sha256, p.alt_text AS "altText",
       p.display_order AS "order", p.is_primary AS "primary"
@@ -80,7 +82,7 @@ async function readImages(tx: TransactionSql): Promise<SourceImage[]> {
     JOIN public.product_media_links l ON l.product_image_id = p.id
     JOIN public.media_assets m ON m.id = l.media_asset_id
     UNION ALL
-    SELECT m.id, 'artist' AS "targetType", i.artist_id AS "ownerId", i.role::text,
+    SELECT m.id, 'artist' AS "targetType", i.artist_id AS "ownerId", i.role::text, NULL::uuid,
       m.original_content_type, m.original_object_key, btrim(m.original_sha256), i.alt_text,
       0 AS "order", false AS "primary"
     FROM public.artist_images i JOIN public.media_assets m ON m.id = i.media_asset_id
@@ -88,7 +90,71 @@ async function readImages(tx: TransactionSql): Promise<SourceImage[]> {
   `;
 }
 
-export async function exportLocalCatalog(directory: string) {
+function scopeArtistDrafts(
+  rows: CatalogBundle["rows"],
+  artistId: string,
+): CatalogBundle["rows"] {
+  const artists = rows.artists.filter((row) => row.id === artistId);
+  if (artists.length !== 1)
+    throw new CatalogTransferError("Artista do lote não encontrado.");
+  const owned = rows.products.filter(
+    (row) =>
+      row.artist_id === artistId && row.publication_status !== "archived",
+  );
+  const productIds = new Set(owned.map((row) => row.id));
+  const product_categories = rows.product_categories.filter((row) =>
+    productIds.has(row.product_id),
+  );
+  const categoriesById = new Map(rows.categories.map((row) => [row.id, row]));
+  const categoryIds = new Set<unknown>();
+  for (const link of product_categories) {
+    let id = link.category_id;
+    while (id && !categoryIds.has(id)) {
+      categoryIds.add(id);
+      id = categoriesById.get(id)?.parent_id;
+    }
+  }
+  const product_financial_costs = rows.product_financial_costs.filter((row) =>
+    productIds.has(row.product_id),
+  );
+  const costIds = new Set(product_financial_costs.map((row) => row.id));
+  const policies = new Set(product_financial_costs.map((row) => row.policy_id));
+  const product_pricing_scenarios = rows.product_pricing_scenarios.filter(
+    (row) => costIds.has(row.cost_id),
+  );
+  const charges = new Set(
+    product_pricing_scenarios.flatMap((row) => [
+      row.payment_fee_rule_id,
+      row.tax_rule_id,
+    ]),
+  );
+  return {
+    artists,
+    categories: rows.categories.filter((row) => categoryIds.has(row.id)),
+    products: owned.map((row) => ({
+      ...row,
+      publication_status: "draft",
+      published_at: null,
+    })),
+    product_categories,
+    product_variations: rows.product_variations.filter((row) =>
+      productIds.has(row.product_id),
+    ),
+    shipping_profiles: rows.shipping_profiles.filter((row) =>
+      productIds.has(row.product_id),
+    ),
+    financial_pricing_policies: rows.financial_pricing_policies.filter((row) =>
+      policies.has(row.id),
+    ),
+    financial_charge_rules: rows.financial_charge_rules.filter((row) =>
+      charges.has(row.id),
+    ),
+    product_financial_costs,
+    product_pricing_scenarios,
+  };
+}
+
+export async function exportLocalCatalog(directory: string, artistId?: string) {
   if (
     resolvePublicCatalogSource(process.env) !== "persisted-local" ||
     process.env.MEDIA_STORAGE_MODE !== "local-s3"
@@ -150,10 +216,21 @@ export async function exportLocalCatalog(directory: string) {
             "Concilie reservas ou alocações TikTok antes de transferir o estoque.",
           );
         }
-        const rows = await readCatalogRows(tx);
-        const origins = await readImages(tx);
+        const catalog = await readCatalogRows(tx);
+        const rows = artistId ? scopeArtistDrafts(catalog, artistId) : catalog;
+        const productIds = new Set(rows.products.map((row) => row.id));
+        const origins = (await readImages(tx)).filter(
+          (image) =>
+            !artistId ||
+            (image.targetType === "artist"
+              ? image.ownerId === artistId
+              : productIds.has(image.ownerId)),
+        );
         const images: ImageEntry[] = origins.map((image) => ({
           id: image.id,
+          ...(image.sourceProductImageId
+            ? { sourceProductImageId: image.sourceProductImageId }
+            : {}),
           target:
             image.targetType === "product"
               ? { type: "product", id: image.ownerId }
@@ -325,6 +402,7 @@ async function checkDestinationMedia(
       sha256: string | null;
       target: "artist" | "product";
       role: string | null;
+      sourceImageId: string | null;
       alt: string;
       sort: number;
       primary: boolean;
@@ -332,14 +410,14 @@ async function checkDestinationMedia(
     }[]
   >`
     SELECT m.idempotency_key AS key, p.product_id AS owner, m.created_by_user_id AS actor, btrim(m.original_sha256) AS sha256,
-      'product' AS target, NULL AS role, p.alt_text AS alt, p.display_order AS sort, p.is_primary AS "primary",
+      'product' AS target, NULL AS role, p.id AS "sourceImageId", p.alt_text AS alt, p.display_order AS sort, p.is_primary AS "primary",
       (m.status = 'ready') AS ready
     FROM public.product_images p LEFT JOIN public.product_media_links l ON l.product_image_id = p.id
     LEFT JOIN public.media_assets m ON m.id = l.media_asset_id
     WHERE p.product_id = ANY(${products}::uuid[])
     UNION ALL
     SELECT m.idempotency_key, i.artist_id, m.created_by_user_id, btrim(m.original_sha256),
-      'artist', i.role::text, i.alt_text, 0, false, (m.status = 'ready')
+      'artist', i.role::text, NULL::uuid, i.alt_text, 0, false, (m.status = 'ready')
     FROM public.artist_images i JOIN public.media_assets m ON m.id = i.media_asset_id
     WHERE i.artist_id = ANY(${artists}::uuid[])
     ORDER BY owner, sort
@@ -352,6 +430,8 @@ async function checkDestinationMedia(
       !image ||
       image.target.id !== stored.owner ||
       image.target.type !== stored.target ||
+      (image.sourceProductImageId !== undefined &&
+        image.sourceProductImageId !== stored.sourceImageId) ||
       (image.target.type === "artist" && image.target.role !== stored.role) ||
       image.altText.trim().replace(/\s+/gu, " ") !== stored.alt ||
       stored.sha256 !== image.sha256 ||
@@ -463,6 +543,20 @@ export async function applyCatalogBundle(
       if (!operator?.valid)
         throw new CatalogTransferError("O operador não é ADMIN de produção.");
       await checkDestinationMedia(tx, bundle, actor, false);
+      const imageIds = bundle.images.flatMap((image) =>
+        image.sourceProductImageId ? [image.sourceProductImageId] : [],
+      );
+      const [collision] = await tx.unsafe<{ found: boolean }[]>(
+        "SELECT EXISTS (SELECT 1 FROM public.product_images p " +
+          "LEFT JOIN public.product_media_links l ON l.product_image_id = p.id " +
+          "LEFT JOIN public.media_assets m ON m.id = l.media_asset_id " +
+          "WHERE p.id = ANY($1::uuid[]) AND NOT (coalesce(m.idempotency_key, '') = ANY($2::text[]))) AS found",
+        [imageIds, bundle.images.map(mediaKey)],
+      );
+      if (collision?.found)
+        throw new CatalogTransferError(
+          "Um identificador de imagem já pertence a outro catálogo.",
+        );
       await stageCatalogRows(tx, bundle, actor);
       await tx.unsafe("SET CONSTRAINTS ALL IMMEDIATE");
     });
@@ -490,6 +584,7 @@ export async function applyCatalogBundle(
         actorUserId: actor,
         target: image.target,
         idempotencyKey: mediaKey(image),
+        productImageId: image.sourceProductImageId,
         altText: image.altText,
         isPrimary: image.primary,
         processed,

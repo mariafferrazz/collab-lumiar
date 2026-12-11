@@ -8,6 +8,7 @@ import {
   getDemoCategoryBySlug,
   getDemoCommerceProductsByIds,
   getDemoProductBySlug,
+  listDemoArtists,
   listDemoCategories,
   listDemoProducts,
   searchDemoArtists,
@@ -19,12 +20,15 @@ import {
   getPersistedProductPreviewById,
   getPersistedPublicCommerceProductsByIds,
   getPersistedVisibleCategoryBySlug,
+  listPersistedActiveArtists,
+  listPersistedHomeProducts,
   listPersistedProductListings,
   listPersistedVisibleCategories,
   searchPersistedActiveArtists,
   searchPersistedProductListings,
 } from "@/lib/catalog/public-catalog-repository";
 import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
+import { isDemoShowcase } from "@/lib/demo-showcase";
 import {
   ELISA_QUADROS_ID,
   elisaOriginalUrl,
@@ -126,6 +130,23 @@ export const publicCatalog = {
       return listDemoProducts(artistId);
     }
     return listPersistedProductListings(await persistedDatabase(), artistId);
+  },
+  homeProducts: async () => {
+    if (resolvePublicCatalogSource(process.env) === "demo") {
+      if (!isDemoShowcase) return [];
+      return listDemoProducts().map((product) => ({
+        ...product,
+        images: getDemoProductBySlug(product.slug)?.images ?? [product.image],
+      }));
+    }
+    return listPersistedHomeProducts(await persistedDatabase());
+  },
+  activeArtists: async () => {
+    if (resolvePublicCatalogSource(process.env) === "demo") {
+      return isDemoShowcase ? listDemoArtists() : [];
+    }
+    const artists = await listPersistedActiveArtists(await persistedDatabase());
+    return artists.map(withElisaOriginals);
   },
   searchProducts: async (input: PublicProductSearchInput) => {
     if (resolvePublicCatalogSource(process.env) === "demo") {

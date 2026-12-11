@@ -206,6 +206,7 @@ export async function finalizeMediaAsset(input: {
   target: MediaTarget;
   altText: string;
   isPrimary: boolean;
+  productImageId?: string;
   variantRows: Array<{
     kind: MediaVariantKind;
     objectKey: string;
@@ -255,6 +256,7 @@ export async function finalizeMediaAsset(input: {
           const imageRows = await tx
             .insert(productImages)
             .values({
+              id: input.productImageId,
               productId: input.target.id,
               filePath: gallery.objectKey,
               altText: input.altText,

@@ -231,6 +231,22 @@ test("o lote exclui contas, mantém rascunhos e valida v3 e originais", async ()
   }
 });
 
+test("o lote preserva o identificador da foto e recusa vínculos entre produtos", async () => {
+  const { bundle } = await fixture();
+  const image = bundle.images[0];
+  const variation = bundle.rows.product_variations[0];
+  assert.ok(image && variation);
+  const productImageId = randomUUID();
+  image.sourceProductImageId = productImageId;
+  variation.characteristics = { Essência: "Lavanda", productImageId };
+  assert.equal(
+    parseCatalogBundle(bundle).images[0]?.sourceProductImageId,
+    productImageId,
+  );
+  image.target = { type: "product", id: keys.draft };
+  assert.throws(() => parseCatalogBundle(bundle), /imagem de uma variação/u);
+});
+
 test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez", {
   skip: !process.env.COLLAB_TRANSFER_FIXTURE_URL,
 }, async (t) => {

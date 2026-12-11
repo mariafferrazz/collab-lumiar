@@ -206,6 +206,20 @@ A exportação Meta exclui rascunhos, dados demonstrativos e SKUs com
 dados comerciais incompletos. Um SKU elegível com saldo zero pode constar
 no CSV como indisponível.
 
+### Home, perfis e opções de produto
+
+O candidato da Etapa 10.50 carrega todos os artistas ativos e produtos publicados
+da vitrine persistida na Home. A ordem muda a cada visita e as fotos gerais dos
+produtos alternam a cada três segundos, com pausa ao passar o mouse. Os
+carrosséis oferecem controle por teclado e toque e respeitam movimento reduzido.
+As descrições completas continuam no HTML e podem ser expandidas na interface.
+O perfil enquadra a fotografia inteira quando não há vídeo. A foto e a logo
+são lidas dos vínculos persistidos, mantendo os originais protegidos de Elisa.
+
+A transferência incremental usa o catálogo existente e conserva os
+identificadores das imagens vinculadas às variações. A autorização de
+publicação é separada da importação em rascunho e da elegibilidade comercial.
+
 ### Precificação e estoque multicanal
 
 A regra `collab-pricing-v3` vale para novas precificações do site e do
