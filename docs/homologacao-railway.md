@@ -3,10 +3,10 @@
 ## Estado operacional
 
 O [site oficial](https://www.collablumiar.com.br) está em produção com o
-SHA `9ec1753c5cacd61c84ba2567f4a4b387967374ed` e o ledger de 24 migrações.
+SHA `9ab1fe879727e621089f048e69f71ff4982684c6` e o ledger de 25 migrações.
 A vitrine com preço a definir, o exportador Meta no ADMIN e o SEO dinâmico
 estão ativos. Checkout, cadastro público e integrações comerciais seguem
-desabilitados. [Resultado da Etapa 10.46](#etapa-1046--migração-e-deploy-da-nova-vitrine)
+desabilitados. [Resultado da Etapa 10.50](#etapa-1050--home-dinâmica-e-catálogo-botānē)
 
 Os inventários e roteiros abaixo registram o estado de cada etapa no
 momento da execução. Os resultados mais recentes estão no checklist
@@ -866,9 +866,22 @@ validação externa nas janelas autorizadas.
 - [ ] A publicação dos produtos Botánē depende da conferência do rótulo
       completo dos inaladores e da revisão das alegações e composições do
       Roll On e da alegação impressa no rótulo da Sinergia para Unhas.
-- [ ] Confirmar CI e Secret Scan no SHA candidato, dry-run protegido no
-      destino e deploy, preservando o bloqueio comercial. Validar a Home, os
-      perfis, o ADMIN e a privacidade dos novos rascunhos antes de reabrir.
+- [x] CI e Secret Scan aprovados no SHA `9ab1fe879727e621089f048e69f71ff4982684c6`.
+      O dry-run em produção confirmou a 0024 como única pendência. O runner
+      aplicou a migração e confirmou o ledger de 25 entradas e as permissões.
+      [CI](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48849052346)
+      · [Secret Scan](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48849052343)
+- [x] Deploy manual `ed76fbdb-19a0-4cba-8287-2b49eb324c16` do
+      `collab-web-8xY6` concluído em `SUCCESS`. A importação conferiu os
+      25 originais por checksum e preservou os registros existentes. O
+      perfil público de Adriana usa os trechos originais da biografia sem
+      alegações terapêuticas. O texto integral permanece no ambiente local.
+- [x] ADMIN autenticado e três telas de cadastro em rascunho conferidos.
+      As três páginas públicas e as 23 mídias de produto ficaram privadas.
+      A configuração original da borda foi restaurada. Home, catálogo,
+      Adriana, Elisa, Gente de Madeira, sitemap e robots responderam
+      HTTP 200. Checkout, cadastro público e integrações comerciais
+      permaneceram desabilitados.
 
 ### Suspensão e retomada do collab-web
 

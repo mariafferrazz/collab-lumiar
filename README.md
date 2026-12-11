@@ -11,9 +11,11 @@ precificação e operações comerciais por canal.
 
 **Site oficial** · [www.collablumiar.com.br](https://www.collablumiar.com.br)
 
-**Estado em 10 de dezembro de 2026.** A vitrine pública e o ADMIN protegido
+**Estado em 11 de dezembro de 2026.** A vitrine pública e o ADMIN protegido
 estão em produção na Railway. O catálogo usa PostgreSQL e armazenamento
-privado de mídia. O produto importado no lote inicial segue em rascunho.
+privado de mídia. Gente de Madeira permanece publicado. A Etapa 10.50
+publicou o perfil de Adriana Cezar e importou os três produtos Botánē em
+rascunho para revisão dos rótulos e das composições.
 A Etapa 10.46 colocou em produção a publicação de peças sem preço, o
 exportador Meta no ADMIN e o SEO da vitrine. O checkout, o cadastro
 público e as integrações comerciais seguem desabilitados.
@@ -31,7 +33,7 @@ público e as integrações comerciais seguem desabilitados.
 
 | Ambiente               | Estado confirmado                                                                                                                                                                                                                                                            |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Produção               | Site no domínio oficial, ADMIN protegido, PostgreSQL 18 privado e bucket de mídia exclusivo. A Web ativa usa o release `313a8ecea7182f2db15a825b4a56f14f3860273c` e o ledger contém 24 migrações, de `0000` a `0023`.                                                        |
+| Produção               | Site no domínio oficial, ADMIN protegido, PostgreSQL 18 privado e bucket de mídia exclusivo. A Web ativa usa o release `9ab1fe879727e621089f048e69f71ff4982684c6` e o ledger contém 25 migrações, de `0000` a `0024`.                                                        |
 | Homologação            | Web, PostgreSQL e bucket separados. Armazenamento e cotação do Melhor Envio Sandbox validados no runtime. O teste de frete na interface aguarda catálogo elegível e acesso privado que preserve a checagem de origem. O worker segue sem deploy e o migrator está desligado. |
 | Development na Railway | PostgreSQL separado para desenvolvimento e verificações autorizadas.                                                                                                                                                                                                         |
 | Local persistido       | Site completo e ADMIN local com PostgreSQL e S3 compatível em Docker. Conta, catálogo, imagens e sessões pertencem ao ambiente local.                                                                                                                                        |
@@ -157,10 +159,9 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
 - **Migrações.** O manifesto em `drizzle/manifest.json` registra os checksums.
   O executor verifica ordem e identidade e usa transação, advisory lock e
   ledger persistente. O app lê o ledger. DDL e a gravação do histórico
-  pertencem ao executor autorizado. A Web em produção exige 24 entradas
-  no ledger. Este candidato requer a 25ª entrada,
-  `0024_collab_artist_logo`, antes do deploy. A migração é aditiva
-  e aguarda aplicação autorizada. [Guia de migrações](docs/database-migrations.md)
+  pertencem ao executor autorizado. A Web em produção exige 25 entradas
+  no ledger, incluindo a migração aditiva `0024_collab_artist_logo`, aplicada
+  na Etapa 10.50. [Guia de migrações](docs/database-migrations.md)
 - **Identidade e ADMIN.** Better Auth valida sessão e papéis no servidor.
   Cada ambiente tem suas próprias contas e sessões. O provisionador
   autorizado cria o primeiro ADMIN do ambiente. O painel administra
@@ -173,7 +174,7 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
   autorizam o acesso por ativo. A mídia pública depende da publicação
   e os rascunhos usam acesso administrativo. [Armazenamento](docs/media-storage.md)
 
-**Logo de artista.** Neste candidato, abra **ADMIN → Artistas → perfil →
+**Logo de artista.** Abra **ADMIN → Artistas → perfil →
 Imagens do artista**. Preencha o texto alternativo e selecione um JPEG, PNG ou
 WebP no campo **Logo (opcional)**. A miniatura usa a rota privada do ADMIN.
 Use **Substituir logo** para trocar a imagem ou **Remover logo** para desvinculá-la.
@@ -208,7 +209,7 @@ no CSV como indisponível.
 
 ### Home, perfis e opções de produto
 
-O candidato da Etapa 10.50 carrega todos os artistas ativos e produtos publicados
+Desde a Etapa 10.50, a produção carrega todos os artistas ativos e produtos publicados
 da vitrine persistida na Home. A ordem muda a cada visita e as fotos gerais dos
 produtos alternam a cada três segundos, com pausa ao passar o mouse. Os
 carrosséis oferecem controle por teclado e toque e respeitam movimento reduzido.
@@ -353,8 +354,8 @@ da demo funciona sem PostgreSQL, S3 ou configuração privada.
 - Antes de SQL em produção, a operação gera backup custom protegido,
   confere SHA-256, restaura em PostgreSQL descartável e faz dry-run
   com identidade e ledger conferidos. Evidências e credenciais ficam
-  fora do repositório. A preparação da 10.45 validou a restauração e a
-  aplicação exclusiva da `0023` na cópia.
+  fora do repositório. Na Etapa 10.50, a cópia restaurada validou a aplicação
+  exclusiva da `0024` e a preservação das 24 entradas anteriores.
   [Política de segurança](SECURITY.md) · [Checklist Railway](docs/homologacao-railway.md)
 
 ```mermaid
@@ -368,11 +369,10 @@ flowchart LR
   smoke --> reopen["Reabertura do ambiente"]
 ```
 
-Se a migração for revertida dentro da transação, confirme o ledger de
-23 entradas antes de retomar a Web anterior. Depois da 0023, use uma Web
-compatível com 24 entradas. Para voltar ao par anterior, prepare a
-restauração em destino separado, preserve o banco atual e o S3 e
-reconcilie escritas posteriores ao backup antes de trocar a conexão.
+Após a transação da 0024, use uma Web compatível com o ledger de 25 entradas.
+Para voltar ao par anterior, valide o backup em destino separado, preserve o
+banco atual e o S3 e reconcilie as escritas posteriores ao backup antes de
+trocar a conexão.
 
 ## Roadmap
 
@@ -386,18 +386,19 @@ reconcilie escritas posteriores ao backup antes de trocar a conexão.
 - Cotação do Melhor Envio Sandbox validada pelo servidor de homologação.
 - Publicação de peças só para vitrine, exportador Meta no ADMIN e SEO
   dinâmico em produção. A migração 0023 completou o ledger de 24 entradas.
+- Logo opcional de artistas, Home dinâmica e descrições expansíveis em produção.
+  A migração 0024 completou o ledger de 25 entradas.
 - Search Console verificado e pedido de indexação da Home enviado.
 
 ### Implementado e aguardando homologação
 
-- Logo opcional de artistas no ADMIN e na vitrine. A migração 0024
-  e o deploy aguardam autorização.
 - TikTok Shop implementado com ativação progressiva pendente.
 - Mercado Pago de teste, leitura do Instagram e notificações por
   WhatsApp Business e Resend aguardam as respectivas validações externas.
 
 ### Pendente
 
+- Revisar rótulos, composições e alegações dos três produtos Botánē em rascunho.
 - Enviar o sitemap validado ao Google Search Console.
 - Concluir o Dependency Review e a revisão humana do
   [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7).
