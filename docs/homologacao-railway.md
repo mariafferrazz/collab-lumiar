@@ -827,6 +827,29 @@ validação externa nas janelas autorizadas.
       · [Estado do grafo](https://github.com/mariafferrazz/collab-lumiar/network/dependencies)
       · [Como habilitar o grafo](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/enable-dependency-graph)
 
+### Etapa 10.47.2 · Mídias de Elisa Quadros em produção
+
+- [x] Os quatro originais foram incluídos no Git. A fotografia, a logo,
+      o vídeo e o pôster estavam no checkout local e ficavam de fora
+      do `git archive`. O SHA `313a8ecea7182f2db15a825b4a56f14f3860273c`
+      entrou no [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7)
+      por fast-forward, preservando os commits anteriores.
+- [x] [CI](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48776805409)
+      e [Secret Scan](https://github.com/mariafferrazz/collab-lumiar/actions/runs/48776805285)
+      passaram para esse SHA antes do upload manual do `git archive`.
+      O deployment `1a893b37-9cd8-4bca-b256-72e2132fea27` do
+      `collab-web-8xY6` terminou em `SUCCESS`, com HTTP 200 no
+      healthcheck. O autodeploy segue desativado.
+- [x] No domínio oficial, os quatro arquivos responderam HTTP 200 e
+      seus SHA-256 coincidiram com os originais. O MP4 respondeu HTTP
+      206 a um pedido de intervalo. No Edge, a transição para a logo
+      funcionou na Home e em Artistas, e o botão do perfil reproduziu
+      o vídeo com o pôster original.
+- [x] Em emulação móvel de 390 px no Edge, a fotografia e o pôster
+      renderizaram, e Home, Artistas e perfil ficaram sem rolagem
+      horizontal. A publicação preservou o design e dispensou migração,
+      importação de dados ou mudanças no ambiente local.
+
 ### Suspensão e retomada do collab-web
 
 Quando a Web estiver ociosa, confira o ambiente `homologacao`, a ausência de
