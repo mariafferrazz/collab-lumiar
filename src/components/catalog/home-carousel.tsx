@@ -17,19 +17,22 @@ import { ArrowRightIcon } from "@/components/ui/icons";
 import { shuffle } from "@/lib/catalog/shuffle";
 
 type GalleryFrame = { current: number; previous: number };
+type ReadyGalleryFrame = { index: number; imageCount: number };
+type ReadReadyGalleryFrame = (canHover: boolean) => ReadyGalleryFrame | null;
 const firstFrame: GalleryFrame = { current: 0, previous: 0 };
 const HomeCarouselMotion = createContext<{
-  paused: boolean;
   frames: ReadonlyMap<string, GalleryFrame>;
-  advanceGallery: (productId: string, imageCount: number) => void;
+  registerGallery: (
+    productId: string,
+    readFrame: ReadReadyGalleryFrame,
+  ) => () => void;
 } | null>(null);
 
 export function useHomeGalleryMotion(productId: string) {
   const motion = useContext(HomeCarouselMotion);
   return {
-    paused: motion?.paused ?? false,
     frame: motion?.frames.get(productId) ?? firstFrame,
-    advanceGallery: motion?.advanceGallery,
+    registerGallery: motion?.registerGallery,
   };
 }
 
@@ -54,20 +57,57 @@ export function HomeCarousel({
   const [visitOrder, setVisitOrder] = useState<number[] | null>(null);
   const [paused, setPaused] = useState(false);
   const [frames, setFrames] = useState(() => new Map<string, GalleryFrame>());
-  const advanceGallery = useCallback(
-    (productId: string, imageCount: number) => {
-      setFrames((current) => {
-        const active = current.get(productId)?.current ?? 0;
-        const updated = new Map(current);
-        updated.set(productId, {
-          current: (active + 1) % imageCount,
-          previous: active,
-        });
-        return updated;
-      });
+  const galleries = useRef(new Map<string, Set<ReadReadyGalleryFrame>>());
+  const registerGallery = useCallback(
+    (productId: string, readFrame: ReadReadyGalleryFrame) => {
+      const copies = galleries.current.get(productId) ?? new Set();
+      copies.add(readFrame);
+      galleries.current.set(productId, copies);
+      return () => {
+        copies.delete(readFrame);
+        if (!copies.size) galleries.current.delete(productId);
+      };
     },
     [],
   );
+
+  useEffect(() => {
+    if (!rotatingImages || paused) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mouse = window.matchMedia("(any-hover: hover)");
+    const timer = window.setInterval(() => {
+      if (reduced.matches || document.hidden) return;
+
+      const available = new Map<string, ReadyGalleryFrame>();
+      for (const [productId, copies] of galleries.current) {
+        // The carousel mirrors each card at the seam. Advance both in the same commit.
+        const ready = [...copies].map((readFrame) => readFrame(mouse.matches));
+        const next = ready[0];
+        if (
+          next &&
+          ready.every(
+            (copy) =>
+              copy?.index === next.index && copy.imageCount === next.imageCount,
+          )
+        ) {
+          available.set(productId, next);
+        }
+      }
+      if (available.size === 0) return;
+
+      setFrames((current) => {
+        const updated = new Map(current);
+        for (const [productId, { index, imageCount }] of available) {
+          const active = (current.get(productId)?.current ?? 0) % imageCount;
+          if ((active + 1) % imageCount === index) {
+            updated.set(productId, { current: index, previous: active });
+          }
+        }
+        return updated;
+      });
+    }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [paused, rotatingImages]);
   const cards = Children.toArray(children);
   const count = cards.length;
   const ordered =
@@ -245,7 +285,7 @@ export function HomeCarousel({
   }
 
   return (
-    <HomeCarouselMotion.Provider value={{ paused, frames, advanceGallery }}>
+    <HomeCarouselMotion.Provider value={{ frames, registerGallery }}>
       <div
         className="home-carousel"
         style={{ "--slide-count": count } as CSSProperties}
