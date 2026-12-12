@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -17,14 +18,17 @@ import { ArrowRightIcon } from "@/components/ui/icons";
 import { shuffle } from "@/lib/catalog/shuffle";
 
 type GalleryFrame = { current: number; previous: number };
-type ReadyGalleryFrame = { index: number; imageCount: number };
-type ReadReadyGalleryFrame = (canHover: boolean) => ReadyGalleryFrame | null;
+type GalleryRegistration = {
+  imageCount: number;
+  isReady: (index: number) => boolean;
+  isInteracting: (canHover: boolean) => boolean;
+};
 const firstFrame: GalleryFrame = { current: 0, previous: 0 };
 const HomeCarouselMotion = createContext<{
   frames: ReadonlyMap<string, GalleryFrame>;
   registerGallery: (
     productId: string,
-    readFrame: ReadReadyGalleryFrame,
+    gallery: GalleryRegistration,
   ) => () => void;
 } | null>(null);
 
@@ -57,57 +61,48 @@ export function HomeCarousel({
   const [visitOrder, setVisitOrder] = useState<number[] | null>(null);
   const [paused, setPaused] = useState(false);
   const [frames, setFrames] = useState(() => new Map<string, GalleryFrame>());
-  const galleries = useRef(new Map<string, Set<ReadReadyGalleryFrame>>());
+  const galleries = useRef(new Map<string, Set<GalleryRegistration>>());
   const registerGallery = useCallback(
-    (productId: string, readFrame: ReadReadyGalleryFrame) => {
+    (productId: string, gallery: GalleryRegistration) => {
       const copies = galleries.current.get(productId) ?? new Set();
-      copies.add(readFrame);
+      copies.add(gallery);
       galleries.current.set(productId, copies);
       return () => {
-        copies.delete(readFrame);
+        copies.delete(gallery);
         if (!copies.size) galleries.current.delete(productId);
       };
     },
     [],
   );
 
+  const advance = useEffectEvent((canHover: boolean) => {
+    if (paused || document.hidden) return;
+
+    const updates = new Map<string, GalleryFrame>();
+    for (const [productId, copies] of galleries.current) {
+      const gallery = copies.values().next().value;
+      if (!gallery || [...copies].some((copy) => copy.isInteracting(canHover)))
+        continue;
+
+      const current =
+        (frames.get(productId)?.current ?? 0) % gallery.imageCount;
+      const next = (current + 1) % gallery.imageCount;
+      if (gallery.isReady(next)) {
+        updates.set(productId, { current: next, previous: current });
+      }
+    }
+    if (updates.size) setFrames(new Map([...frames, ...updates]));
+  });
+
   useEffect(() => {
-    if (!rotatingImages || paused) return;
+    if (!rotatingImages) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const mouse = window.matchMedia("(any-hover: hover)");
     const timer = window.setInterval(() => {
-      if (reduced.matches || document.hidden) return;
-
-      const available = new Map<string, ReadyGalleryFrame>();
-      for (const [productId, copies] of galleries.current) {
-        // The carousel mirrors each card at the seam. Advance both in the same commit.
-        const ready = [...copies].map((readFrame) => readFrame(mouse.matches));
-        const next = ready[0];
-        if (
-          next &&
-          ready.every(
-            (copy) =>
-              copy?.index === next.index && copy.imageCount === next.imageCount,
-          )
-        ) {
-          available.set(productId, next);
-        }
-      }
-      if (available.size === 0) return;
-
-      setFrames((current) => {
-        const updated = new Map(current);
-        for (const [productId, { index, imageCount }] of available) {
-          const active = (current.get(productId)?.current ?? 0) % imageCount;
-          if ((active + 1) % imageCount === index) {
-            updated.set(productId, { current: index, previous: active });
-          }
-        }
-        return updated;
-      });
+      if (!reduced.matches) advance(mouse.matches);
     }, 3_000);
     return () => window.clearInterval(timer);
-  }, [paused, rotatingImages]);
+  }, [rotatingImages]);
   const cards = Children.toArray(children);
   const count = cards.length;
   const ordered =

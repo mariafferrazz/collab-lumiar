@@ -1,11 +1,57 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { getImageProps } from "next/image";
+import { useEffect, useMemo, useRef } from "react";
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { useHomeGalleryMotion } from "@/components/catalog/home-carousel";
 import type { PublicCatalogImage } from "@/types/public-catalog";
 
 const sizes = "(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 25vw";
+
+type ImageRequest = { src: string; srcSet?: string; sizes?: string };
+const preloaded = new Map<
+  string,
+  { image: HTMLImageElement; decodedSrc: string }
+>();
+
+function preload(request: ImageRequest | null) {
+  if (!request) return false;
+
+  // The original card and its mirror use the same responsive browser request.
+  const key = JSON.stringify(request);
+  let entry = preloaded.get(key);
+  if (!entry) {
+    const image = new window.Image();
+    const load = { image, decodedSrc: "" };
+    preloaded.set(key, load);
+    entry = load;
+    image.decoding = "async";
+    image.fetchPriority = "low";
+    const decode = () => {
+      const source = image.currentSrc;
+      if (!image.complete || !image.naturalWidth || !source) return;
+      void image.decode().then(
+        () => {
+          if (image.currentSrc === source && image.naturalWidth) {
+            load.decodedSrc = source;
+          }
+        },
+        () => undefined,
+      );
+    };
+    image.addEventListener("load", decode);
+    if (request.sizes) image.sizes = request.sizes;
+    if (request.srcSet) image.srcset = request.srcSet;
+    image.src = request.src;
+    decode();
+  }
+  return (
+    !!entry.decodedSrc &&
+    entry.image.currentSrc === entry.decodedSrc &&
+    entry.image.complete &&
+    entry.image.naturalWidth > 0
+  );
+}
 
 export function HomeProductGallery({
   images,
@@ -16,84 +62,56 @@ export function HomeProductGallery({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const { frame, registerGallery } = useHomeGalleryMotion(productId);
-  const [preloading, setPreloading] = useState(false);
   const count = images.length;
-  const current = frame.current % count;
-  const previous = frame.previous % count;
-  const next = (current + 1) % count;
+  const current = frame.current % Math.max(count, 1);
+  const previous = frame.previous % Math.max(count, 1);
+  const next = (current + 1) % Math.max(count, 1);
+  const requests = useMemo(
+    () =>
+      images.map(({ src }) => {
+        if (!src || count < 2) return null;
+        const { props } = getImageProps({
+          src,
+          alt: "",
+          fill: true,
+          sizes,
+          unoptimized: src.startsWith("/media/"),
+        });
+        return { src: props.src, srcSet: props.srcSet, sizes: props.sizes };
+      }),
+    [count, images],
+  );
 
   useEffect(() => {
-    const gallery = ref.current;
-    if (!gallery || count < 2 || !registerGallery) return;
+    const card = ref.current?.closest("article");
+    if (!registerGallery || !card || count < 2) return;
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let nearby = false;
-    function update() {
-      setPreloading(nearby && !reduced.matches);
-    }
-    // Start loading before the slide crosses the edge of the horizontal scroller.
-    const margins = { rootMargin: "240px 0px", scrollMargin: "0px 65%" };
-    const observer = new IntersectionObserver(([entry]) => {
-      nearby = entry.isIntersecting;
-      update();
-    }, margins);
-    observer.observe(gallery);
-    reduced.addEventListener("change", update);
-    return () => {
-      observer.disconnect();
-      reduced.removeEventListener("change", update);
-    };
-  }, [count, registerGallery]);
-
-  useEffect(() => {
-    const gallery = ref.current;
-    const card = gallery?.closest("article");
-    const incoming =
-      gallery?.querySelector<HTMLImageElement>("[data-next] img");
-    if (!preloading || !registerGallery || !card || !incoming) return;
-
-    let active = true;
-    let decoded = "";
-    function decodeIncoming() {
-      if (!incoming?.complete || !incoming.naturalWidth) return;
-      const src = incoming.currentSrc;
-      void incoming.decode().then(
-        () => {
-          if (active && incoming.currentSrc === src) decoded = src;
-        },
-        () => undefined,
-      );
-    }
-    incoming.addEventListener("load", decodeIncoming);
-    decodeIncoming();
-
-    const unregister = registerGallery(productId, (canHover) => {
-      if (
-        !decoded ||
-        decoded !== incoming.currentSrc ||
-        !incoming.complete ||
-        !incoming.naturalWidth ||
-        card.matches(":focus-within") ||
-        (canHover && card.matches(":hover"))
-      ) {
-        return null;
-      }
-      return { index: next, imageCount: count };
+    return registerGallery(productId, {
+      imageCount: count,
+      isReady: (index) => preload(requests[index]),
+      isInteracting: (canHover) =>
+        !card.closest("[inert]") &&
+        (card.matches(":focus-within, :active") ||
+          (canHover && card.matches(":hover"))),
     });
+  }, [count, productId, registerGallery, requests]);
 
-    return () => {
-      active = false;
-      incoming.removeEventListener("load", decodeIncoming);
-      unregister();
-    };
-  }, [count, next, preloading, productId, registerGallery]);
+  useEffect(() => {
+    if (
+      count < 2 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    preload(requests[current]);
+    preload(requests[next]);
+  }, [count, current, next, requests]);
 
-  const layers = preloading
-    ? Array.from(new Set([previous, current, next]))
-    : [current];
+  if (!count) return null;
+
+  const layers = new Set([previous, current, next]);
   return (
     <div className="pointer-events-none absolute inset-0 isolate" ref={ref}>
-      {layers.map((index) => {
+      {[...layers].map((index) => {
         const selected = index === current;
         const upcoming = index === next && !selected;
         return (
@@ -106,7 +124,6 @@ export function HomeProductGallery({
                   ? "z-0 opacity-0 motion-safe:delay-500"
                   : "opacity-0"
             }`}
-            data-next={upcoming ? "" : undefined}
             key={images[index].src ?? index}
           >
             <CatalogImage
