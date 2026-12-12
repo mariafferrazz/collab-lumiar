@@ -198,11 +198,11 @@ export function ProductDetailView({
                 </div>
               ) : null}
 
-              {!preview && (canPurchase || product.variations.length > 1) ? (
+              {product.variations.length > 1 || (!preview && canPurchase) ? (
                 <ProductPurchaseControls
                   productId={product.id}
                   productName={product.name}
-                  storefrontOnly={!canPurchase}
+                  storefrontOnly={preview || !canPurchase}
                   variations={product.variations}
                 />
               ) : null}
