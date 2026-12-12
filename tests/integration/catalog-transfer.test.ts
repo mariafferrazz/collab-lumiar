@@ -30,8 +30,17 @@ import {
   productionTarget,
 } from "../../scripts/lib/production-target";
 import * as schema from "../../src/db/schema";
+import {
+  setProductPublicationStatus,
+  updateProduct,
+  updateVariation,
+} from "../../src/lib/admin/catalog-repository";
 import { prepareMetaCatalog } from "../../src/lib/catalog/meta-catalog";
-import { readMetaCatalogProducts } from "../../src/lib/catalog/public-catalog-repository";
+import {
+  getPersistedProductPreviewById,
+  readMetaCatalogProducts,
+} from "../../src/lib/catalog/public-catalog-repository";
+import { previewCatalogReview } from "../../src/lib/server/admin/catalog-review";
 
 const keys = {
   artist: randomUUID(),
@@ -508,6 +517,173 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
           draft: "draft",
         },
       );
+    },
+  );
+  await t.test(
+    "o ADMIN revisa e reassocia um original sem expor rascunhos",
+    async () => {
+      const previousDsn = process.env.DATABASE_URL;
+      process.env.DATABASE_URL = url.toString();
+      const {
+        listAdminProductMedia,
+        readMediaVariant,
+        setProductMediaAssociation,
+      } = await import("../../src/lib/server/media/repository");
+      if (previousDsn === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = previousDsn;
+      const database = drizzle({ client: sql, schema });
+      const productId = keys.draft;
+      const library = await listAdminProductMedia(productId, database);
+      assert.equal(library.items.length, 2);
+      const privatePhoto = library.items.find((row) => !row.linked);
+      assert.ok(privatePhoto?.imageId);
+      assert.ok(
+        await readMediaVariant(
+          { assetId: privatePhoto.assetId, kind: "gallery", access: "admin" },
+          database,
+        ),
+      );
+      assert.equal(
+        await readMediaVariant(
+          { assetId: privatePhoto.assetId, kind: "gallery", access: "public" },
+          database,
+        ),
+        null,
+      );
+
+      const product = await getPersistedProductPreviewById(database, productId);
+      assert.ok(product);
+      const reference = previewCatalogReview(
+        product,
+        {
+          productId,
+          name: "Referência local",
+          description: "Linha um.\n\nLinha dois.",
+          material: null,
+          productionTechnique: null,
+          characteristics: { Volume: "10 mL" },
+          images: [
+            {
+              id: privatePhoto.imageId,
+              order: 0,
+              alt: "Foto em revisão",
+              primary: true,
+            },
+          ],
+          variations: [],
+          alerts: ["Conferir o rótulo."],
+        },
+        library.items,
+      );
+      assert.deepEqual(reference.description, "Linha um.\n\nLinha dois.");
+      assert.equal(
+        reference.images[0]?.src,
+        `/media/admin/${privatePhoto.assetId}/gallery`,
+      );
+      await assert.rejects(
+        setProductMediaAssociation(
+          { productId, assetId: privatePhoto.assetId, linked: true },
+          database,
+        ),
+        /rascunho/u,
+      );
+
+      const persisted =
+        await sql`SELECT slug,artist_id,name FROM products WHERE id=${productId}`;
+      const row = persisted[0];
+      assert.ok(row);
+      await updateProduct(database, productId, {
+        name: row.name,
+        slug: row.slug,
+        description: "Dois parágrafos.\n\nLiteral.",
+        artistId: row.artist_id,
+        categoryIds: [keys.category],
+        material: null,
+        productionTechnique: null,
+        priceInCents: 0,
+        publicationStatus: "draft",
+        characteristics: { Volume: "10 mL" },
+      });
+      await assert.rejects(
+        setProductMediaAssociation(
+          {
+            productId: keys.product,
+            assetId: privatePhoto.assetId,
+            linked: true,
+          },
+          database,
+        ),
+      );
+      await setProductMediaAssociation(
+        { productId, assetId: privatePhoto.assetId, linked: true },
+        database,
+      );
+      await setProductMediaAssociation(
+        { productId, assetId: privatePhoto.assetId, linked: true },
+        database,
+      );
+      const linked = (
+        await listAdminProductMedia(productId, database)
+      ).items.find((row) => row.assetId === privatePhoto.assetId);
+      assert.equal(linked?.imageId, privatePhoto.imageId);
+      assert.equal(linked?.linked, true);
+      assert.equal(
+        await readMediaVariant(
+          { assetId: privatePhoto.assetId, kind: "gallery", access: "public" },
+          database,
+        ),
+        null,
+      );
+
+      const [sku] =
+        await sql`SELECT id,sku FROM product_variations WHERE product_id=${productId}`;
+      assert.ok(sku);
+      await updateVariation(database, sku.id, {
+        productId,
+        sku: sku.sku,
+        color: null,
+        size: null,
+        availableQuantity: 0,
+        specificPriceInCents: null,
+        isActive: true,
+        isDefault: true,
+        editorial: {
+          optionName: "Tipo",
+          optionLabel: "Opção revisada",
+          blendName: null,
+          productImageId: privatePhoto.imageId,
+        },
+      });
+      const [stored] =
+        await sql`SELECT available_quantity,characteristics FROM product_variations WHERE id=${sku.id}`;
+      assert.equal(stored?.available_quantity, 4);
+      assert.deepEqual(stored?.characteristics, {
+        Tipo: "Opção revisada",
+        productImageId: privatePhoto.imageId,
+      });
+
+      await assert.rejects(
+        setProductPublicationStatus(database, productId, "published"),
+      );
+      await sql`UPDATE products SET material='Madeira', production_technique='Escultura' WHERE id=${productId}`;
+      await setProductPublicationStatus(database, productId, "published");
+      assert.ok(
+        await readMediaVariant(
+          { assetId: privatePhoto.assetId, kind: "gallery", access: "public" },
+          database,
+        ),
+      );
+      await setProductPublicationStatus(database, productId, "draft");
+      await setProductMediaAssociation(
+        { productId, assetId: privatePhoto.assetId, linked: false },
+        database,
+      );
+      const hidden = (
+        await listAdminProductMedia(productId, database)
+      ).items.find((row) => row.assetId === privatePhoto.assetId);
+      assert.equal(hidden?.linked, false);
+      assert.equal(hidden?.status, "ready");
+      assert.equal(hidden?.imageId, privatePhoto.imageId);
     },
   );
 });

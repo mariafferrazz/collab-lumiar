@@ -220,6 +220,7 @@ function readProductValidation(formData: FormData) {
     productionTechnique: formData.get("productionTechnique"),
     price: formData.get("price"),
     publicationStatus: formData.get("publicationStatus"),
+    characteristics: formData.get("characteristics"),
   });
 }
 
@@ -357,6 +358,10 @@ export async function updateVariationAction(
     specificPrice: formData.get("specificPrice"),
     isActive: formData.get("isActive"),
     isDefault: formData.get("isDefault"),
+    optionName: formData.get("optionName"),
+    optionLabel: formData.get("optionLabel"),
+    blendName: formData.get("blendName"),
+    productImageId: formData.get("productImageId"),
   });
   if (!result.success) return validationError(result);
   try {

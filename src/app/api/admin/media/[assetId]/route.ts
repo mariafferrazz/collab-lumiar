@@ -8,6 +8,7 @@ import {
   requireAdminApiSession,
 } from "@/lib/server/media/http";
 import {
+  setProductMediaAssociation,
   unlinkMediaAsset,
   updateProductMedia,
 } from "@/lib/server/media/repository";
@@ -31,7 +32,27 @@ export async function PATCH(
       altText?: unknown;
       makePrimary?: unknown;
       direction?: unknown;
+      association?: unknown;
+      productId?: unknown;
     };
+    if (body.association !== undefined) {
+      if (
+        (body.association !== "attach" && body.association !== "detach") ||
+        typeof body.productId !== "string" ||
+        !isUuid(body.productId)
+      ) {
+        throw new MediaOperationError(
+          "INVALID_TARGET",
+          "Vínculo de mídia inválido.",
+        );
+      }
+      await setProductMediaAssociation({
+        assetId,
+        productId: body.productId,
+        linked: body.association === "attach",
+      });
+      return Response.json({ ok: true });
+    }
     const altText =
       typeof body.altText === "string"
         ? body.altText.trim().replace(/\s+/gu, " ")

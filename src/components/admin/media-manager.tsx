@@ -14,9 +14,10 @@ const artistRoleLabels: Record<ArtistImageRole, string> = {
 
 type ProductMediaItem = {
   assetId: string;
-  imageId: string;
+  imageId: string | null;
   altText: string;
-  displayOrder: number;
+  displayOrder: number | null;
+  linked: boolean;
   isPrimary: boolean;
   status: string;
 };
@@ -36,6 +37,7 @@ type MediaManagerProps =
       subjectName: string;
       schemaReady: boolean;
       items: ProductMediaItem[];
+      canAssociate: boolean;
     }
   | {
       target: "artist";
@@ -277,14 +279,23 @@ export function MediaManager(props: MediaManagerProps) {
                 />
               </div>
               <div className="grid gap-3 p-4 text-sm">
-                <p>{item.altText}</p>
+                <a
+                  className="text-link"
+                  target="_blank"
+                  rel="noreferrer"
+                  href={`/media/admin/${item.assetId}/${props.target === "product" ? "gallery" : "admin_thumbnail"}`}
+                >
+                  {item.altText}
+                </a>
                 <p className="text-xs text-muted">
                   {"role" in item
                     ? artistRoleLabels[item.role]
-                    : `ordem ${item.displayOrder}${item.isPrimary ? " · capa" : ""}`}
+                    : `${item.linked ? "Na galeria" : "Privada"}${item.displayOrder === null ? "" : ` · posição ${item.displayOrder + 1}`}${item.isPrimary ? " · capa" : ""}`}
                   {` · ${item.status}`}
                 </p>
-                {props.target === "product" && "displayOrder" in item ? (
+                {props.target === "product" &&
+                "linked" in item &&
+                item.linked ? (
                   <div className="flex flex-wrap gap-2">
                     <button
                       className="button-secondary"
@@ -324,7 +335,9 @@ export function MediaManager(props: MediaManagerProps) {
                     ) : null}
                   </div>
                 ) : null}
-                {props.target === "product" ? (
+                {props.target === "product" &&
+                "linked" in item &&
+                item.linked ? (
                   <button
                     className="button-secondary"
                     disabled={busy}
@@ -344,27 +357,45 @@ export function MediaManager(props: MediaManagerProps) {
                     Editar texto alternativo
                   </button>
                 ) : null}
-                <button
-                  className="button-secondary text-error"
-                  disabled={busy}
-                  onClick={() => {
-                    if (window.confirm("Remover o vínculo desta imagem?")) {
-                      void mutate(item.assetId, "DELETE");
+                {props.target === "product" && "linked" in item ? (
+                  <button
+                    className="button-secondary"
+                    disabled={busy || !props.canAssociate}
+                    onClick={() =>
+                      void mutate(item.assetId, "PATCH", {
+                        association: item.linked ? "detach" : "attach",
+                        productId: props.targetId,
+                      })
                     }
-                  }}
-                  type="button"
-                >
-                  {"role" in item && item.role === "logo"
-                    ? "Remover logo"
-                    : "Remover"}
-                </button>
+                    type="button"
+                  >
+                    {item.linked
+                      ? "Desvincular da galeria"
+                      : "Vincular à galeria"}
+                  </button>
+                ) : (
+                  <button
+                    className="button-secondary text-error"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm("Remover o vínculo desta imagem?")) {
+                        void mutate(item.assetId, "DELETE");
+                      }
+                    }}
+                    type="button"
+                  >
+                    {"role" in item && item.role === "logo"
+                      ? "Remover logo"
+                      : "Remover"}
+                  </button>
+                )}
               </div>
             </li>
           ))}
         </ul>
       ) : (
         <p className="rounded-xl border border-dashed border-brand/20 p-4 text-sm text-muted">
-          Nenhuma imagem processada foi vinculada.
+          Nenhuma foto processada está disponível.
         </p>
       )}
     </div>

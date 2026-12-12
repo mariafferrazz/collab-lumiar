@@ -618,6 +618,7 @@ export async function createProduct(
           material: input.material,
           productionTechnique: input.productionTechnique,
           priceInCents: input.priceInCents,
+          characteristics: input.characteristics,
           publicationStatus: input.publicationStatus,
           publishedAt: null,
         })
@@ -659,6 +660,9 @@ export async function updateProduct(
           material: input.material,
           productionTechnique: input.productionTechnique,
           priceInCents: input.priceInCents,
+          characteristics: input.characteristics,
+          publicationStatus: input.publicationStatus,
+          publishedAt: null,
         })
         .where(eq(products.id, id))
         .returning();
@@ -724,20 +728,84 @@ export async function updateVariation(
   input: VariationAdminInput,
 ) {
   try {
-    const rows = await database
-      .update(productVariations)
-      .set({
-        sku: input.sku,
-        color: input.color,
-        size: input.size,
-        specificPriceInCents: input.specificPriceInCents,
-        isActive: input.isActive,
-        isDefault: input.isDefault,
-      })
-      .where(eq(productVariations.id, id))
-      .returning();
-    await expectExistingId(rows, "Variação não encontrada.");
-    return rows[0];
+    return await database.transaction(async (tx) => {
+      let characteristics: Record<string, unknown> | undefined;
+      if (input.editorial) {
+        const [product] = await tx
+          .select({ status: products.publicationStatus })
+          .from(products)
+          .where(eq(products.id, input.productId))
+          .for("update");
+        if (!product || product.status === "published") {
+          throw new AdminOperationError(
+            "INVALID_INPUT",
+            "Salve o produto como rascunho antes de alterar a opção ou a foto.",
+          );
+        }
+        const [variation] = await tx
+          .select({ characteristics: productVariations.characteristics })
+          .from(productVariations)
+          .where(
+            and(
+              eq(productVariations.id, id),
+              eq(productVariations.productId, input.productId),
+            ),
+          )
+          .for("update");
+        if (!variation)
+          throw new AdminOperationError(
+            "NOT_FOUND",
+            "Variação não encontrada.",
+          );
+        const { optionName, optionLabel, blendName, productImageId } =
+          input.editorial;
+        if (productImageId) {
+          const [image] = await tx
+            .select({ id: productImages.id })
+            .from(productImages)
+            .where(
+              and(
+                eq(productImages.id, productImageId),
+                eq(productImages.productId, input.productId),
+              ),
+            );
+          if (!image)
+            throw new AdminOperationError(
+              "INVALID_INPUT",
+              "Selecione uma foto deste produto.",
+            );
+        }
+        characteristics = { ...variation.characteristics };
+        delete characteristics.Tipo;
+        delete characteristics.Essência;
+        delete characteristics.nomeDoBlend;
+        delete characteristics.productImageId;
+        if (optionName && optionLabel)
+          characteristics[optionName] = optionLabel;
+        if (blendName) characteristics.nomeDoBlend = blendName;
+        if (productImageId) characteristics.productImageId = productImageId;
+      }
+      const rows = await tx
+        .update(productVariations)
+        .set({
+          sku: input.sku,
+          color: input.color,
+          size: input.size,
+          specificPriceInCents: input.specificPriceInCents,
+          isActive: input.isActive,
+          isDefault: input.isDefault,
+          characteristics,
+        })
+        .where(
+          and(
+            eq(productVariations.id, id),
+            eq(productVariations.productId, input.productId),
+          ),
+        )
+        .returning();
+      await expectExistingId(rows, "Variação não encontrada.");
+      return rows[0];
+    });
   } catch (error) {
     throw toAdminOperationError(error);
   }

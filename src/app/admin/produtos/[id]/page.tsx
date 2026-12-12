@@ -30,6 +30,7 @@ import {
 } from "@/lib/financial/calculation";
 import { formatPrice } from "@/lib/format";
 import { adminCatalog } from "@/lib/server/admin/catalog";
+import { readCatalogReview } from "@/lib/server/admin/catalog-review";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
 import { listAdminProductMedia } from "@/lib/server/media/repository";
@@ -40,11 +41,12 @@ export const metadata: Metadata = {
 
 export default async function ProductDetailPage({
   params,
+  searchParams,
 }: PageProps<"/admin/produtos/[id]">) {
   await requireAdminSession();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [detail, policies, rules, pricing, scenarios, media] =
+  const [detail, policies, rules, pricing, scenarios, media, review, query] =
     await Promise.all([
       adminCatalog.product(id),
       financialService.policies(),
@@ -52,9 +54,18 @@ export default async function ProductDetailPage({
       financialService.productPricing(id),
       financialService.productScenarios(id),
       listAdminProductMedia(id),
+      readCatalogReview(id),
+      searchParams,
     ]);
   if (!detail) notFound();
   const { product } = detail;
+  const fromReference = query.referencia === "local";
+  const canAssociate = product.publicationStatus !== "published";
+  const variationImages = media.items.flatMap((item) =>
+    item.imageId
+      ? [{ id: item.imageId, alt: item.altText, linked: item.linked }]
+      : [],
+  );
   const approvedPolicies = policies.filter(
     (policy) => policy.status === "approved",
   );
@@ -127,6 +138,44 @@ export default async function ProductDetailPage({
         ) : null}
       </section>
 
+      {review && (
+        <section
+          className="grid gap-4 rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6"
+          aria-labelledby="catalog-review"
+        >
+          <h2 className="font-display text-3xl text-brand" id="catalog-review">
+            Referência local e revisão editorial
+          </h2>
+          {review.alerts.length > 0 && (
+            <ul className="list-disc space-y-2 pl-5 text-sm text-muted">
+              {review.alerts.map((alert) => (
+                <li key={alert}>{alert}</li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Link
+              className="button-secondary"
+              href={`/admin/produtos/${id}/preview?referencia=local`}
+            >
+              Ver referência completa
+            </Link>
+            <Link
+              className="button-secondary"
+              href={`/admin/produtos/${id}/editar?referencia=local`}
+            >
+              Editar com dados da referência
+            </Link>
+            <Link
+              className="button-secondary"
+              href={`/admin/produtos/${id}?referencia=local#variacoes`}
+            >
+              Carregar opções da referência
+            </Link>
+          </div>
+        </section>
+      )}
+
       <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">
         <h2 className="font-display text-3xl text-brand">
           Revisão para publicação
@@ -151,7 +200,7 @@ export default async function ProductDetailPage({
           />
           <ReviewItem
             label="Imagem principal"
-            ready={detail.images.some((image) => image.isPrimary)}
+            ready={media.items.some((image) => image.isPrimary && image.linked)}
           />
           <ReviewItem
             label="Logística"
@@ -258,8 +307,17 @@ export default async function ProductDetailPage({
         )}
       </section>
 
-      <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">
+      <section
+        id="variacoes"
+        className="scroll-mt-6 rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6"
+      >
         <h2 className="font-display text-3xl text-brand">Variações e preço</h2>
+        {fromReference && review && (
+          <p className="mt-2 text-sm text-muted">
+            Os campos de opção foram preenchidos com a referência local. Salve
+            cada variação para aplicar os dados ao rascunho.
+          </p>
+        )}
         {detail.variations.length ? (
           <div className="mt-5 overflow-x-auto">
             <table className="min-w-full text-left text-sm">
@@ -279,8 +337,16 @@ export default async function ProductDetailPage({
                       {variation.isDefault ? " · padrão" : ""}
                     </td>
                     <td className="py-3 pr-4 text-muted">
-                      {[variation.color, variation.size]
-                        .filter(Boolean)
+                      {[
+                        variation.characteristics.Tipo,
+                        variation.characteristics.Essência,
+                        variation.color,
+                        variation.size,
+                      ]
+                        .filter(
+                          (value): value is string =>
+                            typeof value === "string" && Boolean(value),
+                        )
                         .join(" · ") || "Sem atributos"}
                     </td>
                     <td className="py-3 pr-4">
@@ -320,7 +386,18 @@ export default async function ProductDetailPage({
                   <VariationForm
                     action={updateVariationAction}
                     productId={id}
-                    values={variation}
+                    editorialEditable={canAssociate}
+                    images={variationImages}
+                    key={fromReference ? "referencia" : "cadastro"}
+                    values={{
+                      ...variation,
+                      characteristics:
+                        (fromReference
+                          ? review?.variations.find(
+                              (row) => row.id === variation.id,
+                            )?.characteristics
+                          : undefined) ?? variation.characteristics,
+                    }}
                     variationId={variation.id}
                   />
                   <div className="border-t border-brand/10 pt-5">
@@ -359,14 +436,23 @@ export default async function ProductDetailPage({
         ) : null}
       </section>
 
-      <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">
-        <h2 className="font-display text-3xl text-brand">Imagens</h2>
+      <section
+        id="imagens"
+        className="scroll-mt-6 rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6"
+      >
+        <h2 className="font-display text-3xl text-brand">
+          Biblioteca de imagens
+        </h2>
         <p className="mt-3 text-sm leading-6 text-muted">
-          Galeria privada com processamento no servidor. Somente imagens de
-          produtos publicados podem ser entregues pelo proxy público.
+          {media.items.length} fotos ·{" "}
+          {media.items.filter((item) => item.linked).length} na galeria.
+          {canAssociate
+            ? " Vincule as fotos do rascunho e escolha a capa antes de publicar."
+            : " Use Voltar a rascunho para editar os vínculos."}
         </p>
         <div className="mt-5">
           <MediaManager
+            canAssociate={canAssociate}
             items={media.items}
             schemaReady={media.schemaReady}
             subjectName={product.name}

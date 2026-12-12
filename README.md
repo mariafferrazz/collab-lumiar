@@ -244,6 +244,21 @@ A transferência incremental usa o catálogo existente e conserva os
 identificadores das imagens vinculadas às variações. A autorização de
 publicação é separada da importação em rascunho e da elegibilidade comercial.
 
+### Revisão do catálogo no ADMIN
+
+Em **ADMIN → Produtos → detalhes do produto**, a **Biblioteca de imagens**
+lista as fotos prontas do produto, inclusive as desvinculadas. Em rascunho,
+use **Vincular à galeria** e **Definir capa**. O seletor **Foto da variação**
+fica no formulário de cada variação. Desvincular uma foto conserva o
+arquivo privado e os identificadores.
+
+Quando houver referência local, **Ver referência completa** abre uma
+prévia privada com todas as fotos e os dados de referência. **Editar com
+dados da referência** preenche título, descrição e atributos para revisão.
+**Carregar opções da referência** preenche as opções das variações.
+Salvar o produto prepara um rascunho. A administração revisa os alertas,
+confere a prévia do cadastro e decide quando acionar **Publicar**.
+
 ### Precificação e estoque multicanal
 
 A regra `collab-pricing-v3` vale para novas precificações do site e do

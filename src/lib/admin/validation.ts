@@ -39,6 +39,7 @@ export interface ProductAdminInput {
   productionTechnique: string | null;
   priceInCents: number;
   publicationStatus: ProductPublicationStatus;
+  characteristics?: Record<string, unknown>;
 }
 
 export interface VariationAdminInput {
@@ -50,6 +51,12 @@ export interface VariationAdminInput {
   specificPriceInCents: number | null;
   isActive: boolean;
   isDefault: boolean;
+  editorial?: {
+    optionName: "Tipo" | "Essência" | null;
+    optionLabel: string | null;
+    blendName: string | null;
+    productImageId: string | null;
+  };
 }
 
 export interface StockAdminInput {
@@ -266,6 +273,27 @@ export function validateCategoryAdminInput(input: {
   });
 }
 
+export function parseAdminCharacteristics(value: unknown) {
+  if (typeof value !== "string" || value.length > 12000) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return null;
+    const entries = Object.entries(parsed);
+    return entries.length <= 40 &&
+      entries.every(
+        ([key]) =>
+          key.trim() &&
+          key.length <= 80 &&
+          !["__proto__", "constructor", "prototype"].includes(key),
+      )
+      ? (Object.fromEntries(entries) as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function validateProductAdminInput(input: {
   name: unknown;
   slug?: unknown;
@@ -276,6 +304,7 @@ export function validateProductAdminInput(input: {
   productionTechnique?: unknown;
   price?: unknown;
   publicationStatus?: unknown;
+  characteristics?: unknown;
 }): AdminValidationResult<ProductAdminInput> {
   const errors: AdminFieldErrors = {};
   const name = compactText(input.name);
@@ -297,6 +326,17 @@ export function validateProductAdminInput(input: {
     (typeof input.price === "string" && !input.price.trim())
       ? 0
       : parsePriceInCents(input.price);
+  const characteristics =
+    input.characteristics == null
+      ? undefined
+      : parseAdminCharacteristics(input.characteristics);
+  if (characteristics === null) {
+    addError(
+      errors,
+      "characteristics",
+      "Informe atributos válidos, com nomes únicos.",
+    );
+  }
   const status = input.publicationStatus;
   const publicationStatus: ProductPublicationStatus =
     status === "archived" ? "archived" : "draft";
@@ -334,6 +374,7 @@ export function validateProductAdminInput(input: {
     productionTechnique,
     priceInCents: priceInCents ?? 0,
     publicationStatus,
+    ...(characteristics ? { characteristics } : {}),
   });
 }
 
@@ -346,6 +387,10 @@ export function validateVariationAdminInput(input: {
   specificPrice?: unknown;
   isActive?: unknown;
   isDefault?: unknown;
+  optionName?: unknown;
+  optionLabel?: unknown;
+  blendName?: unknown;
+  productImageId?: unknown;
 }): AdminValidationResult<VariationAdminInput> {
   const errors: AdminFieldErrors = {};
   const productId = compactText(input.productId);
@@ -385,9 +430,33 @@ export function validateVariationAdminInput(input: {
     addError(errors, "specificPrice", "Informe um preço específico válido.");
   }
 
+  const optionName =
+    input.optionName === "Essência" || input.optionName === "Tipo"
+      ? input.optionName
+      : null;
+  const optionLabel = optionalText(input.optionLabel);
+  const blendName = optionalText(input.blendName);
+  const productImageId = optionalText(input.productImageId);
+  if (
+    input.optionName != null &&
+    (Boolean(optionName) !== Boolean(optionLabel) ||
+      (input.optionName !== "" && !optionName) ||
+      (optionLabel && optionLabel.length > 180) ||
+      (blendName && blendName.length > 180) ||
+      (productImageId && !isUuid(productImageId)))
+  )
+    addError(
+      errors,
+      "optionLabel",
+      "Confira o nome da opção e a foto selecionada.",
+    );
+
   return finishValidation(errors, {
     productId,
     sku,
+    ...(input.optionName == null
+      ? {}
+      : { editorial: { optionName, optionLabel, blendName, productImageId } }),
     color,
     size,
     availableQuantity: availableQuantity ?? 0,

@@ -3,6 +3,7 @@
 import {
   AdminActionForm,
   AdminCheckboxField,
+  AdminSelectField,
   AdminTextField,
 } from "@/components/admin/admin-form";
 import type { AdminActionState } from "@/lib/admin/types";
@@ -18,9 +19,13 @@ export function VariationForm({
   productId,
   variationId,
   values,
+  images = [],
+  editorialEditable = false,
 }: {
   action: FormAction;
   productId: string;
+  images?: { id: string; alt: string; linked: boolean }[];
+  editorialEditable?: boolean;
   variationId?: string;
   values?: {
     sku: string;
@@ -30,8 +35,11 @@ export function VariationForm({
     specificPriceInCents: number | null;
     isActive: boolean;
     isDefault: boolean;
+    characteristics?: Record<string, unknown>;
   };
 }) {
+  const option =
+    values?.characteristics?.Tipo ?? values?.characteristics?.Essência;
   return (
     <AdminActionForm
       action={action}
@@ -94,6 +102,67 @@ export function VariationForm({
           name="specificPrice"
         />
       </div>
+      {variationId && (
+        <fieldset
+          className="grid gap-3 rounded-xl border border-border bg-background p-4 sm:grid-cols-2"
+          disabled={!editorialEditable}
+        >
+          <legend className="px-1 text-sm font-bold">Opção na vitrine</legend>
+          <AdminSelectField
+            defaultValue={
+              typeof values?.characteristics?.Tipo === "string"
+                ? "Tipo"
+                : typeof values?.characteristics?.Essência === "string"
+                  ? "Essência"
+                  : ""
+            }
+            label="Tipo de seletor"
+            name="optionName"
+          >
+            <option value="">Usar cor ou tamanho</option>
+            <option value="Essência">Essência</option>
+            <option value="Tipo">Tipo</option>
+          </AdminSelectField>
+          <AdminTextField
+            defaultValue={typeof option === "string" ? option : ""}
+            label="Nome da opção"
+            name="optionLabel"
+            maxLength={180}
+          />
+          <AdminTextField
+            defaultValue={
+              typeof values?.characteristics?.nomeDoBlend === "string"
+                ? values.characteristics.nomeDoBlend
+                : ""
+            }
+            label="Nome do blend"
+            name="blendName"
+            maxLength={180}
+          />
+          <AdminSelectField
+            defaultValue={
+              typeof values?.characteristics?.productImageId === "string"
+                ? values.characteristics.productImageId
+                : ""
+            }
+            label="Foto da variação"
+            name="productImageId"
+          >
+            <option value="">Usar galeria geral</option>
+            {images.map((image) => (
+              <option key={image.id} value={image.id}>
+                {image.alt}
+                {image.linked ? "" : " · privada"}
+              </option>
+            ))}
+          </AdminSelectField>
+          {!editorialEditable && (
+            <p className="text-sm text-muted sm:col-span-2">
+              Para editar estas opções, salve o produto como rascunho.
+            </p>
+          )}
+        </fieldset>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <AdminCheckboxField
           defaultChecked={values?.isActive ?? true}

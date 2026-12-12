@@ -212,7 +212,7 @@ export const publicCatalog = {
 
 async function readAdminProductPreview(id: string) {
   const product = await getPersistedProductPreviewById(
-    await localDatabase(),
+    await persistedDatabase(),
     id,
   );
   return product && withGenteDeMadeiraPresentation(product);

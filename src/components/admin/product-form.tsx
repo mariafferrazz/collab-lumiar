@@ -6,6 +6,7 @@ import {
   AdminTextareaField,
   AdminTextField,
 } from "@/components/admin/admin-form";
+import { ProductAttributes } from "@/components/admin/product-attributes";
 import type { AdminActionState } from "@/lib/admin/types";
 import { formatPriceInput } from "@/lib/admin/validation";
 
@@ -34,6 +35,7 @@ export function ProductForm({
     categoryIds?: string[];
     material?: string | null;
     productionTechnique?: string | null;
+    characteristics?: Record<string, unknown>;
     priceInCents?: number;
     publicationStatus?: "draft" | "published" | "archived";
     artistCostInCents?: number;
@@ -45,7 +47,7 @@ export function ProductForm({
   return (
     <AdminActionForm
       action={action}
-      submitLabel={values?.id ? "Salvar produto" : "Criar rascunho"}
+      submitLabel={values?.id ? "Salvar rascunho" : "Criar rascunho"}
     >
       {values?.id ? <input name="id" type="hidden" value={values.id} /> : null}
       <input
@@ -80,8 +82,9 @@ export function ProductForm({
           defaultValue={values?.description}
           label="Descrição"
           name="description"
-          rows={6}
+          rows={10}
         />
+        <ProductAttributes values={values?.characteristics ?? {}} />
       </section>
 
       <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
@@ -195,9 +198,8 @@ export function ProductForm({
       </section>
 
       <p className="rounded-xl border border-brand/20 bg-brand/5 p-4 text-sm leading-6 text-muted">
-        O formulário salva em rascunho. Publicação é uma ação separada e só
-        conclui quando categoria, variação padrão ativa, imagem principal e
-        campos obrigatórios satisfazem os triggers do PostgreSQL.
+        O formulário salva em rascunho. Revise a apresentação na prévia privada
+        e use Publicar nos detalhes do produto.
       </p>
     </AdminActionForm>
   );
