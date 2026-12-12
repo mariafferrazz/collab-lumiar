@@ -13,12 +13,20 @@ referenciadas pelo mesmo snapshot PostgreSQL usado pelo `pg_dump`.
 
 ## Ativação
 
-O bucket privado Standard `collab-production-backup` foi criado com o acesso
-público desabilitado. O serviço `collab-backup` está preparado na Railway
-Hobby, com uma réplica e sem reinício automático. O papel do PostgreSQL foi
-validado por TLS, com leitura dos 65 objetos e sem permissões de escrita ou DDL.
-A primeira execução aguarda as credenciais S3. Ligue a agenda somente depois
-de restaurar e verificar a primeira cópia em ambiente isolado.
+O serviço `collab-backup` está ativo na Railway Hobby com uma réplica,
+sem domínio, volume persistente ou reinício automático. O cron
+`0 6 * * *` foi configurado após restaurar o primeiro snapshot. A execução
+inicial terminou às 13h30 de Brasília em 12/12/2026. No ensaio isolado,
+`pg_restore` concluiu a recuperação do PostgreSQL 18 com 25 entradas no
+ledger. Os 209 objetos extraídos do R2 passaram pela verificação SHA-256.
+A mesma senha usada para a recuperação está no cofre DPAPI da conta
+operadora em `LocalAppData`, fora da Railway, do Git e do OneDrive.
+
+O Codex verifica diariamente às 04h30 os avisos de falha e a presença de
+uma cópia concluída no dia. O alerta aparece neste dispositivo quando a
+verificação detecta falha, ausência ou indisponibilidade da consulta. Esse
+monitor depende do computador conectado. A agenda de backup da Railway
+continua funcionando com o computador desligado.
 
 O alerta por e-mail da Railway está em US$ 8 por ciclo, sem limite que
 desligue serviços. O alerta `COLLAB R2` está em US$ 1 de gasto da conta

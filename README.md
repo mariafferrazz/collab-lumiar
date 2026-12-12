@@ -414,11 +414,13 @@ Para voltar ao par anterior, valide o backup em destino separado, preserve o
 banco atual e o S3 e reconcilie as escritas posteriores ao backup antes de
 trocar a conexão.
 
-A rotina de backup de produção prepara cópias criptografadas do PostgreSQL e
-das mídias, com deduplicação, retenção de 30 dias e cópias extras antes de
-operações críticas. O bucket privado Standard e o papel de leitura do banco
-estão preparados. A agenda diária depende da confirmação das credenciais
-do repositório e da validação do primeiro backup em restauração isolada.
+A produção tem backup diário às 03h de Brasília no bucket privado Standard
+`collab-production-backup`, com criptografia Restic, deduplicação de mídias
+e retenção de 30 dias. O primeiro snapshot foi restaurado em PostgreSQL 18
+isolado, com 25 migrações e 209 objetos de mídia verificados. As cópias
+extras antes de operações críticas usam o mesmo repositório. O alerta de
+falha ou ausência roda pelo Codex às 04h30, quando o computador da operação
+está conectado.
 [Backups e recuperação de produção](docs/backups-producao.md)
 
 ## Roadmap
