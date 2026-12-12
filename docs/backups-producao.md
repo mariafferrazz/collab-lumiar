@@ -13,6 +13,19 @@ referenciadas pelo mesmo snapshot PostgreSQL usado pelo `pg_dump`.
 
 ## Ativação
 
+O bucket privado Standard `collab-production-backup` foi criado com o acesso
+público desabilitado. O serviço `collab-backup` está preparado na Railway
+Hobby, com uma réplica e sem reinício automático. O papel do PostgreSQL foi
+validado por TLS, com leitura dos 65 objetos e sem permissões de escrita ou DDL.
+A primeira execução aguarda as credenciais S3. Ligue a agenda somente depois
+de restaurar e verificar a primeira cópia em ambiente isolado.
+
+O alerta por e-mail da Railway está em US$ 8 por ciclo, sem limite que
+desligue serviços. O alerta `COLLAB R2` está em US$ 1 de gasto da conta
+Cloudflare e não interrompe o uso.
+[Alertas Railway](https://docs.railway.com/pricing/cost-control) ·
+[Alertas Cloudflare](https://developers.cloudflare.com/billing/manage/budget-alerts/)
+
 A agenda é `0 6 * * *` em UTC, às 03h de Brasília. O job elimina snapshots
 fora de 30 dias depois de concluir uma cópia diária. Um erro de coleta
 preserva as cópias anteriores. A Railway registra execução, mensagens

@@ -414,10 +414,11 @@ Para voltar ao par anterior, valide o backup em destino separado, preserve o
 banco atual e o S3 e reconcilie as escritas posteriores ao backup antes de
 trocar a conexão.
 
-A rotina de backup de produção prepara cópias diárias criptografadas do
-PostgreSQL e das mídias, deduplicação e retenção de 30 dias, com um comando
-para cópias extras antes de operações críticas. A ativação do job depende
-de autorização para o consumo adicional e do repositório privado.
+A rotina de backup de produção prepara cópias criptografadas do PostgreSQL e
+das mídias, com deduplicação, retenção de 30 dias e cópias extras antes de
+operações críticas. O bucket privado Standard e o papel de leitura do banco
+estão preparados. A agenda diária depende da confirmação das credenciais
+do repositório e da validação do primeiro backup em restauração isolada.
 [Backups e recuperação de produção](docs/backups-producao.md)
 
 ## Roadmap
