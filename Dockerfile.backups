@@ -1,0 +1,17 @@
+FROM node:24-bookworm-slim AS node
+FROM postgres:18-bookworm
+
+COPY --from=node /usr/local/ /usr/local/
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates restic \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY scripts/backup-production.ts ./scripts/
+COPY scripts/lib/production-identifiers.ts ./scripts/lib/
+USER postgres
+
+ENTRYPOINT []
+CMD ["npm", "run", "backup:production", "--", "daily"]
