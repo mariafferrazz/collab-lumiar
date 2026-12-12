@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useAdminDraftChange } from "@/components/admin/admin-form";
 
 type Entry = { id: number; name: string; kind: string; value: string };
 
@@ -10,6 +11,7 @@ export function ProductAttributes({
   values: Record<string, unknown>;
 }) {
   const prefix = useId();
+  const mark = useAdminDraftChange();
   const [entries, setEntries] = useState<Entry[]>(() =>
     Object.entries(values).map(([name, value], id) => ({
       id,
@@ -19,6 +21,7 @@ export function ProductAttributes({
     })),
   );
   function edit(id: number, changes: Partial<Entry>) {
+    mark();
     setEntries((rows) =>
       rows.map((row) => (row.id === id ? { ...row, ...changes } : row)),
     );
@@ -44,7 +47,12 @@ export function ProductAttributes({
   return (
     <fieldset className="grid gap-3 rounded-xl border border-border p-4">
       <legend className="px-1 text-sm font-bold">Atributos do produto</legend>
-      <input type="hidden" name="characteristics" value={serialized} />
+      <input
+        data-admin-track
+        type="hidden"
+        name="characteristics"
+        value={serialized}
+      />
       {entries.map((row) => (
         <div className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]" key={row.id}>
           <label className="grid gap-1 text-xs">
@@ -91,9 +99,10 @@ export function ProductAttributes({
             type="button"
             className="text-link justify-self-start self-end px-2 py-1.5"
             aria-label={`Remover atributo ${row.name}`}
-            onClick={() =>
-              setEntries((rows) => rows.filter((r) => r.id !== row.id))
-            }
+            onClick={() => {
+              setEntries((rows) => rows.filter((r) => r.id !== row.id));
+              mark();
+            }}
           >
             Remover
           </button>
@@ -108,7 +117,7 @@ export function ProductAttributes({
         type="button"
         className="button-secondary justify-self-start"
         disabled={entries.length >= 40}
-        onClick={() =>
+        onClick={() => {
           setEntries((rows) => [
             ...rows,
             {
@@ -117,8 +126,9 @@ export function ProductAttributes({
               kind: "string",
               value: "",
             },
-          ])
-        }
+          ]);
+          mark();
+        }}
       >
         Adicionar atributo
       </button>

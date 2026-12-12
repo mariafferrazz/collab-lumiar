@@ -173,16 +173,21 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
   autorizam o acesso por ativo. A mídia pública depende da publicação
   e os rascunhos usam acesso administrativo. [Armazenamento](docs/media-storage.md)
 
-**Logo de artista.** Abra **ADMIN → Artistas → perfil →
-Imagens do artista**. Preencha o texto alternativo e selecione um JPEG, PNG ou
-WebP no campo **Logo (opcional)**. A miniatura usa a rota privada do ADMIN.
-Use **Substituir logo** para trocar a imagem ou **Remover logo** para desvinculá-la.
-A Home e a página Artistas usam a foto e a logo persistidas para a transição ao
-passar o mouse. Só artistas ativos têm mídias acessíveis ao público. Sem uma
-foto ou logo cadastrada para Elisa Quadros, a vitrine usa o respectivo original.
-O vídeo e o pôster originais passam pela mesma proteção de artista ativo.
-A alteração não exige novas variáveis S3. O upload de vídeo fica para uma
-etapa posterior.
+**Edição no ADMIN.** Em **Produtos → produto → Imagens**, selecione ou arraste
+fotos e acompanhe o progresso de cada arquivo. A biblioteca indica capa,
+ordem, mídia privada e vínculos com variações, com atualização após a confirmação
+do servidor. Em **Variações**, cada card mostra foto, SKU, preço, estoque e
+status, com edição e seleção de mídia por miniatura. Os formulários sinalizam
+alterações pendentes e informam os campos persistidos.
+
+**Mídias de artista.** Em **ADMIN → Artistas → artista → Imagens do artista**,
+preencha o texto alternativo e use **Selecionar fotografia** ou **Selecionar logo**.
+Os dois controles também aceitam arrastar e soltar. Use **Substituir logo**
+para enviar outra ou **Remover logo** para desvinculá-la. A Home e a página
+Artistas usam as mídias persistidas na transição ao passar o mouse. Só artistas
+ativos têm mídias acessíveis ao público. Sem uma foto ou logo cadastrada para
+Elisa Quadros, a vitrine usa o respectivo original. O vídeo e o pôster originais
+passam pela mesma proteção de artista ativo.
 
 `persisted-railway` confere a identidade e a compatibilidade do banco em
 runtime Node.js. O build funciona sem conexão com PostgreSQL. Uma

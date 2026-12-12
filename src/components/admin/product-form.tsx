@@ -2,6 +2,7 @@
 
 import {
   AdminActionForm,
+  AdminFormSection,
   AdminSelectField,
   AdminTextareaField,
   AdminTextField,
@@ -20,12 +21,14 @@ export function ProductForm({
   artists,
   categories,
   policies = [],
+  referenceDraft = false,
   values,
 }: {
   action: FormAction;
   artists: { id: string; name: string; isActive: boolean }[];
   categories: { id: string; name: string }[];
   policies?: { id: string; code: string; version: number }[];
+  referenceDraft?: boolean;
   values?: {
     id?: string;
     name?: string;
@@ -47,6 +50,9 @@ export function ProductForm({
   return (
     <AdminActionForm
       action={action}
+      subject={values?.name ?? "Novo produto"}
+      referenceDraft={referenceDraft}
+      syncSavedValues={!!values?.id}
       submitLabel={values?.id ? "Salvar rascunho" : "Criar rascunho"}
     >
       {values?.id ? <input name="id" type="hidden" value={values.id} /> : null}
@@ -55,13 +61,7 @@ export function ProductForm({
         type="hidden"
         value={values?.publicationStatus === "archived" ? "archived" : "draft"}
       />
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">1 · Informações básicas</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">
-            Identificação
-          </h2>
-        </div>
+      <AdminFormSection title="Dados básicos">
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={values?.name}
@@ -84,14 +84,11 @@ export function ProductForm({
           name="description"
           rows={10}
         />
-        <ProductAttributes values={values?.characteristics ?? {}} />
-      </section>
+      </AdminFormSection>
 
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">2 · Autoria e categorias</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">Organização</h2>
-        </div>
+      <ProductAttributes values={values?.characteristics ?? {}} />
+
+      <AdminFormSection title="Autoria e categorias">
         <AdminSelectField
           defaultValue={values?.artistId ?? ""}
           label="Artista responsável *"
@@ -128,15 +125,9 @@ export function ProductForm({
             ))}
           </div>
         </fieldset>
-      </section>
+      </AdminFormSection>
 
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">3 · Produção e preço</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">
-            Dados comerciais
-          </h2>
-        </div>
+      <AdminFormSection title="Produção">
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={values?.material ?? ""}
@@ -149,6 +140,12 @@ export function ProductForm({
             name="productionTechnique"
           />
         </div>
+      </AdminFormSection>
+
+      <AdminFormSection
+        title="Financeiro"
+        description="A precificação validada usa acréscimo de 60% sobre a base. A parcela do artista corresponde a 60% do preço final."
+      >
         <AdminTextField
           defaultValue={formatPriceInput(values?.priceInCents || null)}
           hint="Opcional para a vitrine. A venda exige uma precificação validada."
@@ -156,20 +153,6 @@ export function ProductForm({
           label="Preço provisório em reais"
           name="price"
         />
-      </section>
-
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">4 · Precificação e repasses</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">
-            Custo do artista
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted">
-            O servidor acrescenta 40% ao custo e separa metade do adicional para
-            cada parte. Taxas, tributos e frete não são descontados desse
-            adicional.
-          </p>
-        </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={formatPriceInput(values?.artistCostInCents ?? null)}
@@ -195,7 +178,7 @@ export function ProductForm({
           O custo pode ser registrado agora. A escolha de taxas, tributos,
           modalidade e validação final ocorre nos detalhes do produto.
         </p>
-      </section>
+      </AdminFormSection>
 
       <p className="rounded-xl border border-brand/20 bg-brand/5 p-4 text-sm leading-6 text-muted">
         O formulário salva em rascunho. Revise a apresentação na prévia privada

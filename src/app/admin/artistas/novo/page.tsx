@@ -5,6 +5,8 @@ import { AdminBreadcrumbs, AdminPageHeader } from "@/components/admin/admin-ui";
 import { ArtistForm } from "@/components/admin/artist-form";
 import { requireAdminSession } from "@/lib/server/auth-session";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Novo artista — Administração" };
 
 export default async function NewArtistPage() {

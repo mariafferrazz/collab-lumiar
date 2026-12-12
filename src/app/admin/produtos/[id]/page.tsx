@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -35,6 +36,8 @@ import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
 import { listAdminProductMedia } from "@/lib/server/media/repository";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Detalhes do produto — Administração",
 };
@@ -61,9 +64,28 @@ export default async function ProductDetailPage({
   const { product } = detail;
   const fromReference = query.referencia === "local";
   const canAssociate = product.publicationStatus !== "published";
+  const variationLabelsByImageId: Record<string, string[]> = {};
+  for (const variation of detail.variations) {
+    const { productImageId } = variation.characteristics;
+    if (typeof productImageId === "string") {
+      const option =
+        variation.characteristics.Tipo ?? variation.characteristics.Essência;
+      variationLabelsByImageId[productImageId] ??= [];
+      const label = typeof option === "string" ? option : variation.sku;
+      if (!variationLabelsByImageId[productImageId].includes(label))
+        variationLabelsByImageId[productImageId].push(label);
+    }
+  }
   const variationImages = media.items.flatMap((item) =>
     item.imageId
-      ? [{ id: item.imageId, alt: item.altText, linked: item.linked }]
+      ? [
+          {
+            id: item.imageId,
+            alt: item.altText,
+            linked: item.linked,
+            src: `/media/admin/${item.assetId}/admin_thumbnail`,
+          },
+        ]
       : [],
   );
   const approvedPolicies = policies.filter(
@@ -71,6 +93,19 @@ export default async function ProductDetailPage({
   );
   const approvedRules = rules.filter((rule) => rule.status === "approved");
   const productCost = pricing.find((item) => item.cost.productId === id)?.cost;
+  const galleryCover = media.items.find(
+    (item) => item.isPrimary && item.linked,
+  );
+  const storefrontPhoto = variationImages.find(
+    (image) => image.id === galleryCover?.imageId,
+  );
+  function savedScenario(costId: string | undefined) {
+    return scenarios.find(
+      ({ scenario }) =>
+        scenario.costId === costId &&
+        scenario.calculationVersion === CURRENT_PRICING_VERSION,
+    )?.scenario;
+  }
 
   return (
     <div className="grid grid-cols-1 gap-6">
@@ -104,7 +139,7 @@ export default async function ProductDetailPage({
             </Link>
           </div>
         }
-        description={`${product.artistName} · ${formatPrice(product.priceInCents)}`}
+        description={`${product.artistName} · ${product.priceInCents > 0 ? formatPrice(product.priceInCents) : "Preço a definir"}`}
         eyebrow="Produto"
         title={product.name}
       />
@@ -137,6 +172,24 @@ export default async function ProductDetailPage({
           />
         ) : null}
       </section>
+
+      <nav aria-label="Seções do produto" className="flex flex-wrap gap-2">
+        <Link className="button-secondary" href="#imagens">
+          Imagens
+        </Link>
+        <Link className="button-secondary" href="#variacoes">
+          Variações
+        </Link>
+        <Link className="button-secondary" href="/admin/estoque">
+          Estoque
+        </Link>
+        <Link className="button-secondary" href="#financeiro">
+          Financeiro
+        </Link>
+        <Link className="button-secondary" href="#logistica">
+          Logística
+        </Link>
+      </nav>
 
       {review && (
         <section
@@ -210,7 +263,10 @@ export default async function ProductDetailPage({
         </div>
       </section>
 
-      <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">
+      <section
+        id="financeiro"
+        className="scroll-mt-6 rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6"
+      >
         <h2 className="font-display text-3xl text-brand">
           Precificação e repasses
         </h2>
@@ -226,6 +282,8 @@ export default async function ProductDetailPage({
             policies={approvedPolicies}
             productId={id}
             rules={approvedRules}
+            savedPolicyId={productCost?.policyId}
+            savedScenario={savedScenario(productCost?.id)}
             targetLabel="Preço principal do produto"
           />
         </div>
@@ -318,47 +376,153 @@ export default async function ProductDetailPage({
             cada variação para aplicar os dados ao rascunho.
           </p>
         )}
+        <details className="mt-5 rounded-xl border border-brand/15 bg-background p-4">
+          <summary className="cursor-pointer font-bold text-brand">
+            + Adicionar variação
+          </summary>
+          <div className="mt-5">
+            <VariationForm action={createVariationAction} productId={id} />
+          </div>
+        </details>
         {detail.variations.length ? (
-          <div className="mt-5 overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="border-b border-brand/10 text-xs uppercase text-muted">
-                <tr>
-                  <th className="py-3 pr-4">SKU</th>
-                  <th className="py-3 pr-4">Atributos</th>
-                  <th className="py-3 pr-4">Preço</th>
-                  <th className="py-3">Estoque</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-brand/10">
-                {detail.variations.map((variation) => (
-                  <tr key={variation.id}>
-                    <td className="py-3 pr-4 font-bold">
-                      {variation.sku}
-                      {variation.isDefault ? " · padrão" : ""}
-                    </td>
-                    <td className="py-3 pr-4 text-muted">
-                      {[
-                        variation.characteristics.Tipo,
-                        variation.characteristics.Essência,
-                        variation.color,
-                        variation.size,
-                      ]
-                        .filter(
-                          (value): value is string =>
-                            typeof value === "string" && Boolean(value),
-                        )
-                        .join(" · ") || "Sem atributos"}
-                    </td>
-                    <td className="py-3 pr-4">
-                      {formatPrice(
-                        variation.specificPriceInCents ?? product.priceInCents,
+          <div className="mt-4 grid gap-3">
+            {detail.variations.map((variation) => {
+              const { Tipo, Essência, productImageId, nomeDoBlend } =
+                variation.characteristics;
+              const label = [
+                Tipo,
+                Essência,
+                variation.color,
+                variation.size,
+              ].find(
+                (value): value is string =>
+                  typeof value === "string" && !!value,
+              );
+              const attributes = [
+                variation.color,
+                variation.size,
+                nomeDoBlend,
+              ].filter(
+                (value): value is string =>
+                  typeof value === "string" && !!value && value !== label,
+              );
+              const photo =
+                variationImages.find((image) => image.id === productImageId) ??
+                storefrontPhoto;
+              const variationCost = pricing.find(
+                (item) => item.cost.variationId === variation.id,
+              )?.cost;
+              const price =
+                variation.specificPriceInCents ?? product.priceInCents;
+              return (
+                <details
+                  className="min-w-0 rounded-xl border border-brand/10 bg-background"
+                  key={variation.id}
+                >
+                  <summary className="cursor-pointer list-none rounded-xl p-3 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
+                    <span className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)] items-center gap-3 md:grid-cols-[3rem_minmax(0,1fr)_auto_auto]">
+                      {photo ? (
+                        <Image
+                          alt=""
+                          className="h-12 w-12 rounded-lg bg-surface object-contain"
+                          height={48}
+                          src={photo.src}
+                          unoptimized
+                          width={48}
+                        />
+                      ) : (
+                        <span className="grid h-12 w-12 place-items-center rounded-lg border border-dashed border-border text-muted">
+                          <span aria-hidden="true">—</span>
+                          <span className="sr-only">Sem foto</span>
+                        </span>
                       )}
-                    </td>
-                    <td className="py-3">{variation.availableQuantity}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <span className="grid min-w-0 gap-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <strong className="break-words text-ink">
+                            {label ?? variation.sku}
+                          </strong>
+                          {variation.isDefault && (
+                            <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand">
+                              Padrão
+                            </span>
+                          )}
+                          <span className="rounded-full bg-surface px-2 py-0.5 text-xs text-muted">
+                            {variation.isActive ? "Ativa" : "Inativa"}
+                          </span>
+                        </span>
+                        <span className="break-words text-xs text-muted">
+                          SKU {variation.sku}
+                          {attributes.length > 0 &&
+                            ` · ${attributes.join(" · ")}`}
+                        </span>
+                      </span>
+                      <span className="col-start-2 grid gap-0.5 text-xs text-muted md:col-auto">
+                        <strong className="text-sm text-ink">
+                          {price > 0 ? formatPrice(price) : "Preço a definir"}
+                        </strong>
+                        Estoque · {variation.availableQuantity}
+                      </span>
+                      <span className="col-start-2 text-sm font-bold text-brand md:col-auto">
+                        Editar variação ▾
+                      </span>
+                    </span>
+                  </summary>
+                  <div className="grid gap-6 border-t border-border p-4">
+                    <VariationForm
+                      action={updateVariationAction}
+                      productId={id}
+                      editorialEditable={canAssociate}
+                      images={variationImages}
+                      referenceDraft={
+                        fromReference &&
+                        !!review?.variations.some(
+                          (row) => row.id === variation.id,
+                        )
+                      }
+                      key={fromReference ? "referencia" : "cadastro"}
+                      values={{
+                        ...variation,
+                        characteristics:
+                          (fromReference
+                            ? review?.variations.find(
+                                (row) => row.id === variation.id,
+                              )?.characteristics
+                            : undefined) ?? variation.characteristics,
+                      }}
+                      variationId={variation.id}
+                    />
+                    <div className="border-t border-brand/10 pt-5">
+                      <ProductFinancialPricingForm
+                        action={saveProductFinancialPricingAction}
+                        artistCostInCents={variationCost?.artistCostInCents}
+                        savedPolicyId={variationCost?.policyId}
+                        savedScenario={savedScenario(variationCost?.id)}
+                        policies={approvedPolicies}
+                        rules={approvedRules}
+                        targetLabel={`Precificação da variação ${variation.sku}`}
+                        variationId={variation.id}
+                      />
+                    </div>
+                    <div className="border-t border-brand/10 pt-5">
+                      <p className="mb-4 text-sm text-muted">
+                        Medidas específicas substituem o perfil do produto para
+                        esta variação.
+                      </p>
+                      <ShippingProfileForm
+                        action={upsertShippingProfileAction}
+                        values={
+                          detail.variationShippingProfiles.find(
+                            (profile) => profile.variationId === variation.id,
+                          ) ?? null
+                        }
+                        subject={`SKU ${variation.sku}`}
+                        variationId={variation.id}
+                      />
+                    </div>
+                  </div>
+                </details>
+              );
+            })}
           </div>
         ) : (
           <AdminEmptyState
@@ -366,74 +530,6 @@ export default async function ProductDetailPage({
             title="Nenhuma variação"
           />
         )}
-        <div className="mt-6 border-t border-brand/10 pt-6">
-          <VariationForm action={createVariationAction} productId={id} />
-        </div>
-        {detail.variations.length ? (
-          <div className="mt-6 grid gap-4 border-t border-brand/10 pt-6">
-            <h3 className="text-sm font-bold uppercase tracking-[0.12em] text-muted">
-              Editar variações e logística específica
-            </h3>
-            {detail.variations.map((variation) => (
-              <details
-                className="rounded-xl border border-brand/10 bg-background p-4"
-                key={variation.id}
-              >
-                <summary className="cursor-pointer font-bold text-brand">
-                  {variation.sku}
-                </summary>
-                <div className="mt-5 grid gap-6">
-                  <VariationForm
-                    action={updateVariationAction}
-                    productId={id}
-                    editorialEditable={canAssociate}
-                    images={variationImages}
-                    key={fromReference ? "referencia" : "cadastro"}
-                    values={{
-                      ...variation,
-                      characteristics:
-                        (fromReference
-                          ? review?.variations.find(
-                              (row) => row.id === variation.id,
-                            )?.characteristics
-                          : undefined) ?? variation.characteristics,
-                    }}
-                    variationId={variation.id}
-                  />
-                  <div className="border-t border-brand/10 pt-5">
-                    <ProductFinancialPricingForm
-                      action={saveProductFinancialPricingAction}
-                      artistCostInCents={
-                        pricing.find(
-                          (item) => item.cost.variationId === variation.id,
-                        )?.cost.artistCostInCents
-                      }
-                      policies={approvedPolicies}
-                      rules={approvedRules}
-                      targetLabel={`Precificação da variação ${variation.sku}`}
-                      variationId={variation.id}
-                    />
-                  </div>
-                  <div className="border-t border-brand/10 pt-5">
-                    <p className="mb-4 text-sm text-muted">
-                      Medidas específicas substituem o perfil do produto para
-                      esta variação.
-                    </p>
-                    <ShippingProfileForm
-                      action={upsertShippingProfileAction}
-                      values={
-                        detail.variationShippingProfiles.find(
-                          (profile) => profile.variationId === variation.id,
-                        ) ?? null
-                      }
-                      variationId={variation.id}
-                    />
-                  </div>
-                </div>
-              </details>
-            ))}
-          </div>
-        ) : null}
       </section>
 
       <section
@@ -456,11 +552,15 @@ export default async function ProductDetailPage({
             subjectName={product.name}
             target="product"
             targetId={id}
+            variationLabelsByImageId={variationLabelsByImageId}
           />
         </div>
       </section>
 
-      <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6">
+      <section
+        id="logistica"
+        className="scroll-mt-6 rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-6"
+      >
         <h2 className="font-display text-3xl text-brand">Logística</h2>
         <p className="mt-3 text-sm leading-6 text-muted">
           Registre item e embalagem pronta separadamente. Nenhuma cotação do
@@ -470,6 +570,7 @@ export default async function ProductDetailPage({
           <ShippingProfileForm
             action={upsertShippingProfileAction}
             productId={id}
+            subject={product.name}
             values={detail.shippingProfile}
           />
         </div>

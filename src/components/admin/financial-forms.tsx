@@ -295,6 +295,8 @@ export function ProductFinancialPricingForm({
   policies,
   rules,
   artistCostInCents,
+  savedPolicyId,
+  savedScenario,
 }: {
   action: FormAction;
   productId?: string;
@@ -309,11 +311,23 @@ export function ProductFinancialPricingForm({
     applicationScope: "per_item" | "per_order";
   }[];
   artistCostInCents?: number;
+  savedPolicyId?: string;
+  savedScenario?: {
+    paymentMethod: string;
+    paymentFeeRuleId: string | null;
+    taxRuleId: string | null;
+    isDefault: boolean;
+  };
 }) {
   const paymentRules = rules.filter((rule) => rule.kind === "payment_fee");
   const taxRules = rules.filter((rule) => rule.kind === "tax");
   return (
-    <AdminActionForm action={action} submitLabel="Calcular e salvar">
+    <AdminActionForm
+      action={action}
+      subject={targetLabel}
+      submitLabel="Calcular e salvar"
+      syncSavedValues
+    >
       <input name="productId" type="hidden" value={productId ?? ""} />
       <input name="variationId" type="hidden" value={variationId ?? ""} />
       <div>
@@ -333,7 +347,16 @@ export function ProductFinancialPricingForm({
           name="artistCost"
           required
         />
-        <AdminSelectField label="Política aprovada *" name="policyId" required>
+        <AdminSelectField
+          defaultValue={
+            policies.some((policy) => policy.id === savedPolicyId)
+              ? savedPolicyId
+              : ""
+          }
+          label="Política aprovada *"
+          name="policyId"
+          required
+        >
           <option value="">Selecione</option>
           {policies.map((policy) => (
             <option key={policy.id} value={policy.id}>
@@ -342,13 +365,22 @@ export function ProductFinancialPricingForm({
           ))}
         </AdminSelectField>
         <AdminTextField
-          defaultValue="pix"
+          defaultValue={savedScenario?.paymentMethod ?? "pix"}
           label="Modalidade do cenário *"
           maxLength={60}
           name="paymentMethod"
           required
         />
         <AdminSelectField
+          defaultValue={
+            paymentRules.some(
+              (rule) =>
+                rule.id === savedScenario?.paymentFeeRuleId &&
+                rule.applicationScope === "per_item",
+            )
+              ? (savedScenario?.paymentFeeRuleId ?? "")
+              : ""
+          }
           label="Taxa de pagamento aprovada"
           name="paymentFeeRuleId"
         >
@@ -366,7 +398,19 @@ export function ProductFinancialPricingForm({
             </option>
           ))}
         </AdminSelectField>
-        <AdminSelectField label="Regra tributária aprovada" name="taxRuleId">
+        <AdminSelectField
+          defaultValue={
+            taxRules.some(
+              (rule) =>
+                rule.id === savedScenario?.taxRuleId &&
+                rule.applicationScope === "per_item",
+            )
+              ? (savedScenario?.taxRuleId ?? "")
+              : ""
+          }
+          label="Regra tributária aprovada"
+          name="taxRuleId"
+        >
           <option value="">Pendente</option>
           {taxRules.map((rule) => (
             <option
@@ -383,6 +427,7 @@ export function ProductFinancialPricingForm({
         </AdminSelectField>
       </div>
       <AdminCheckboxField
+        defaultChecked={savedScenario?.isDefault}
         hint="Somente um cenário padrão poderá definir o preço exibido no catálogo. A validação final é uma ação separada."
         label="Usar como cenário padrão"
         name="isDefault"

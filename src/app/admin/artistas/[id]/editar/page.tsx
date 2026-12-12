@@ -8,6 +8,8 @@ import { isUuid } from "@/lib/admin/validation";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Editar artista — Administração" };
 
 export default async function EditArtistPage({

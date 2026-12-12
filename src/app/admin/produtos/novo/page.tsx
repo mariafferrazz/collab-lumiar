@@ -11,6 +11,8 @@ import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Novo produto — Administração" };
 
 export default async function NewProductPage() {

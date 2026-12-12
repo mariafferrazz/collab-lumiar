@@ -11,6 +11,8 @@ import { readCatalogReview } from "@/lib/server/admin/catalog-review";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Editar produto — Administração" };
 
 export default async function EditProductPage({
@@ -77,6 +79,7 @@ export default async function EditProductPage({
       )}
       <ProductForm
         action={updateProductAction}
+        referenceDraft={!!reference}
         key={reference ? "referencia" : "cadastro"}
         artists={artists}
         categories={categories}

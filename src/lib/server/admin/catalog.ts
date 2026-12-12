@@ -11,6 +11,7 @@ import {
   getArtistDetail,
   getCategoryDetail,
   getProductDetail,
+  getShippingProfile,
   listArtistOptions,
   listArtists,
   listCategories,
@@ -73,6 +74,8 @@ export const adminCatalog = {
   addImageMetadata: (input: Parameters<typeof addProductImageMetadata>[1]) =>
     addProductImageMetadata(database, input),
   removeImageMetadata: (id: string) => removeProductImageMetadata(database, id),
+  shippingProfile: (target: Parameters<typeof getShippingProfile>[1]) =>
+    getShippingProfile(database, target),
   upsertShippingProfile: (input: Parameters<typeof upsertShippingProfile>[1]) =>
     upsertShippingProfile(database, input),
 };

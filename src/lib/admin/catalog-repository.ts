@@ -285,12 +285,17 @@ export async function createArtist(
 export async function updateArtist(
   database: AdminDatabase,
   id: string,
-  input: ArtistAdminInput,
+  {
+    artisticName,
+    biography,
+    instagramHandle,
+    isActive,
+  }: Omit<ArtistAdminInput, "photoPath">,
 ) {
   try {
     const rows = await database
       .update(artists)
-      .set(input)
+      .set({ artisticName, biography, instagramHandle, isActive })
       .where(eq(artists.id, id))
       .returning();
     await expectExistingId(rows, "Artista não encontrado.");
@@ -961,6 +966,25 @@ export async function removeProductImageMetadata(
   } catch (error) {
     throw toAdminOperationError(error);
   }
+}
+
+export async function getShippingProfile(
+  database: AdminDatabase,
+  {
+    productId,
+    variationId,
+  }: Pick<ShippingProfileAdminInput, "productId" | "variationId">,
+) {
+  const target = productId
+    ? eq(shippingProfiles.productId, productId)
+    : variationId && eq(shippingProfiles.variationId, variationId);
+  if (!target) return null;
+  const [profile] = await database
+    .select()
+    .from(shippingProfiles)
+    .where(target)
+    .limit(1);
+  return profile ?? null;
 }
 
 export async function upsertShippingProfile(

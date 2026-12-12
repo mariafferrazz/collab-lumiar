@@ -14,6 +14,8 @@ import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { listAdminArtistMedia } from "@/lib/server/media/repository";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Detalhes do artista — Administração",
 };
@@ -78,7 +80,10 @@ export default async function ArtistDetailPage({
           </p>
         </div>
       </section>
-      <section className="rounded-2xl border border-brand/12 bg-surface p-6">
+      <section
+        id="imagens"
+        className="rounded-2xl border border-brand/12 bg-surface p-6"
+      >
         <h2 className="font-display text-3xl text-brand">Imagens do artista</h2>
         <p className="mt-3 text-sm leading-6 text-muted">
           Envie a foto de perfil, a imagem de apresentação e uma logo opcional.
