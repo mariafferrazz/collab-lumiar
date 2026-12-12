@@ -998,9 +998,9 @@ a categoria Farmácia Natural e o vínculo com Adriana foram conferidos.
   e atributos coincidem. As quatro fotos fora da vitrine mostram o rótulo
   com a alegação de tratamento.
 
-A revisão automática bloqueou a aplicação de versões parciais de nomes
-e descrições em produção. A publicação textual restante depende de uma
-seleção editorial expressamente aprovada. Os motivos das 12 fotos privadas
+A revisão automática bloqueou a primeira aplicação de nomes e descrições
+em produção. A administração concedeu autorização editorial posteriormente,
+conforme a retomada abaixo. Os motivos das 12 fotos privadas
 estão na tabela da Etapa 10.56, com ênfase no frasco de 60 mL e nas
 composições divergentes do Roll On, além dos rótulos com alegações de
 tratamento. A visualização pública dos originais bloqueados retornou
@@ -1016,6 +1016,39 @@ na validação do carrinho.
 A paridade integral continua em aberto. A etapa atualizou dados editoriais
 e documentação. O deploy `c430398e-9726-4f2f-8801-10b6c56af02c`
 da Etapa 10.56 segue como versão ativa da Web.
+
+### Retomada autorizada da Etapa 10.57
+
+A administração confirmou a versão local como referência editorial.
+A operação atualizou os registros existentes em produção. Os IDs, preços,
+categoria, artista e referências de imagem das variações foram preservados.
+
+- **Inalador nasal.** Título, descrição, material e atributos copiados
+  do cadastro local. As nove fotos e seis essências seguem públicas,
+  na ordem da galeria local.
+- **Roll On Natural.** Título e atributos do cadastro local. Os textos
+  informativos foram recuperados com as composições das oito opções
+  informadas pela marca. Imunidade e Respirando Melhor voltaram ao seletor.
+  O seletor mantém Azul para o item cujo nome local atribui alívio de dor
+  de cabeça. A indicação “Regulando os Hormônios” fica fora do texto.
+  Também ficaram fora os trechos que atribuíam efeitos sobre ansiedade,
+  prevenção de doenças, sintomas respiratórios e hormonais, além de
+  instruções de inalação do Roll On. São oito variações e uma foto pública.
+- **Sinergia para Unhas.** Título, descrição e atributos já coincidiam
+  com o cadastro local. A foto pública continua sendo o detalhe do
+  conta-gotas. Quatro fotos exibem “Tratamento de Micoses” no rótulo.
+
+As outras oito fotos privadas são do Roll On. As composições públicas
+seguem a referência da marca. As montagens e rótulos em conflito com
+essa referência, com volume divergente ou com indicações de tratamento
+ficam restritos aos originais. A tabela da Etapa 10.56 identifica cada
+arquivo. [RDC 907/2024, art. 12](https://anvisalegis.datalegis.net/action/ActionDatalegis.php?acao=abrirTextoAto&cod_menu=9882&cod_modulo=310&link=S&numeroAto=00000907&orgao=RDC%2FDC%2FANVISA%2FMS&seqAto=000&tipo=RDC&valorAno=2024)
+
+As três páginas retornaram HTTP 200. A checagem das mídias confirmou 11
+respostas HTTP 200 e 12 respostas HTTP 404 nas rotas públicas. A validação
+do carrinho recusou os três produtos e o preço segue a definir.
+A diferença de fotos continua registrada, com os 23 originais preservados
+e 14 variações em produção. A retomada usou o deployment existente.
 
 ### Suspensão e retomada do collab-web
 

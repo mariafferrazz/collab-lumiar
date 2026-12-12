@@ -230,10 +230,11 @@ Os três produtos Botánē tiveram as descrições revistas com base no conteúd
 local e nos rótulos conferidos. A vitrine mostra nove fotos do Inalador,
 uma do Roll On e uma da Sinergia. Os outros 12 originais permanecem no
 armazenamento privado. As variações e a ordem dos registros foram
-preservadas. A Etapa 10.57 sincronizou literalmente os atributos de
-material, volume, conteúdo, Natural e Vegano do Roll On. A equivalência
-integral das fotos e dos textos continua pendente.
-[Comparação local e pública](docs/homologacao-railway.md#etapa-1057--paridade-do-catálogo)
+preservadas. Após a autorização editorial, o Inalador usa o título e a
+descrição do cadastro local. O Roll On usa o título aprovado, os atributos
+e as oito composições fornecidas pela marca, com exceções nos trechos
+que descrevem tratamento. A descrição da Sinergia coincide com o cadastro
+local. [Comparação local e pública](docs/homologacao-railway.md#retomada-autorizada-da-etapa-1057)
 
 A transferência incremental usa o catálogo existente e conserva os
 identificadores das imagens vinculadas às variações. A autorização de
