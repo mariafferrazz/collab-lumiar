@@ -16,19 +16,18 @@ type FormAction = (
   formData: FormData,
 ) => Promise<AdminActionState>;
 
-export function ProductForm({
-  action,
-  artists,
-  categories,
-  policies = [],
-  referenceDraft = false,
-  values,
-}: {
+type ProductFormProps = {
   action: FormAction;
   artists: { id: string; name: string; isActive: boolean }[];
   categories: { id: string; name: string }[];
   policies?: { id: string; code: string; version: number }[];
-  referenceDraft?: boolean;
+  reference?: {
+    name: string;
+    description: string | null;
+    material: string | null;
+    productionTechnique: string | null;
+    characteristics: Record<string, unknown>;
+  };
   values?: {
     id?: string;
     name?: string;
@@ -44,17 +43,46 @@ export function ProductForm({
     artistCostInCents?: number;
     policyId?: string;
   };
-}) {
-  const selectedCategories = new Set(values?.categoryIds ?? []);
+};
 
+export function ProductForm({
+  action,
+  artists,
+  categories,
+  policies = [],
+  reference,
+  values: saved,
+}: ProductFormProps) {
   return (
     <AdminActionForm
       action={action}
-      subject={values?.name ?? "Novo produto"}
-      referenceDraft={referenceDraft}
-      syncSavedValues={!!values?.id}
-      submitLabel={values?.id ? "Salvar rascunho" : "Criar rascunho"}
+      key={`${saved?.id ?? "novo"}:${reference ? "referencia" : "cadastro"}`}
+      subject={saved?.name ?? "Novo produto"}
+      referenceDraft={!!reference}
+      savedValues={JSON.stringify(saved)}
+      submitLabel={saved?.id ? "Salvar rascunho" : "Criar rascunho"}
     >
+      {(usingReference) => (
+        <ProductFields
+          artists={artists}
+          categories={categories}
+          policies={policies}
+          values={usingReference ? { ...saved, ...reference } : saved}
+        />
+      )}
+    </AdminActionForm>
+  );
+}
+
+function ProductFields({
+  artists,
+  categories,
+  policies = [],
+  values,
+}: Omit<ProductFormProps, "action" | "reference">) {
+  const selectedCategories = new Set(values?.categoryIds ?? []);
+  return (
+    <>
       {values?.id ? <input name="id" type="hidden" value={values.id} /> : null}
       <input
         name="publicationStatus"
@@ -184,6 +212,6 @@ export function ProductForm({
         O formulário salva em rascunho. Revise a apresentação na prévia privada
         e use Publicar nos detalhes do produto.
       </p>
-    </AdminActionForm>
+    </>
   );
 }

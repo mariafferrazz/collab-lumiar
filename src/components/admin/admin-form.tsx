@@ -8,15 +8,18 @@ import type {
 } from "react";
 import {
   createContext,
+  Fragment,
   startTransition,
   useActionState,
+  useCallback,
   useContext,
-  useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
 
+import { useAdminUnsavedChanges } from "@/components/admin/admin-unsaved-changes";
 import type { AdminActionState } from "@/lib/admin/types";
 import { initialAdminActionState } from "@/lib/admin/types";
 
@@ -66,11 +69,14 @@ function formSnapshot(form: HTMLFormElement) {
       (field.type !== "hidden" || field.hasAttribute("data-admin-track")),
   );
   const values = new FormData(form);
-  return JSON.stringify(
-    [...new Set(fields.map((field) => field.name))]
+  return JSON.stringify({
+    values: [...new Set(fields.map((field) => field.name))]
       .sort()
       .map((name) => [name, values.getAll(name)]),
-  );
+    drafts: fields.flatMap((field) =>
+      field.dataset.adminDraft === undefined ? [] : [field.dataset.adminDraft],
+    ),
+  });
 }
 
 export function AdminFormSection({
@@ -93,23 +99,32 @@ export function AdminFormSection({
   );
 }
 
-export function AdminActionForm({
+type AdminActionFormProps = {
+  action: AdminFormAction;
+  submitLabel: string;
+  children: ReactNode | ((usingReference: boolean) => ReactNode);
+  subject?: string;
+  referenceDraft?: boolean;
+  savedValues?: string;
+  className?: string;
+};
+
+export function AdminActionForm(props: AdminActionFormProps) {
+  const [instance, setInstance] = useState(0);
+  const discard = useCallback(() => setInstance((value) => value + 1), []);
+  return <AdminFormInstance {...props} discard={discard} key={instance} />;
+}
+
+function AdminFormInstance({
   action,
   submitLabel,
   children,
   subject,
   referenceDraft = false,
-  syncSavedValues = false,
+  savedValues,
   className = "grid gap-6",
-}: {
-  action: AdminFormAction;
-  submitLabel: string;
-  children: ReactNode;
-  subject?: string;
-  referenceDraft?: boolean;
-  syncSavedValues?: boolean;
-  className?: string;
-}) {
+  discard,
+}: AdminActionFormProps & { discard: () => void }) {
   const [state, formAction, pending] = useActionState(
     action,
     initialAdminActionState,
@@ -117,34 +132,55 @@ export function AdminActionForm({
   const form = useRef<HTMLFormElement>(null);
   const baseline = useRef<string | undefined>(undefined);
   const [dirty, setDirty] = useState(referenceDraft);
+  const [fields, setFields] = useState({
+    response: state,
+    savedValues,
+    revision: 0,
+    usingReference: referenceDraft,
+  });
 
-  useEffect(() => {
-    const element = form.current;
-    if (!element || pending) return;
-    if (state.status === "success") {
-      if (syncSavedValues) element.reset();
-      baseline.current = formSnapshot(element);
-      setDirty(false);
-    } else if (baseline.current === undefined) {
-      baseline.current = formSnapshot(element);
+  const sync = fields.savedValues !== savedValues && !dirty && !pending;
+  if (fields.response !== state || sync) {
+    const saved = fields.response !== state && state.status === "success";
+    setFields({
+      response: state,
+      savedValues: saved || sync ? savedValues : fields.savedValues,
+      revision: fields.revision + (saved || sync ? 1 : 0),
+      usingReference: fields.usingReference && !saved,
+    });
+  }
+
+  const { revision, usingReference } = fields;
+  const initializedRevision = useRef<number | undefined>(undefined);
+  const changeFrame = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (initializedRevision.current !== revision && form.current) {
+      initializedRevision.current = revision;
+      baseline.current = formSnapshot(form.current);
+      setDirty(usingReference);
     }
-  }, [state, pending, syncSavedValues]);
+    return () => {
+      if (changeFrame.current !== undefined) {
+        cancelAnimationFrame(changeFrame.current);
+        changeFrame.current = undefined;
+      }
+    };
+  }, [revision, usingReference]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const isDirty = useCallback(() => {
+    if (pending) return dirty;
+    return (
+      usingReference ||
+      (!!form.current && formSnapshot(form.current) !== baseline.current)
+    );
+  }, [dirty, pending, usingReference]);
+  useAdminUnsavedChanges({ isDirty, discard });
 
   function trackChange() {
-    requestAnimationFrame(() => {
-      if (form.current) {
-        setDirty(
-          (referenceDraft && state.status !== "success") ||
-            formSnapshot(form.current) !== baseline.current,
-        );
-      }
+    if (changeFrame.current !== undefined) return;
+    changeFrame.current = requestAnimationFrame(() => {
+      changeFrame.current = undefined;
+      setDirty(isDirty());
     });
   }
 
@@ -172,9 +208,15 @@ export function AdminActionForm({
               Alterações não salvas
             </p>
           )}
-          {children}
+          <fieldset className="contents" disabled={pending}>
+            <Fragment key={revision}>
+              {typeof children === "function"
+                ? children(usingReference)
+                : children}
+            </Fragment>
+          </fieldset>
           <div className="grid gap-3">
-            {state.message ? (
+            {state.message && (state.status !== "success" || !dirty) ? (
               <div
                 className={`rounded-xl border px-4 py-3 text-sm ${
                   state.status === "success"
@@ -207,7 +249,7 @@ export function AdminActionForm({
             <button
               aria-busy={pending}
               className="button-primary w-full sm:w-fit"
-              disabled={pending || (!!state.recordUrl && !dirty)}
+              disabled={pending}
               type="submit"
             >
               {pending ? "Salvando…" : submitLabel}

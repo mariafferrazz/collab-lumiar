@@ -32,6 +32,8 @@ export function CategoryForm({
   return (
     <AdminActionForm
       action={action}
+      key={values?.id ?? "nova"}
+      savedValues={JSON.stringify(values)}
       submitLabel={values?.id ? "Salvar categoria" : "Criar categoria"}
     >
       {values?.id ? <input name="id" type="hidden" value={values.id} /> : null}

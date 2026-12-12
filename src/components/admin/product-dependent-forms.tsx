@@ -25,20 +25,12 @@ export type VariationImage = {
   src: string;
 };
 
-export function VariationForm({
-  action,
-  productId,
-  variationId,
-  values,
-  images = [],
-  editorialEditable = false,
-  referenceDraft = false,
-}: {
+type VariationFormProps = {
   action: FormAction;
   productId: string;
   images?: VariationImage[];
   editorialEditable?: boolean;
-  referenceDraft?: boolean;
+  referenceCharacteristics?: Record<string, unknown>;
   variationId?: string;
   values?: {
     sku: string;
@@ -50,17 +42,54 @@ export function VariationForm({
     isDefault: boolean;
     characteristics?: Record<string, unknown>;
   };
-}) {
-  const option =
-    values?.characteristics?.Tipo ?? values?.characteristics?.Essência;
+};
+
+export function VariationForm({
+  action,
+  productId,
+  variationId,
+  values: saved,
+  images = [],
+  editorialEditable = false,
+  referenceCharacteristics,
+}: VariationFormProps) {
   return (
     <AdminActionForm
       action={action}
-      subject={values ? `SKU ${values.sku}` : undefined}
-      referenceDraft={referenceDraft}
-      syncSavedValues={!!variationId}
+      key={`${variationId ?? productId}:${referenceCharacteristics ? "referencia" : "cadastro"}`}
+      subject={saved ? `SKU ${saved.sku}` : undefined}
+      referenceDraft={!!referenceCharacteristics}
+      savedValues={JSON.stringify(saved)}
       submitLabel={variationId ? "Salvar variação" : "Adicionar variação"}
     >
+      {(usingReference) => (
+        <VariationFields
+          productId={productId}
+          variationId={variationId}
+          images={images}
+          editorialEditable={editorialEditable}
+          values={
+            usingReference && saved
+              ? { ...saved, characteristics: referenceCharacteristics }
+              : saved
+          }
+        />
+      )}
+    </AdminActionForm>
+  );
+}
+
+function VariationFields({
+  productId,
+  variationId,
+  images = [],
+  editorialEditable = false,
+  values,
+}: Omit<VariationFormProps, "action" | "referenceCharacteristics">) {
+  const option =
+    values?.characteristics?.Tipo ?? values?.characteristics?.Essência;
+  return (
+    <>
       <input name="productId" type="hidden" value={productId} />
       {variationId ? (
         <input name="id" type="hidden" value={variationId} />
@@ -230,7 +259,7 @@ export function VariationForm({
           />
         </AdminFormSection>
       </div>
-    </AdminActionForm>
+    </>
   );
 }
 
@@ -277,7 +306,8 @@ export function ShippingProfileForm({
       action={action}
       subject={subject}
       submitLabel="Salvar logística"
-      syncSavedValues
+      key={variationId ?? productId}
+      savedValues={JSON.stringify(values)}
     >
       <input name="productId" type="hidden" value={productId ?? ""} />
       <input name="variationId" type="hidden" value={variationId ?? ""} />
@@ -343,7 +373,8 @@ export function StockAdjustmentForm({
       action={action}
       className="flex min-w-[15rem] flex-wrap items-end gap-2"
       submitLabel="Atualizar"
-      syncSavedValues
+      key={variationId}
+      savedValues={updatedAt.toISOString()}
     >
       <input name="variationId" type="hidden" value={variationId} />
       <input name="expectedAvailableQuantity" type="hidden" value={quantity} />

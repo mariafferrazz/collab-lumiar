@@ -473,22 +473,14 @@ export default async function ProductDetailPage({
                       productId={id}
                       editorialEditable={canAssociate}
                       images={variationImages}
-                      referenceDraft={
-                        fromReference &&
-                        !!review?.variations.some(
-                          (row) => row.id === variation.id,
-                        )
+                      referenceCharacteristics={
+                        fromReference
+                          ? review?.variations.find(
+                              (row) => row.id === variation.id,
+                            )?.characteristics
+                          : undefined
                       }
-                      key={fromReference ? "referencia" : "cadastro"}
-                      values={{
-                        ...variation,
-                        characteristics:
-                          (fromReference
-                            ? review?.variations.find(
-                                (row) => row.id === variation.id,
-                              )?.characteristics
-                            : undefined) ?? variation.characteristics,
-                      }}
+                      values={variation}
                       variationId={variation.id}
                     />
                     <div className="border-t border-brand/10 pt-5">
@@ -548,6 +540,7 @@ export default async function ProductDetailPage({
           <MediaManager
             canAssociate={canAssociate}
             items={media.items}
+            key={id}
             schemaReady={media.schemaReady}
             subjectName={product.name}
             target="product"

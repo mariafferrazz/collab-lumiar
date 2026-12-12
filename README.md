@@ -178,7 +178,10 @@ fotos e acompanhe o progresso de cada arquivo. A biblioteca indica capa,
 ordem, mídia privada e vínculos com variações, com atualização após a confirmação
 do servidor. Em **Variações**, cada card mostra foto, SKU, preço, estoque e
 status, com edição e seleção de mídia por miniatura. Os formulários sinalizam
-alterações pendentes e informam os campos persistidos.
+alterações pendentes, pedem confirmação antes de sair pelos links do painel e
+mantêm os valores digitados se a validação falhar. Depois de criar, o formulário
+fica pronto para outro cadastro. Na edição, os campos refletem os dados salvos
+do registro aberto.
 
 **Mídias de artista.** Em **ADMIN → Artistas → artista → Imagens do artista**,
 preencha o texto alternativo e use **Selecionar fotografia** ou **Selecionar logo**.

@@ -49,6 +49,7 @@ export function ProductAttributes({
       <legend className="px-1 text-sm font-bold">Atributos do produto</legend>
       <input
         data-admin-track
+        data-admin-draft={JSON.stringify(entries)}
         type="hidden"
         name="characteristics"
         value={serialized}

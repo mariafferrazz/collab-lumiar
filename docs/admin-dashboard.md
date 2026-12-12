@@ -79,7 +79,9 @@ status e a marcação **Padrão**. Os grupos de edição separam dados, estoque,
 precificação e logística. Em rascunhos, **Foto da variação** oferece a galeria
 geral e as miniaturas das fotos do produto. Os formulários exibem valores
 salvos, destacam alterações pendentes e mostram o resultado da gravação junto
-ao botão de salvar.
+ao botão de salvar. Uma criação bem-sucedida limpa os campos, inclusive os
+atributos, para o próximo cadastro. Em caso de erro, os campos ficam preenchidos.
+Ao navegar pelos links do painel, confirme antes de descartar alterações.
 
 ### Estoque
 

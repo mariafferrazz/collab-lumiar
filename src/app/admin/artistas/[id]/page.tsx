@@ -92,6 +92,7 @@ export default async function ArtistDetailPage({
         <div className="mt-5">
           <MediaManager
             items={media.items}
+            key={id}
             logoReady={media.logoReady}
             schemaReady={media.schemaReady}
             subjectName={detail.artist.artisticName}

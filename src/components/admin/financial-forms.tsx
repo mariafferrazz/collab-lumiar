@@ -257,7 +257,12 @@ export function FinancialPayoutForm({
 }) {
   const today = new Date().toISOString().slice(0, 10);
   return (
-    <AdminActionForm action={action} submitLabel="Registrar repasse">
+    <AdminActionForm
+      action={action}
+      key={payableId}
+      savedValues={String(maximumInCents)}
+      submitLabel="Registrar repasse"
+    >
       <input name="payableId" type="hidden" value={payableId} />
       <input name="idempotencyKey" type="hidden" value={idempotencyKey} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -326,7 +331,12 @@ export function ProductFinancialPricingForm({
       action={action}
       subject={targetLabel}
       submitLabel="Calcular e salvar"
-      syncSavedValues
+      key={productId ?? variationId}
+      savedValues={JSON.stringify([
+        artistCostInCents,
+        savedPolicyId,
+        savedScenario,
+      ])}
     >
       <input name="productId" type="hidden" value={productId ?? ""} />
       <input name="variationId" type="hidden" value={variationId ?? ""} />

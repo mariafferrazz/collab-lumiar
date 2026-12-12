@@ -34,7 +34,8 @@ export function ArtistForm({
     <AdminActionForm
       action={action}
       subject={values.artisticName ?? "Novo artista"}
-      syncSavedValues={!!values.id}
+      key={values.id ?? "novo"}
+      savedValues={JSON.stringify(values)}
       submitLabel={values.id ? "Salvar alterações" : "Cadastrar artista"}
     >
       {values.id ? <input name="id" type="hidden" value={values.id} /> : null}

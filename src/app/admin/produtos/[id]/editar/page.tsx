@@ -79,22 +79,12 @@ export default async function EditProductPage({
       )}
       <ProductForm
         action={updateProductAction}
-        referenceDraft={!!reference}
-        key={reference ? "referencia" : "cadastro"}
+        reference={reference ?? undefined}
         artists={artists}
         categories={categories}
         policies={policies.filter((policy) => policy.status === "approved")}
         values={{
           ...detail.product,
-          ...(reference
-            ? {
-                name: reference.name,
-                description: reference.description,
-                material: reference.material,
-                productionTechnique: reference.productionTechnique,
-                characteristics: reference.characteristics,
-              }
-            : {}),
           categoryIds: detail.categories.map((category) => category.id),
           artistCostInCents: financialPricing.find(
             (item) => item.cost.productId === id,
