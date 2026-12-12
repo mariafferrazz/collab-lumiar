@@ -154,7 +154,11 @@ function scopeArtistDrafts(
   };
 }
 
-export async function exportLocalCatalog(directory: string, artistId?: string) {
+export async function exportLocalCatalog(
+  directory: string,
+  artistId?: string,
+  storefront = false,
+) {
   if (
     resolvePublicCatalogSource(process.env) !== "persisted-local" ||
     process.env.MEDIA_STORAGE_MODE !== "local-s3"
@@ -162,6 +166,19 @@ export async function exportLocalCatalog(directory: string, artistId?: string) {
     throw new CatalogTransferError(
       "A exportação aceita apenas catálogo persistido local e mídia local protegida.",
     );
+  }
+  if (storefront) {
+    const connection = new URL(process.env.DATABASE_URL ?? "");
+    if (
+      connection.hostname !== "127.0.0.1" ||
+      connection.port !== "55432" ||
+      connection.username !== "collab_local_admin" ||
+      connection.pathname !== "/collab_local_admin"
+    ) {
+      throw new CatalogTransferError(
+        "A promoção exige o PostgreSQL local protegido em 127.0.0.1:55432.",
+      );
+    }
   }
   const client = postgres(process.env.DATABASE_URL ?? "", {
     max: 1,
@@ -189,24 +206,28 @@ export async function exportLocalCatalog(directory: string, artistId?: string) {
           to_regclass('public.tiktok_stock_allocations') IS NOT NULL AS tiktok,
           to_regclass('public.stock_channel_policies') IS NOT NULL AS policy
       `;
-        if (!inventory?.reservations) {
+        if (!storefront && !inventory?.reservations) {
           throw new CatalogTransferError(
             "O esquema local não permite conferir reservas de estoque.",
           );
         }
-        const [reserved] = await tx<{ held: boolean }[]>`
+        const [reserved] = storefront
+          ? [{ held: false }]
+          : await tx<{ held: boolean }[]>`
         SELECT EXISTS (SELECT 1 FROM public.stock_reservations WHERE status = 'active') AS held
       `;
-        const [tiktok] = inventory.tiktok
-          ? await tx<{ held: boolean }[]>`
+        const [tiktok] =
+          !storefront && inventory?.tiktok
+            ? await tx<{ held: boolean }[]>`
             SELECT EXISTS (SELECT 1 FROM public.tiktok_stock_allocations WHERE held_quantity <> 0) AS held
           `
-          : [{ held: false }];
-        const [policy] = inventory.policy
-          ? await tx<{ held: boolean }[]>`
+            : [{ held: false }];
+        const [policy] =
+          !storefront && inventory?.policy
+            ? await tx<{ held: boolean }[]>`
             SELECT EXISTS (SELECT 1 FROM public.stock_channel_policies WHERE exclusive_channel = 'tiktok_shop') AS held
           `
-          : [{ held: false }];
+            : [{ held: false }];
         if (
           reserved?.held !== false ||
           tiktok?.held !== false ||
@@ -218,6 +239,22 @@ export async function exportLocalCatalog(directory: string, artistId?: string) {
         }
         const catalog = await readCatalogRows(tx);
         const rows = artistId ? scopeArtistDrafts(catalog, artistId) : catalog;
+        if (storefront) {
+          rows.shipping_profiles = [];
+          rows.financial_pricing_policies = [];
+          rows.financial_charge_rules = [];
+          rows.product_financial_costs = [];
+          rows.product_pricing_scenarios = [];
+          rows.products = rows.products.map((row) => ({
+            ...row,
+            price_in_cents: 0,
+          }));
+          rows.product_variations = rows.product_variations.map((row) => ({
+            ...row,
+            available_quantity: 0,
+            specific_price_in_cents: null,
+          }));
+        }
         const productIds = new Set(rows.products.map((row) => row.id));
         const origins = (await readImages(tx)).filter(
           (image) =>
@@ -245,12 +282,15 @@ export async function exportLocalCatalog(directory: string, artistId?: string) {
           order: image.order,
           primary: image.primary,
         }));
-        const bundle = parseCatalogBundle({
-          format: CATALOG_FORMAT,
-          pricing: CURRENT_PRICING_VERSION,
-          rows,
-          images,
-        });
+        const bundle = parseCatalogBundle(
+          {
+            format: CATALOG_FORMAT,
+            pricing: CURRENT_PRICING_VERSION,
+            rows,
+            images,
+          },
+          storefront,
+        );
         await mkdir(directory, { mode: 0o700 });
         await mkdir(path.join(directory, "images"), { mode: 0o700 });
         for (const [index, image] of images.entries()) {

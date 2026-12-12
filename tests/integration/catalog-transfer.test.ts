@@ -9,6 +9,11 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import sharp from "sharp";
 import {
+  applyCatalogPromotion,
+  prepareCatalogPromotion,
+  selectCatalogPromotion,
+} from "../../scripts/lib/catalog-promotion";
+import {
   CATALOG_FORMAT,
   type CatalogBundle,
   catalogTables,
@@ -365,6 +370,143 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
           ({ productId, reasons }) =>
             productId === keys.product && reasons.includes("image"),
         ),
+      );
+    },
+  );
+  await t.test(
+    "promoção preserva estoque, reordena o catálogo e reutiliza fotos existentes",
+    async () => {
+      const first = randomUUID();
+      const second = randomUUID();
+      const product = keys.draft;
+      const mainVariation = randomUUID();
+      const newProduct = randomUUID();
+      const primaryAsset = randomUUID();
+      const secondaryAsset = randomUUID();
+      await sql.begin(async (tx) => {
+        await tx`INSERT INTO product_variations (id,product_id,sku,available_quantity,is_default)
+        VALUES (${mainVariation},${product},'SYNTHETIC-PROMOTE',4,true)`;
+        for (const [index, id, asset] of [
+          [0, first, primaryAsset],
+          [1, second, secondaryAsset],
+        ] as const) {
+          const checksum = (index ? "c" : "b").repeat(64);
+          const objectKey = `private/fixture/${id}/gallery.webp`;
+          await tx`INSERT INTO product_images (id,product_id,file_path,alt_text,display_order,is_primary)
+          VALUES (${id},${product},${objectKey},'Original',${index},${index === 0})`;
+          await tx`INSERT INTO media_assets (id,product_id,status,original_object_key,original_content_type,
+          original_size_bytes,original_width,original_height,original_sha256,idempotency_key,created_by_user_id)
+          VALUES (${asset},${product},'ready',${`private/fixture/${id}/original`},
+            'image/png',700,100,100,${checksum},${`test-${id}`},${actor})`;
+          for (const kind of ["card", "gallery", "large"]) {
+            await tx`INSERT INTO media_variants (media_asset_id,kind,object_key,content_type,size_bytes,width,height,sha256)
+            VALUES (${asset},${kind},${`private/fixture/${id}/${kind}.webp`},'image/webp',500,100,100,${checksum})`;
+          }
+          if (!index)
+            await tx`INSERT INTO product_media_links (product_image_id,media_asset_id) VALUES (${id},${asset})`;
+        }
+      });
+      const source = structuredClone(bundle);
+      const draft = source.rows.products.find((row) => row.id === product);
+      assert.ok(draft);
+      draft.description = "Título literal.\n\nDescrição aprovada, com quebra.";
+      source.rows.products.push({
+        ...draft,
+        id: newProduct,
+        slug: "promocao-nova",
+      });
+      source.rows.product_categories.push({
+        product_id: product,
+        category_id: keys.category,
+      });
+      source.rows.product_variations.push({
+        id: mainVariation,
+        product_id: product,
+        sku: "SYNTHETIC-PROMOTE",
+        color: null,
+        size: null,
+        characteristics: { Tipo: "Nome oficial", productImageId: second },
+        available_quantity: 0,
+        specific_price_in_cents: null,
+        is_active: true,
+        is_default: true,
+      });
+      source.images.push(
+        ...[second, first].map((id, index) => ({
+          id,
+          sourceProductImageId: id,
+          target: { type: "product" as const, id: product },
+          contentType: "image/png" as const,
+          sha256: (index ? "b" : "c").repeat(64),
+          altText: "Descrição alternativa literal.",
+          order: index,
+          primary: index === 0,
+        })),
+      );
+      const approval = {
+        artists: [],
+        categories: [],
+        products: [
+          { id: product, status: "published", images: [second] },
+          { id: newProduct, status: "draft", images: [] },
+        ],
+      };
+      const scope = selectCatalogPromotion(
+        parseCatalogBundle(source, true),
+        approval,
+      );
+      const preview = await sql.begin("READ ONLY", (tx) =>
+        prepareCatalogPromotion(tx, scope),
+      );
+      assert.ok(preview.changes.some((change) => change.fields.description));
+      assert.ok(preview.media.every((plan) => plan.asset));
+      await sql.begin(async (tx) => {
+        await applyCatalogPromotion(tx, scope, preview, "unused", actor);
+      });
+      const after = await sql.begin("READ ONLY", (tx) =>
+        prepareCatalogPromotion(tx, scope),
+      );
+      assert.deepEqual(after.changes, []);
+      const approvedImage = scope.images.find(
+        (image) => image.sourceProductImageId === second,
+      );
+      assert.ok(approvedImage);
+      approvedImage.altText = "Somente o texto alternativo mudou.";
+      const metadata = await sql.begin("READ ONLY", (tx) =>
+        prepareCatalogPromotion(tx, scope),
+      );
+      assert.equal(metadata.changes.length, 1);
+      assert.deepEqual(Object.keys(metadata.changes[0]?.fields ?? {}), ["alt"]);
+      await sql.begin((tx) =>
+        applyCatalogPromotion(tx, scope, metadata, "unused", actor),
+      );
+      assert.deepEqual(
+        (
+          await sql.begin("READ ONLY", (tx) =>
+            prepareCatalogPromotion(tx, scope),
+          )
+        ).changes,
+        [],
+      );
+      const [observed] =
+        await sql`SELECT p.description,p.price_in_cents,p.publication_status,
+      v.available_quantity,v.characteristics,
+      (SELECT media_asset_id FROM product_media_links WHERE product_image_id=${second}) AS linked,
+      (SELECT media_asset_id FROM product_media_links WHERE product_image_id=${first}) AS private,
+      (SELECT publication_status FROM products WHERE id=${newProduct}) AS draft
+      FROM products p JOIN product_variations v ON v.product_id=p.id WHERE p.id=${product}`;
+      assert.deepEqual(
+        { ...observed },
+        {
+          description: draft.description,
+          price_in_cents: 0,
+          publication_status: "published",
+          available_quantity: 4,
+          characteristics: { Tipo: "Nome oficial", productImageId: second },
+          linked: secondaryAsset,
+          private: null,
+          draft: "draft",
+        },
       );
     },
   );

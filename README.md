@@ -235,6 +235,11 @@ composições informadas pela marca, com exceções nos trechos que descrevem
 tratamento. Os 11 arquivos privados têm pendências específicas.
 [Resultado em produção](docs/homologacao-railway.md#publicação-da-foto-coletiva-do-roll-on)
 
+A promoção de vitrine reaproveita `catalog:transfer`. A prévia mostra as
+diferenças para os IDs escolhidos. O comando de publicação exige o
+SHA-256 dessa prévia e reaproveita os objetos privados pelo checksum.
+[Procedimento de promoção do catálogo](docs/homologacao-railway.md#etapa-1058--promoção-incremental-do-catálogo)
+
 A transferência incremental usa o catálogo existente e conserva os
 identificadores das imagens vinculadas às variações. A autorização de
 publicação é separada da importação em rascunho e da elegibilidade comercial.

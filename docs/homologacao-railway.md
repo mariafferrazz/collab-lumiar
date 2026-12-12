@@ -1086,6 +1086,70 @@ produto ou de usar uma apresentação sem a indicação.
 [Lei 6.360/1976, art. 59](https://www.planalto.gov.br/ccivil_03/leis/l6360.htm)
 [Anvisa, RDC 907/2024, art. 12](https://anvisalegis.datalegis.net/action/ActionDatalegis.php?acao=abrirTextoAto&cod_menu=9882&cod_modulo=310&link=S&numeroAto=00000907&orgao=RDC%2FDC%2FANVISA%2FMS&seqAto=000&tipo=RDC&valorAno=2024)
 
+### Etapa 10.58 · Promoção incremental do catálogo
+
+O modo de promoção copia os campos editoriais autorizados. Os modos
+anteriores de importação continuam disponíveis para o lote inicial.
+O estado do produto e as fotos aprovadas são explícitos no arquivo
+privado `promotion.json`. Favor concluir a revisão no ADMIN local
+antes da exportação. O executor conserva os caracteres, os parágrafos
+e os nomes das opções do lote.
+
+1. Exporte o catálogo do localhost autenticado, com sua configuração
+   persistida. Guarde o lote fora do Git e do OneDrive.
+
+   ```sh
+   node --env-file=.env.local --conditions=react-server --import tsx scripts/catalog-transfer.ts --export-promotion LOTE
+   ```
+
+2. Ao lado de `catalog.json`, crie `promotion.json`. Use listas
+   `artists` e `categories` com UUIDs de registros a editar e uma
+   lista `products` com `id`, `status` (`draft` ou `published`)
+   e `images`. Em `images` informe os valores `sourceProductImageId`
+   aprovados. Produtos publicados exigem categoria e a foto marcada
+   como principal entre as aprovadas. Dependências fora da seleção
+   precisam existir no destino. Fotos de rascunhos continuam protegidas
+   pela visibilidade do próprio produto.
+
+3. Use o código do executor aprovado na sessão privada da Web de
+   produção, com o papel da aplicação, as referências privadas de
+   mídia, `COLLAB_CATALOG_TRANSFER_ROOT` apontando para a pasta
+   privada de lotes e `COLLAB_PRODUCTION_CATALOG_ADMIN_ID` com um
+   ADMIN existente. A prévia roda em transação de somente leitura.
+
+   ```sh
+   npm run catalog:transfer -- --plan-promotion LOTE
+   ```
+
+4. Confira os valores do diff e use o `planSha256` da resposta. No
+   mesmo ambiente privado, aprove o hash e aplique.
+
+   ```sh
+   export COLLAB_PRODUCTION_CATALOG_APPROVED_SHA256=SHA256_DA_PREVIA
+   npm run catalog:transfer -- --promote LOTE "$COLLAB_PRODUCTION_CATALOG_APPROVED_SHA256"
+   ```
+
+A promoção reutiliza os objetos prontos com mesmo proprietário e SHA-256.
+A publicação conserva IDs, URLs de produtos existentes, SKUs, preços,
+estoque e pedidos. Novos produtos entram sem preço comercial e novos
+SKUs iniciam com saldo zero. Fotos excluídas da galeria aprovada mantêm
+os originais privados. Uma prévia desatualizada exige nova conferência.
+A reexecução idêntica retorna zero diferenças. Use a sessão privada
+com o executor versionado para mudanças cadastrais, sem redeploy.
+
+No catálogo Botánē, a prévia identificou dois textos alternativos
+e ambos foram aplicados em produção. A reexecução retornou zero
+alterações. As páginas retornaram HTTP 200 com 9 fotos e 6 variações
+do Inalador, 2 fotos e 8 variações do Roll On e 1 foto da Sinergia.
+Os três itens seguem com **Preço a definir**. Os 11 originais ainda
+privados seguem as pendências de composição e indicação da seção
+anterior. O deployment permanece o mesmo.
+
+O vídeo da Elisa continua na rota de mídia protegida do release. A
+promoção cobre fotografias e logos persistidas. Novos vídeos precisam
+de representação no catálogo e de entrega de MP4 sob a mesma
+checagem de visibilidade de artista.
+
 ### Suspensão e retomada do collab-web
 
 Quando a Web estiver ociosa, confira o ambiente `homologacao`, a ausência de

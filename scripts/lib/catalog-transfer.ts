@@ -125,7 +125,10 @@ export async function readCatalogRows(tx: TransactionSql) {
   return Object.fromEntries(entries) as CatalogBundle["rows"];
 }
 
-export function parseCatalogBundle(raw: unknown): CatalogBundle {
+export function parseCatalogBundle(
+  raw: unknown,
+  storefront = false,
+): CatalogBundle {
   assert(
     record(raw) &&
       exactKeys(raw, ["format", "pricing", "rows", "images"]) &&
@@ -345,7 +348,7 @@ export function parseCatalogBundle(raw: unknown): CatalogBundle {
       ),
       "Estado do produto inválido.",
     );
-    if (product.publication_status !== "published") continue;
+    if (storefront || product.publication_status !== "published") continue;
     const variants = rows.product_variations.filter(
       (row) => row.product_id === product.id && row.is_active,
     );
