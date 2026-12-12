@@ -177,8 +177,10 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
 por texto e ícones. Avisos de publicação e segurança ficam perto das ações.
 Em **Produtos → produto → Imagens**, selecione ou arraste
 fotos e acompanhe o progresso de cada arquivo. A biblioteca indica capa,
-ordem, mídia privada e vínculos com variações, com atualização após a confirmação
-do servidor. Em **Variações**, cada card mostra foto, SKU, preço, estoque e
+mídia privada e vínculos com variações, com atualização após a confirmação do
+servidor. A capa vem primeiro e as demais fotos mantêm a sequência. A foto de
+uma variação pode continuar na galeria geral. A Home alterna todas as fotos
+públicas de cada produto, incluindo as de variações, sem duplicação. Em **Variações**, cada card mostra foto, SKU, preço, estoque e
 status, com edição e seleção de mídia por miniatura. Os formulários sinalizam
 alterações pendentes, pedem confirmação antes de sair pelos links do painel e
 mantêm os valores digitados se a validação falhar. Depois de criar, o formulário

@@ -406,7 +406,8 @@ export function MediaManager(props: MediaManagerProps) {
       {props.target === "product" && (
         <p className="text-sm leading-6 text-muted">
           {productItems.length} {productItems.length === 1 ? "foto" : "fotos"} ·{" "}
-          {linked.length} na galeria.
+          {linked.length} na galeria. A capa aparece primeiro. As outras fotos
+          mantêm a sequência.
         </p>
       )}
       <div className="grid gap-3 rounded-xl border border-brand/10 bg-background p-4">
@@ -609,63 +610,23 @@ export function MediaManager(props: MediaManagerProps) {
                     </>
                   )}
                 </div>
-                {props.target === "product" &&
-                "linked" in item &&
-                item.linked ? (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className="button-secondary"
-                      disabled={busy || linked[0]?.assetId === item.assetId}
-                      onClick={() =>
-                        void mutate(
-                          item.assetId,
-                          "PATCH",
-                          "Ordem da galeria atualizada.",
-                          { direction: "up" },
-                        )
-                      }
-                      type="button"
-                    >
-                      Subir
-                    </button>
-                    <button
-                      className="button-secondary"
-                      disabled={busy || linked.at(-1)?.assetId === item.assetId}
-                      onClick={() =>
-                        void mutate(
-                          item.assetId,
-                          "PATCH",
-                          "Ordem da galeria atualizada.",
-                          {
-                            direction: "down",
-                          },
-                        )
-                      }
-                      type="button"
-                    >
-                      Descer
-                    </button>
-                    {!item.isPrimary ? (
-                      <button
-                        className="button-secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          void mutate(
-                            item.assetId,
-                            "PATCH",
-                            "Capa da galeria atualizada.",
-                            {
-                              makePrimary: true,
-                            },
-                          )
-                        }
-                        type="button"
-                      >
-                        Definir capa
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
+                {"linked" in item && item.linked && !item.isPrimary && (
+                  <button
+                    className="button-secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void mutate(
+                        item.assetId,
+                        "PATCH",
+                        "Capa da galeria atualizada.",
+                        { makePrimary: true },
+                      )
+                    }
+                    type="button"
+                  >
+                    Definir capa
+                  </button>
+                )}
                 {props.target === "product" &&
                 "linked" in item &&
                 item.linked ? (

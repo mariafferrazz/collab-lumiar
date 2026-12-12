@@ -172,6 +172,10 @@ function VariationFields({
                 (image) => image.id === values?.characteristics?.productImageId,
               )?.alt ?? "Galeria geral"}
             </summary>
+            <p className="mt-2 text-xs text-muted">
+              A foto da variação também pode ficar na galeria. A galeria define
+              quais fotos aparecem ao público após a publicação.
+            </p>
             <div className="mt-3 grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
               <label className="flex min-w-0 items-center gap-3 rounded-lg border border-border p-2 text-sm">
                 <input

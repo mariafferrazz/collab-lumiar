@@ -571,7 +571,8 @@ export async function listAdminProductMedia(
       LIMIT 1
     ) i ON true
     WHERE a.product_id = ${productId}::uuid AND a.status = 'ready'
-    ORDER BY i.display_order NULLS LAST, a.id
+    ORDER BY (l.product_image_id IS NOT NULL AND i.is_primary IS TRUE) DESC,
+      (l.product_image_id IS NOT NULL) DESC, i.display_order NULLS LAST, a.id
   `);
   return { schemaReady: true, items };
 }

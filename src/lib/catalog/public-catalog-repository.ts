@@ -86,6 +86,7 @@ async function readPrimaryProductMedia(
       and(
         inArray(productImages.productId, productIds),
         eq(productImages.isPrimary, true),
+        eq(mediaAssets.productId, productImages.productId),
         eq(mediaAssets.status, "ready"),
         eq(mediaVariants.kind, "card"),
       ),
@@ -448,17 +449,21 @@ export async function listPersistedHomeProducts(database: CatalogDatabase) {
     products.map(({ id }) => id),
     "card",
   );
-  const galleries = new Map<string, PublicCatalogImage[]>();
-  for (const { productId, assetId, alt, isVariationOnly } of rows) {
-    if (isVariationOnly) continue;
-    const image = { src: `/media/public/${assetId}/card`, alt };
-    const gallery = galleries.get(productId) ?? [];
-    gallery.push(image);
+  const galleries = new Map<string, Map<string, PublicCatalogImage>>();
+  for (const { productId, assetId, alt, variantKind, checksum } of rows) {
+    const gallery =
+      galleries.get(productId) ?? new Map<string, PublicCatalogImage>();
+    if (!gallery.has(checksum)) {
+      gallery.set(checksum, {
+        src: `/media/public/${assetId}/${variantKind}`,
+        alt,
+      });
+    }
     galleries.set(productId, gallery);
   }
   return products.map((product) => ({
     ...product,
-    images: galleries.get(product.id) ?? [product.image],
+    images: [...(galleries.get(product.id)?.values() ?? [product.image])],
   }));
 }
 
@@ -757,13 +762,6 @@ export async function getPersistedPublicCommerceProductsByIds(
   });
 }
 
-const isVariationOnlyImage = sql<boolean>`not ${productImages.isPrimary}
-    and exists (
-      select 1 from ${productVariations}
-      where ${productVariations.productId} = ${productImages.productId}
-        and ${productVariations.characteristics}->>'productImageId' = ${productImages.id}::text
-    )`;
-
 async function readProcessedProductImages(
   database: CatalogDatabase,
   productIds: string[],
@@ -776,7 +774,8 @@ async function readProcessedProductImages(
       imageId: productImages.id,
       assetId: mediaAssets.id,
       alt: productImages.altText,
-      isVariationOnly: isVariationOnlyImage,
+      variantKind: mediaVariants.kind,
+      checksum: mediaAssets.originalSha256,
     })
     .from(productImages)
     .innerJoin(
@@ -790,10 +789,17 @@ async function readProcessedProductImages(
         inArray(productImages.productId, productIds),
         eq(mediaAssets.productId, productImages.productId),
         eq(mediaAssets.status, "ready"),
-        eq(mediaVariants.kind, kind),
+        kind === "card"
+          ? inArray(mediaVariants.kind, ["card", "gallery"])
+          : eq(mediaVariants.kind, "gallery"),
       ),
     )
-    .orderBy(asc(productImages.displayOrder), asc(productImages.id));
+    .orderBy(
+      desc(productImages.isPrimary),
+      asc(productImages.displayOrder),
+      asc(productImages.id),
+      desc(eq(mediaVariants.kind, "card")),
+    );
 }
 
 async function readProductImages(
@@ -805,11 +811,14 @@ async function readProductImages(
     .select({
       alt: productImages.altText,
       isPrimary: productImages.isPrimary,
-      isVariationOnly: isVariationOnlyImage,
     })
     .from(productImages)
     .where(eq(productImages.productId, productId))
-    .orderBy(asc(productImages.displayOrder), asc(productImages.id));
+    .orderBy(
+      desc(productImages.isPrimary),
+      asc(productImages.displayOrder),
+      asc(productImages.id),
+    );
   const processedImages = await readProcessedProductImages(
     database,
     [productId],
@@ -821,18 +830,12 @@ async function readProductImages(
       { src: `/media/${access}/${assetId}/gallery`, alt },
     ]),
   );
-  const generalGallery = processedImages
-    .filter(({ isVariationOnly }) => !isVariationOnly)
-    .map(({ assetId, alt }) => ({
-      src: `/media/${access}/${assetId}/gallery`,
-      alt,
-    }));
+  const generalGallery = [...imageById.values()];
   return {
-    images: generalGallery.length
-      ? generalGallery
-      : images
-          .filter(({ isVariationOnly }) => !isVariationOnly)
-          .map(({ alt }) => ({ src: null, alt })),
+    images:
+      generalGallery.length || access === "public"
+        ? generalGallery
+        : images.map(({ alt }) => ({ src: null, alt })),
     hasPrimaryImage: images.some(({ isPrimary }) => isPrimary),
     imageById,
   };

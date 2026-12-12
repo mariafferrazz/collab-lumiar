@@ -5,7 +5,6 @@ import { AdminPageHeader, AdminStatusBadge } from "@/components/admin/admin-ui";
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { ProductPurchaseControls } from "@/components/commerce/product-purchase-controls";
 import { ProductGrid } from "@/components/product/product-grid";
-import { ProductImageCarousel } from "@/components/product/product-image-carousel";
 import {
   ProductVariationSelection,
   SelectedVariationGallery,
@@ -132,36 +131,36 @@ export function ProductDetailView({
         >
           <div className="mt-7 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
             <div className="min-w-0 self-start" id="product-detail-media">
-              <SelectedVariationGallery variations={product.variations}>
-                {showCarousel ? (
-                  <ProductImageCarousel key={product.id} images={images} />
-                ) : (
-                  <section
-                    aria-label="Galeria do produto"
-                    className="grid gap-3 sm:grid-cols-2"
-                  >
-                    {images.map((image, index) => (
-                      <div
-                        key={`${image.src ?? "imagem-persistida"}-${image.alt}`}
-                        className={`relative overflow-hidden rounded-[1.6rem] bg-sand ${
+              <SelectedVariationGallery
+                carousel={showCarousel}
+                images={images}
+                variations={product.variations}
+              >
+                <section
+                  aria-label="Galeria do produto"
+                  className="grid gap-3 sm:grid-cols-2"
+                >
+                  {images.map((image, index) => (
+                    <div
+                      key={`${image.src ?? "imagem-persistida"}-${image.alt}`}
+                      className={`relative overflow-hidden rounded-[1.6rem] bg-sand ${
+                        index === 0
+                          ? "aspect-[4/5] sm:row-span-2"
+                          : "aspect-square"
+                      }`}
+                    >
+                      <CatalogImage
+                        image={image}
+                        eager={index === 0}
+                        sizes={
                           index === 0
-                            ? "aspect-[4/5] sm:row-span-2"
-                            : "aspect-square"
-                        }`}
-                      >
-                        <CatalogImage
-                          image={image}
-                          eager={index === 0}
-                          sizes={
-                            index === 0
-                              ? "(max-width: 1024px) 92vw, 40vw"
-                              : "(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 20vw"
-                          }
-                        />
-                      </div>
-                    ))}
-                  </section>
-                )}
+                            ? "(max-width: 1024px) 92vw, 40vw"
+                            : "(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 20vw"
+                        }
+                      />
+                    </div>
+                  ))}
+                </section>
               </SelectedVariationGallery>
             </div>
 

@@ -7,13 +7,15 @@ import type { PublicCatalogImage } from "@/types/public-catalog";
 
 export function ProductImageCarousel({
   images,
+  initialPhoto,
 }: {
   images: PublicCatalogImage[];
+  initialPhoto?: number;
 }) {
   const galleryRef = useRef<HTMLElement>(null);
   const pointerInteracting = useRef(false);
-  const [index, setIndex] = useState(0);
-  const [rotating, setRotating] = useState(true);
+  const [index, setIndex] = useState(initialPhoto ?? 0);
+  const [rotating, setRotating] = useState(initialPhoto === undefined);
   const total = images.length;
   const current = index % total;
   const image = images[current];
@@ -22,10 +24,10 @@ export function ProductImageCarousel({
     // O App Router preserva o estado da galeria quando oculta a página.
     return () => {
       pointerInteracting.current = false;
-      setIndex(0);
-      setRotating(true);
+      setIndex(initialPhoto ?? 0);
+      setRotating(initialPhoto === undefined);
     };
-  }, []);
+  }, [initialPhoto]);
 
   useEffect(() => {
     if (!rotating || total < 2) return;

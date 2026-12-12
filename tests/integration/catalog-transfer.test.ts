@@ -37,7 +37,9 @@ import {
 } from "../../src/lib/admin/catalog-repository";
 import { prepareMetaCatalog } from "../../src/lib/catalog/meta-catalog";
 import {
+  getPersistedProductListingBySlug,
   getPersistedProductPreviewById,
+  listPersistedHomeProducts,
   readMetaCatalogProducts,
 } from "../../src/lib/catalog/public-catalog-repository";
 import { previewCatalogReview } from "../../src/lib/server/admin/catalog-review";
@@ -693,7 +695,33 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
           database,
         ),
       );
+      const expected = [alreadyLinked.assetId, privatePhoto.assetId];
+      const listing = await getPersistedProductListingBySlug(
+        database,
+        row.slug,
+      );
+      assert.deepEqual(
+        listing?.images.map(({ src }) => src),
+        expected.map((id) => `/media/public/${id}/gallery`),
+      );
+      assert.equal(
+        listing?.variations[0]?.image?.src,
+        `/media/public/${privatePhoto.assetId}/gallery`,
+      );
+      const home = (await listPersistedHomeProducts(database)).find(
+        ({ id }) => id === productId,
+      );
+      assert.deepEqual(
+        home?.images.map(({ src }) => src),
+        expected.map((id) => `/media/public/${id}/card`),
+      );
+
       await setProductPublicationStatus(database, productId, "draft");
+      assert.ok(
+        (await listPersistedHomeProducts(database)).every(
+          ({ id }) => id !== productId,
+        ),
+      );
       await setProductMediaAssociation(
         { productId, assetId: privatePhoto.assetId, linked: false },
         database,
@@ -704,6 +732,30 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
       assert.equal(hidden?.linked, false);
       assert.equal(hidden?.status, "ready");
       assert.equal(hidden?.imageId, privatePhoto.imageId);
+
+      await setProductPublicationStatus(database, productId, "published");
+      const withoutPrivate = await getPersistedProductListingBySlug(
+        database,
+        row.slug,
+      );
+      assert.deepEqual(
+        withoutPrivate?.images.map(({ src }) => src),
+        [`/media/public/${alreadyLinked.assetId}/gallery`],
+      );
+      assert.equal(withoutPrivate?.variations[0]?.image, undefined);
+      const [preserved] =
+        await sql`SELECT characteristics FROM product_variations WHERE id = ${sku.id}`;
+      assert.equal(
+        preserved?.characteristics.productImageId,
+        privatePhoto.imageId,
+      );
+      assert.equal(
+        await readMediaVariant(
+          { assetId: privatePhoto.assetId, kind: "gallery", access: "public" },
+          database,
+        ),
+        null,
+      );
     },
   );
 });

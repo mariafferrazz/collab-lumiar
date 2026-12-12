@@ -2,10 +2,14 @@
 
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { ProductImageCarousel } from "@/components/product/product-image-carousel";
-import type { PublicProductVariation } from "@/types/public-catalog";
+import type {
+  PublicCatalogImage,
+  PublicProductVariation,
+} from "@/types/public-catalog";
 
 const SelectionContext = createContext<{
   id: string;
+  showVariationPhoto: boolean;
   select: (id: string) => void;
 } | null>(null);
 
@@ -18,15 +22,26 @@ export function ProductVariationSelection({
   variations: PublicProductVariation[];
   children: ReactNode;
 }) {
-  const [id, select] = useState(
-    (
-      variations.find(({ id }) => id === initialVariationId) ??
-      variations.find((variation) => variation.isDefault) ??
-      variations[0]
-    )?.id ?? "",
-  );
+  const [{ id, showVariationPhoto }, setSelection] = useState(() => {
+    const requestedVariation = initialVariationId
+      ? variations.find((variation) => variation.id === initialVariationId)
+      : undefined;
+    const variation =
+      requestedVariation ??
+      variations.find((option) => option.isDefault) ??
+      variations[0];
+    return {
+      id: variation?.id ?? "",
+      showVariationPhoto: !!requestedVariation,
+    };
+  });
+
+  function select(id: string) {
+    setSelection({ id, showVariationPhoto: true });
+  }
+
   return (
-    <SelectionContext.Provider value={{ id, select }}>
+    <SelectionContext.Provider value={{ id, showVariationPhoto, select }}>
       {children}
     </SelectionContext.Provider>
   );
@@ -42,16 +57,27 @@ export function useProductVariationSelection() {
 
 export function SelectedVariationGallery({
   variations,
+  images,
+  carousel,
   children,
 }: {
   variations: PublicProductVariation[];
+  images: PublicCatalogImage[];
+  carousel: boolean;
   children: ReactNode;
 }) {
-  const { id } = useProductVariationSelection();
-  const image = variations.find((variation) => variation.id === id)?.image;
+  const { id, showVariationPhoto } = useProductVariationSelection();
+  const src = showVariationPhoto
+    ? variations.find((variation) => variation.id === id)?.image?.src
+    : undefined;
+  const photo = src ? images.findIndex((image) => image.src === src) : -1;
 
-  return image?.src ? (
-    <ProductImageCarousel key={image.src} images={[image]} />
+  return carousel || photo >= 0 ? (
+    <ProductImageCarousel
+      key={photo >= 0 ? `${id}:${photo}` : "gallery"}
+      images={images}
+      initialPhoto={photo >= 0 ? photo : undefined}
+    />
   ) : (
     children
   );
