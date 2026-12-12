@@ -978,6 +978,45 @@ com `object-contain`. A foto única conserva a largura da coluna e fica
 estática. A atualização editorial preservou os cadastros, os originais e
 o bloqueio comercial.
 
+### Etapa 10.57 · Paridade do catálogo
+
+O localhost continua sendo a referência editorial. Os 23 originais
+armazenados coincidem por checksum. A ordem das galerias, os IDs de
+produtos, os 14 SKUs e variações, as referências de foto por variação,
+a categoria Farmácia Natural e o vínculo com Adriana foram conferidos.
+
+- **Inalador nasal.** 9 fotos locais e 9 públicas, com seis opções iguais.
+  A versão pública usa o título sem “Grau Terapêutico” e a descrição
+  revisada na Etapa 10.56.
+- **Roll On Natural.** 9 fotos locais e uma pública, com oito variações.
+  Material, volume, conteúdo, Natural e Vegano foram copiados literalmente
+  do cadastro local. O título e a descrição públicos seguem na versão
+  da Etapa 10.56, com Rosa-claro, Verde e Azul no seletor. Os atributos
+  “Sem parabenos” e “Não testado em animais” continuam sem confirmação
+  documental registrada.
+- **Sinergia para Unhas.** 5 fotos locais e uma pública. Nome, descrição
+  e atributos coincidem. As quatro fotos fora da vitrine mostram o rótulo
+  com a alegação de tratamento.
+
+A revisão automática bloqueou a aplicação de versões parciais de nomes
+e descrições em produção. A publicação textual restante depende de uma
+seleção editorial expressamente aprovada. Os motivos das 12 fotos privadas
+estão na tabela da Etapa 10.56, com ênfase no frasco de 60 mL e nas
+composições divergentes do Roll On, além dos rótulos com alegações de
+tratamento. A visualização pública dos originais bloqueados retornou
+HTTP 404. [RDC 907/2024, art. 12](https://anvisalegis.datalegis.net/action/ActionDatalegis.php?acao=abrirTextoAto&cod_menu=9882&cod_modulo=310&link=S&numeroAto=00000907&orgao=RDC%2FDC%2FANVISA%2FMS&seqAto=000&tipo=RDC&valorAno=2024)
+
+Na Home local, os quatro cards trocaram de imagem no mesmo ciclo. Na
+pública, Inalador e Gente de Madeira trocaram juntos, e Roll On e Sinergia
+ficaram estáticos. O hover pausou Gente de Madeira enquanto o Inalador
+continuou, e a retirada do mouse reuniu os dois na próxima troca.
+Os três produtos continuam com **Preço a definir** e foram recusados
+na validação do carrinho.
+
+A paridade integral continua em aberto. A etapa atualizou dados editoriais
+e documentação. O deploy `c430398e-9726-4f2f-8801-10b6c56af02c`
+da Etapa 10.56 segue como versão ativa da Web.
+
 ### Suspensão e retomada do collab-web
 
 Quando a Web estiver ociosa, confira o ambiente `homologacao`, a ausência de
