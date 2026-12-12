@@ -55,7 +55,7 @@ export function ArtistForm({
       </div>
       <AdminTextareaField
         defaultValue={values.biography}
-        hint="Conteúdo público; não inclua dados pessoais ou bancários."
+        hint="Conteúdo público. Para exibir a marca, inicie a apresentação com Marca: Nome da marca. Na linha seguinte, você pode acrescentar Instagram da marca: @perfil."
         label="Apresentação e biografia *"
         name="biography"
         required

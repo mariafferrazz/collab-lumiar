@@ -43,11 +43,19 @@ async function ProductsContent({
       />
       <AdminPageHeader
         action={
-          <Link className="button-primary" href="/admin/produtos/novo">
-            Novo produto
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              className="button-secondary"
+              href="/admin/produtos/exportar-meta"
+            >
+              Exportar para Meta
+            </Link>
+            <Link className="button-primary" href="/admin/produtos/novo">
+              Novo produto
+            </Link>
+          </div>
         }
-        description="Gerencie rascunhos, preços em centavos, categorias, variações, estoque e os requisitos para publicação."
+        description="Gerencie a vitrine e complete preço, variações, estoque e embalagem para liberar a venda."
         eyebrow="Catálogo"
         title="Produtos"
       />

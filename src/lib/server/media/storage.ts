@@ -21,9 +21,9 @@ type StorageConfiguration = {
 function readStorageConfiguration(): StorageConfiguration {
   const mode = getRequiredServerEnvironmentVariable("MEDIA_STORAGE_MODE");
   const endpoint = getRequiredServerEnvironmentVariable("MEDIA_S3_ENDPOINT");
-  const forcePathStyle =
-    getRequiredServerEnvironmentVariable("MEDIA_S3_FORCE_PATH_STYLE") ===
-    "true";
+  const addressing = getRequiredServerEnvironmentVariable(
+    "MEDIA_S3_FORCE_PATH_STYLE",
+  );
   let parsedEndpoint: URL;
   try {
     parsedEndpoint = new URL(endpoint);
@@ -36,7 +36,8 @@ function readStorageConfiguration(): StorageConfiguration {
   }
   if (
     mode === "local-s3" &&
-    (parsedEndpoint.protocol !== "http:" ||
+    (process.env.CATALOG_DATA_SOURCE === "persisted-railway" ||
+      parsedEndpoint.protocol !== "http:" ||
       parsedEndpoint.hostname !== "127.0.0.1" ||
       parsedEndpoint.port !== "59000")
   ) {
@@ -46,12 +47,27 @@ function readStorageConfiguration(): StorageConfiguration {
       503,
     );
   }
+  if (
+    (mode !== "local-s3" && parsedEndpoint.protocol !== "https:") ||
+    parsedEndpoint.username ||
+    parsedEndpoint.password ||
+    parsedEndpoint.pathname !== "/" ||
+    parsedEndpoint.search ||
+    parsedEndpoint.hash ||
+    !["true", "false"].includes(addressing)
+  ) {
+    throw new MediaOperationError(
+      "STORAGE_TARGET_REJECTED",
+      "Use a origem do armazenamento configurado e o estilo de endereço explícito. O armazenamento remoto exige HTTPS.",
+      503,
+    );
+  }
   return {
     bucket: getRequiredServerEnvironmentVariable("MEDIA_S3_BUCKET"),
     client: new S3Client({
       endpoint,
       region: getRequiredServerEnvironmentVariable("MEDIA_S3_REGION"),
-      forcePathStyle,
+      forcePathStyle: addressing === "true",
       credentials: {
         accessKeyId: getRequiredServerEnvironmentVariable(
           "MEDIA_S3_ACCESS_KEY_ID",

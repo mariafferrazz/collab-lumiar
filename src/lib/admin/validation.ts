@@ -292,7 +292,11 @@ export function validateProductAdminInput(input: {
   );
   const material = optionalText(input.material);
   const productionTechnique = optionalText(input.productionTechnique);
-  const priceInCents = parsePriceInCents(input.price);
+  const priceInCents =
+    input.price == null ||
+    (typeof input.price === "string" && !input.price.trim())
+      ? 0
+      : parsePriceInCents(input.price);
   const status = input.publicationStatus;
   const publicationStatus: ProductPublicationStatus =
     status === "archived" ? "archived" : "draft";

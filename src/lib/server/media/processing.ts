@@ -7,6 +7,7 @@ import sharp, { type Metadata } from "sharp";
 
 import type { MediaVariantKind } from "@/db/schema/enums";
 import {
+  ARTIST_IMAGE_VARIANT,
   MEDIA_MAX_FILE_BYTES,
   MEDIA_MAX_INPUT_PIXELS,
   MediaOperationError,
@@ -25,13 +26,16 @@ const MAX_DIMENSION = 12_000;
 const MIN_DIMENSION = 64;
 
 const VARIANT_SPECS: Record<
-  Exclude<MediaVariantKind, "artist_profile" | "presentation">,
+  MediaVariantKind,
   { width: number; height: number; quality: number }
 > = {
   admin_thumbnail: { width: 320, height: 320, quality: 78 },
   card: { width: 800, height: 1000, quality: 82 },
   gallery: { width: 1400, height: 1750, quality: 84 },
   large: { width: 2200, height: 2750, quality: 86 },
+  artist_profile: { width: 1000, height: 1000, quality: 84 },
+  presentation: { width: 1800, height: 1200, quality: 85 },
+  artist_logo: { width: 1000, height: 1250, quality: 86 },
 };
 
 function sha256(bytes: Uint8Array): string {
@@ -71,27 +75,14 @@ function targetVariantKinds(target: MediaTarget): MediaVariantKind[] {
   if (target.type === "product") {
     return ["admin_thumbnail", "card", "gallery", "large"];
   }
-  return [
-    "admin_thumbnail",
-    target.role === "profile" ? "artist_profile" : "presentation",
-  ];
-}
-
-function variantSpec(kind: MediaVariantKind) {
-  if (kind === "artist_profile") {
-    return { width: 1000, height: 1000, quality: 84 };
-  }
-  if (kind === "presentation") {
-    return { width: 1800, height: 1200, quality: 85 };
-  }
-  return VARIANT_SPECS[kind];
+  return ["admin_thumbnail", ARTIST_IMAGE_VARIANT[target.role]];
 }
 
 async function createVariant(
   bytes: Uint8Array,
   kind: MediaVariantKind,
 ): Promise<ProcessedMediaVariant> {
-  const spec = variantSpec(kind);
+  const spec = VARIANT_SPECS[kind];
   const { data, info } = await sharp(bytes, {
     failOn: "error",
     limitInputPixels: MEDIA_MAX_INPUT_PIXELS,
@@ -131,6 +122,15 @@ async function withProcessingSlot<T>(operation: () => Promise<T>): Promise<T> {
     activeProcessors -= 1;
     processorQueue.shift()?.();
   }
+}
+
+export async function createCatalogJpeg(bytes: Uint8Array) {
+  return withProcessingSlot(() =>
+    sharp(bytes, { failOn: "error", limitInputPixels: MEDIA_MAX_INPUT_PIXELS })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 86 })
+      .toBuffer(),
+  );
 }
 
 export async function validateAndProcessMedia(input: {

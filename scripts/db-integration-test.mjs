@@ -100,11 +100,13 @@ async function discoverPublishedEndpoint(environment) {
 }
 
 function runIntegrationTests(environment) {
-  const dedicatedTest = process.argv.includes("--homologacao")
-    ? "tests/integration/homologation-migrations.test.ts"
-    : process.argv.includes("--auth")
-      ? "tests/integration/auth-passwords.test.ts"
-      : undefined;
+  const dedicatedTest = process.argv.includes("--homologacao-admin")
+    ? "tests/integration/homologation-admin.test.ts"
+    : process.argv.includes("--homologacao")
+      ? "tests/integration/homologation-migrations.test.ts"
+      : process.argv.includes("--auth")
+        ? "tests/integration/auth-passwords.test.ts"
+        : undefined;
   const salesChannelsOnly =
     !dedicatedTest && process.argv.includes("--sales-channels");
   const financeOnly =
@@ -203,7 +205,10 @@ async function main() {
       `[db:integration] PostgreSQL isolado ${sqlReadiness.version} respondeu SQL após ${sqlReadiness.attempts} tentativa(s).`,
     );
 
-    if (process.argv.includes("--homologacao")) {
+    if (
+      process.argv.includes("--homologacao") ||
+      process.argv.includes("--homologacao-admin")
+    ) {
       const container = dockerCompose(
         ["ps", "--quiet", "postgres-test"],
         environment,

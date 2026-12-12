@@ -4,185 +4,441 @@
 
 # COLLAB LUMIAR
 
-E-commerce colaborativo para valorizar artistas e produtores da região de
-Lumiar, Nova Friburgo (RJ), desenvolvido com Next.js, TypeScript e PostgreSQL.
+A COLLAB é uma loja colaborativa de artesanato e produtos autorais de Lumiar,
+Nova Friburgo e região. A vitrine apresenta as peças, técnicas e histórias
+dos artistas. O painel administrativo reúne catálogo, mídias, estoque,
+precificação e operações comerciais por canal.
 
-> **Status:** código publicado como portfólio; aplicação comercial ainda não
-> implantada. A vitrine usa fixtures identificadas no modo `demo` e o catálogo
-> persistido apenas no ambiente local isolado. O painel possui autenticação real,
-> mas não está disponível em produção. Não há catálogo definitivo, criação
-> pública de pedidos, pagamentos ou contratação de frete.
+**Site oficial** · [www.collablumiar.com.br](https://www.collablumiar.com.br)
 
-## Navegação
+**Estado em 11 de dezembro de 2026.** A vitrine pública e o ADMIN protegido
+estão em produção na Railway. O catálogo usa PostgreSQL e armazenamento
+privado de mídia. Elisa Quadros e Adriana Cezar · Botánē têm perfis públicos.
+A Home e o catálogo exibem Gente de Madeira e os três produtos Botánē.
+Os produtos são apresentados com **Preço a definir** e consulta pela
+página de atendimento. Checkout, cadastro público e integrações comerciais
+seguem desabilitados. [Checklist operacional](docs/homologacao-railway.md)
 
-- [Visão geral](#visão-geral)
-- [Estado do produto](#estado-do-produto)
-- [Capturas demonstrativas](#capturas-demonstrativas)
-- [Tecnologias](#tecnologias)
-- [Arquitetura](#arquitetura)
-- [Banco de dados](#banco-de-dados)
-- [Qualidade e segurança](#qualidade-e-segurança)
-- [Execução local](#execução-local)
+- [Estado por ambiente](#estado-por-ambiente)
+- [Stack e arquitetura](#stack-e-arquitetura)
+- [Banco, autenticação e mídias](#banco-autenticação-e-mídias)
+- [Catálogo e operação comercial](#catálogo-e-operação-comercial)
+- [Integrações e SEO](#integrações-e-seo)
+- [Execução local e manutenção](#execução-local-e-manutenção)
+- [Segurança, qualidade e release](#segurança-qualidade-e-release)
 - [Roadmap](#roadmap)
-- [Direitos de uso](#direitos-de-uso)
 
-## Visão geral
+## Estado por ambiente
 
-A COLLAB LUMIAR nasce para reunir, apresentar e futuramente comercializar
-produtos físicos criados por artistas e produtores regionais. O projeto combina
-uma experiência editorial cuidadosa com uma base técnica preparada para catálogo,
-estoque, logística e evolução segura do e-commerce.
+| Ambiente               | Estado confirmado                                                                                                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Produção               | Site no domínio oficial, ADMIN protegido, PostgreSQL 18 privado e bucket de mídia exclusivo. A Web ativa usa o release `9ab1fe879727e621089f048e69f71ff4982684c6` e o ledger contém 25 migrações, de `0000` a `0024`.                                                        |
+| Homologação            | Web, PostgreSQL e bucket separados. Armazenamento e cotação do Melhor Envio Sandbox validados no runtime. O teste de frete na interface aguarda catálogo elegível e acesso privado que preserve a checagem de origem. O worker segue sem deploy e o migrator está desligado. |
+| Development na Railway | PostgreSQL separado para desenvolvimento e verificações autorizadas.                                                                                                                                                                                                         |
+| Local persistido       | Site completo e ADMIN local com PostgreSQL e S3 compatível em Docker. Conta, catálogo, imagens e sessões pertencem ao ambiente local.                                                                                                                                        |
+| Demo isolada           | Vitrine com fixtures para apresentação, com build próprio e política `noindex`.                                                                                                                                                                                              |
 
-### Problema de negócio
+### Evolução do projeto
 
-Artistas locais frequentemente divulgam seus trabalhos em canais fragmentados,
-sem uma vitrine digital compartilhada, estrutura consistente de catálogo ou um
-fluxo centralizado para descoberta e compra.
+1. A interface responsiva e os dados demonstrativos deram base à vitrine
+   pública, com páginas de artistas e produtos e navegação por categoria.
+2. PostgreSQL, Better Auth e o ADMIN local passaram a persistir catálogo,
+   mídia e regras financeiras. O fluxo comercial incorporou reservas
+   transacionais, pedidos, pagamentos, frete e notificações.
+3. A arquitetura multicanal reutilizou estoque, filas e gestão administrativa
+   para o TikTok Shop. O modo `persisted-railway` passou a validar a
+   identidade e o ledger de um banco privado compartilhado pela aplicação.
+4. A homologação comprovou a Web e o S3 na Railway e a cotação no Melhor Envio
+   Sandbox. Produção recebeu banco, bucket e ADMIN próprios. O lote inicial
+   foi importado preservando vínculos e rascunhos, e a vitrine abriu no
+   domínio oficial.
+5. As Etapas 10.43 a 10.45 prepararam a atualização e validaram a
+   restauração do backup. Na Etapa 10.46, a migração
+   `0023_collab_storefront_publication` levou o ledger de produção a
+   24 entradas. A vitrine foi publicada pelo SHA aprovado e o acesso
+   público foi restabelecido após as verificações.
+   [Checklist da atualização](docs/homologacao-railway.md#etapa-1046--migração-e-deploy-da-nova-vitrine)
 
-### Objetivos da solução
+## Stack e arquitetura
 
-- oferecer uma vitrine digital coerente com a identidade da marca;
-- destacar artistas, histórias, técnicas e materiais dos produtos;
-- preparar catálogo e estoque com regras de integridade no banco de dados;
-- evoluir pagamentos, frete e e-mail transacional sem expor credenciais;
-- manter uma base testável, documentada e apropriada para operação comercial.
+| Área          | Stack                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| Aplicação Web | Next.js 16 com App Router, React 19, TypeScript estrito e Tailwind CSS 4                            |
+| Runtime       | Node.js 24, Server Components, Route Handlers e módulos `server-only`                               |
+| Dados         | PostgreSQL 18, Drizzle ORM e Postgres.js                                                            |
+| Identidade    | Better Auth com sessões e papéis `CUSTOMER` e `ADMIN`                                               |
+| Mídia         | S3 compatível via AWS SDK, Sharp e rotas autorizadas de entrega                                     |
+| Operação      | Railway para Web e serviços operacionais, Docker Compose para ambiente local e isolamento de testes |
+| Qualidade     | Biome, Node.js Test Runner, TSX, GitHub Actions, Gitleaks e Dependabot                              |
 
-## Estado do produto
+```mermaid
+flowchart TB
+  visitor["Visitantes e clientes"]
+  operator["Operação ADMIN"]
+  providers["Mercado Pago e TikTok Shop"]
+  social["Instagram API"]
 
-### Implementado
+  subgraph web["Web Next.js na Railway ou em localhost"]
+    public["Vitrine e conta do cliente<br/>Home, catálogo, artistas e categorias"]
+    seo["Metadata, sitemap, robots e JSON-LD<br/>Em produção"]
+    admin["Dashboard ADMIN<br/>Catálogo, estoque, pedidos e financeiro"]
+    auth["Better Auth<br/>Sessões, papéis e autorização"]
+    commerce["Serviços server-only<br/>Catálogo, preços, reservas, frete e checkout"]
+    media["Mídia<br/>Upload autorizado, Sharp e entrega por rota"]
+    ingress["APIs e webhooks<br/>Validação, assinatura e idempotência"]
+    export["CSV Meta por SKU<br/>Em produção"]
+  end
 
-- estrutura Next.js com App Router e TypeScript estrito;
-- identidade visual oficial responsiva e acessível em pt-BR;
-- homepage, catálogo, detalhes de produto, artistas e páginas institucionais;
-- conteúdo e imagens demonstrativos claramente identificados;
-- componentes reutilizáveis de layout, produto, artista e estados vazios;
-- preparação server-only da integração oficial do Instagram;
-- schema Drizzle para catálogo, categorias, estoque, imagens, logística e
-  endereços;
-- migration SQL versionada, manifesto SHA-256, runner transacional e ledger;
-- migration inicial aplicada no Railway development com backup e preflight;
-- fundação Better Auth para cadastro, sessão, verificação e recuperação;
-- adaptador Resend server-only e templates transacionais em HTML e texto;
-- notificações administrativas de novo pedido e pagamento confirmado, com
-  fila transacional, destinatárias configuráveis e envio desativado por padrão;
-- WhatsApp administrativo preparado somente para pagamento confirmado, com
-  duas entregas individuais na fila existente e ativação independente do Resend;
-- painel administrativo protegido para artistas, categorias, produtos,
-  variações, estoque, metadados de imagens e logística;
-- módulo financeiro administrativo do site com custo do artista, precificação versionada,
-  divisão igualitária, regras versionadas de encargos e validação explícita,
-  revisado contra um clone descartável de backup antes da migration remota;
-- precificação com frete separado e apuração documentada após aprovação fiscal.
-  No TikTok Shop, o preço-base recebe acréscimo de 60% e a parcela de 60% do
-  artista é protegida. Os encargos reduzem igualmente as duas parcelas de 20%;
-- fluxo administrativo de aprovação fiscal com parecer contábil rastreável por revisão;
-- estrutura fiscal administrativa preparada para configuração do emitente,
-  classificação opcional de produtos, rascunhos vinculados a pedidos e trilha
-  auditável, sem emissor conectado, cálculo tributário ou emissão habilitada;
-- ambiente persistente de pré-visualização administrativa, isolado em
-  PostgreSQL 18 local e com provisionamento seguro do primeiro `ADMIN`;
-- vitrine integrada ao catálogo local persistido, com produtos publicados,
-  artistas ativos, categorias hierárquicas, busca, filtros e paginação;
-- prévia privada de rascunhos, preço público validado e revalidação após edições;
-- reconciliação concluída do PostgreSQL local em volume novo, com backup
-  restaurável, ledger canônico e volume original preservado para rollback;
-- testes locais e integração real em PostgreSQL 18 descartável;
-- armazenamento S3 compatível local, processamento Sharp, proxies privado e
-  público, com a migration `0003` aplicada pelo runner protegido somente no
-  PostgreSQL local após backup, restauração e ensaio descartável;
-- carrinho e favoritos persistidos no navegador, com revalidação em lote de
-  publicação, variação, preço público e estoque no servidor;
-- área privada do cliente com perfil editável, endereços protegidos por
-  proprietário, endereço principal consistente e navegação para pedidos;
-- núcleo transacional de pedidos preparado em migration aditiva, com snapshots,
-  reservas atômicas de estoque, idempotência, histórico e autorização por
-  proprietário; a `0004` foi aplicada somente ao PostgreSQL local após backup,
-  restauração e ensaio descartável;
-- GitHub Actions, Gitleaks, Dependabot e política de segurança.
+  db[("PostgreSQL privado por ambiente<br/>Catálogo, sessões, estoque, pedidos e ledger")]
+  queue[("Fila e outbox no PostgreSQL")]
+  s3[("Bucket S3 privado por ambiente")]
+  worker["Worker de filas e conciliação<br/>Sem deploy ativo"]
+  mp["Mercado Pago Checkout Pro"]
+  me["Melhor Envio<br/>Cotação Sandbox validada em homologação"]
+  tiktok["TikTok Shop<br/>Catálogo, pedidos, logística e extratos"]
+  notify["Resend e WhatsApp Business<br/>Notificações sob habilitação"]
+  meta["Meta Commerce Manager<br/>Importação manual"]
 
-### Preparado, mas sem serviço real conectado
-
-- integração server-only do Instagram, aguardando autorização oficial da conta;
-- Better Auth e templates Resend, com envio real e cadastro público desabilitados;
-- campos logísticos para futura integração oficial com Melhor Envio;
-- variáveis e limites de segurança para futura integração com Mercado Pago;
-- bucket S3 compatível remoto, aguardando autorização e configuração segura.
-
-### Autorizar somente a leitura do Instagram
-
-A integração usa **Instagram Login**, compatível com o adaptador em
-`graph.instagram.com`. No [painel da Meta](https://developers.facebook.com/apps),
-confirme que o app da COLLAB oferece **API setup with Instagram login**, selecione
-a conta profissional `@lojacollablumiar` e habilite somente
-`instagram_business_basic`. Se necessário, a titular aceita o convite de teste
-nas permissões de sites do Instagram. O
-[Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started#configuration)
-usa outro host e a configuração padrão exige acesso a mensagens. Se o painel só
-oferecer Unified Login, mantenha o feed desativado até confirmar um fluxo
-compatível que conceda apenas leitura.
-
-Para autorização por código, cadastre
-`https://<host-HTTPS-controlado-pela-COLLAB>/api/instagram/callback` exatamente
-como informado em `INSTAGRAM_REDIRECT_URI`. No teste real, use um endereço HTTPS
-já autorizado e encaminhe somente esse caminho para `127.0.0.1:3113`. O servidor
-temporário recebe apenas o callback. O host e o encaminhamento HTTPS ainda
-precisam ser definidos.
-
-Guarde `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` e `INSTAGRAM_REDIRECT_URI` em
-um arquivo de configuração privado fora do Git e do OneDrive. Use o ID e o
-segredo exibidos nas configurações de **Instagram Login**.
-
-```powershell
-node --env-file="<caminho-privado>" --conditions=react-server --import tsx scripts/instagram-auth.ts authorize
+  visitor --> public
+  operator --> admin
+  public --> seo
+  public --> commerce
+  public --> media
+  admin --> auth
+  public --> auth
+  admin --> commerce
+  admin --> media
+  admin --> export
+  providers -. eventos comerciais .-> ingress
+  public -. feed de leitura .-> social
+  commerce --> db
+  auth --> db
+  media --> db
+  media --> s3
+  ingress --> db
+  ingress --> queue
+  commerce --> queue
+  queue -. processamento .-> worker
+  worker -. conciliação .-> db
+  worker -. sincronização .-> tiktok
+  worker -. envio autorizado .-> notify
+  commerce -. checkout habilitado .-> mp
+  commerce -. cotação habilitada .-> me
+  db --> export
+  export -. importação manual .-> meta
 ```
 
-A titular abre a URL mostrada pelo comando, entra diretamente no Instagram e
-autoriza a leitura da conta oficial. O código é trocado no servidor e o token
-de longa duração vai para `%LOCALAPPDATA%\COLLAB\instagram\credentials.json`.
-Restrinja o acesso a esse diretório à conta que executa o servidor. Copie o
-caminho **absoluto** exibido para `INSTAGRAM_CREDENTIALS_FILE` no `local.env`
-privado do ADMIN local. Inicie a aplicação com `npm run local:start` e abra a Home
-local. Use `MERCADO_PAGO_CHECKOUT_ENABLED=false` no ambiente privado do teste. O
-feed busca até seis publicações e mantém cache de dez minutos por processo.
+As linhas tracejadas representam integrações condicionadas à configuração
+e à habilitação de cada ambiente. Web, ADMIN e worker compartilham o
+PostgreSQL do próprio ambiente. O ADMIN gerencia o catálogo central.
+Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
 
-O comando abaixo pode ser programado diariamente pelo operador. Ele renova
-somente tokens válidos com pelo menos 24 horas e vencimento em até 14 dias.
-Se o token for revogado ou expirar, a titular autoriza de novo. Se o teste usar
-um token já emitido no painel, o adaptador também aceita `INSTAGRAM_USER_ID` e
-`INSTAGRAM_ACCESS_TOKEN` no ambiente de execução normal do servidor. O runner
-local isolado mantém esses dois valores externos desabilitados.
+### Estrutura do repositório
+
+| Caminho                                                                               | Responsabilidade                                                                                        |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `src/app/`, `src/proxy.ts`                                                            | Páginas públicas, conta, ADMIN, Route Handlers, webhooks, mídia e controles de acesso e indexação       |
+| `src/components/`                                                                     | Layout, componentes públicos e administrativos, carrinho, formulários e SEO                             |
+| `src/data/`, `public/`                                                                | Conteúdo institucional, fixtures e ativos públicos versionados                                          |
+| `src/db/schema/`, `src/db/validation/`                                                | Schema Drizzle por domínio, relações e validações                                                       |
+| `src/lib/catalog/`, `src/lib/admin/`, `src/lib/seo/`                                  | Consultas e elegibilidade do catálogo, gestão administrativa e política de indexação                    |
+| `src/lib/commerce/`, `src/lib/orders/`, `src/lib/financial/`, `src/lib/fiscal/`       | Carrinho, reservas, pedidos, precificação, conciliação e controles fiscais                              |
+| `src/lib/server/`                                                                     | PostgreSQL, autenticação, processamento e storage de mídia, integrações privadas e serviços TikTok Shop |
+| `src/lib/payments/`, `src/lib/shipping/`, `src/lib/queues/`, `src/lib/notifications/` | Contratos de vendas, logística, filas e notificações                                                    |
+| `src/types/`                                                                          | Tipos e contratos TypeScript usados pelas interfaces                                                    |
+| `drizzle/`                                                                            | SQL incremental e manifesto de migrações                                                                |
+| `scripts/`, `tests/`                                                                  | Runners de manutenção, migração, worker, testes de domínio e integração isolada                         |
+| `docs/`, `.github/workflows/`                                                         | Roteiros operacionais, decisões, materiais de portfólio e verificações de entrega                       |
+
+## Banco, autenticação e mídias
+
+- **PostgreSQL.** Catálogo, categorias, SKUs, perfis de embalagem, estoque,
+  pedidos e snapshots financeiros ficam no banco. Chaves, constraints e
+  transações preservam relações, saldo e histórico.
+- **Migrações.** O manifesto em `drizzle/manifest.json` registra os checksums.
+  O executor verifica ordem e identidade e usa transação, advisory lock e
+  ledger persistente. O app lê o ledger. DDL e a gravação do histórico
+  pertencem ao executor autorizado. A Web em produção exige 25 entradas
+  no ledger, incluindo a migração aditiva `0024_collab_artist_logo`, aplicada
+  na Etapa 10.50. [Guia de migrações](docs/database-migrations.md)
+- **Identidade e ADMIN.** Better Auth valida sessão e papéis no servidor.
+  Cada ambiente tem suas próprias contas e sessões. O provisionador
+  autorizado cria o primeiro ADMIN do ambiente. O painel administra
+  artistas, categorias, produtos, variantes, estoque, mídias e logística,
+  com módulos de pedidos, financeiro e fiscal. [Autenticação](docs/authentication.md)
+  · [Painel](docs/admin-dashboard.md)
+- **Mídias.** O upload passa por validação de conteúdo e processamento
+  Sharp. O banco guarda estado, checksums, metadados, variantes e vínculos.
+  O S3 guarda originais e variantes de uso privado. Rotas da aplicação
+  autorizam o acesso por ativo. A mídia pública depende da publicação
+  e os rascunhos usam acesso administrativo. [Armazenamento](docs/media-storage.md)
+
+**Logo de artista.** Abra **ADMIN → Artistas → perfil →
+Imagens do artista**. Preencha o texto alternativo e selecione um JPEG, PNG ou
+WebP no campo **Logo (opcional)**. A miniatura usa a rota privada do ADMIN.
+Use **Substituir logo** para trocar a imagem ou **Remover logo** para desvinculá-la.
+A Home e a página Artistas usam a foto e a logo persistidas para a transição ao
+passar o mouse. Só artistas ativos têm mídias acessíveis ao público. Sem uma
+foto ou logo cadastrada para Elisa Quadros, a vitrine usa o respectivo original.
+O vídeo e o pôster originais passam pela mesma proteção de artista ativo.
+A alteração não exige novas variáveis S3. O upload de vídeo fica para uma
+etapa posterior.
+
+`persisted-railway` confere a identidade e a compatibilidade do banco em
+runtime Node.js. O build funciona sem conexão com PostgreSQL. Uma
+falha de acesso ao catálogo persistido interrompe a consulta e mantém
+o modo de dados configurado.
+
+## Catálogo e operação comercial
+
+### Vitrine pública e elegibilidade comercial
+
+**Regra ativa em produção desde a Etapa 10.46.** A publicação depende do conteúdo,
+da categoria e da imagem principal pronta. Uma peça pode entrar na Home,
+no catálogo, na categoria e no perfil da artista antes de ter preço, SKU,
+estoque ou embalagem. A vitrine exibe **Preço a definir** quando o preço
+aguarda validação e oferece consulta pelo canal comercial existente.
+O ADMIN pode completar os dados comerciais depois.
+
+Carrinho, reserva, cotação de frete e checkout verificam no servidor
+o SKU ativo, a precificação aprovada, o estoque disponível e a embalagem.
+A exportação Meta exclui rascunhos, dados demonstrativos e SKUs com
+dados comerciais incompletos. Um SKU elegível com saldo zero pode constar
+no CSV como indisponível.
+
+### Home, perfis e opções de produto
+
+A Home carrega todos os artistas ativos e produtos publicados no catálogo
+persistido. Os carrosséis têm rolagem automática, ordem sorteada a cada
+visita, controles por teclado e toque e respeito à preferência por movimento
+reduzido. Os cartões de artistas alternam entre a foto e a logo persistidas,
+com os originais protegidos de Elisa preservados.
+
+Em produção desde a Etapa 10.52, um único temporizador de três segundos
+coordena as galerias gerais da Home. Cada card prepara a próxima foto e
+mantém a atual se a seguinte estiver carregando. O mouse pausa somente
+o card sob o cursor, que retoma no próximo ciclo. Uma foto fica estática.
+
+Descrições e biografias extensas continuam no HTML e podem ser expandidas.
+O perfil enquadra a fotografia inteira e mantém o vídeo em área contínua.
+A página do produto usa a foto vinculada à opção escolhida, quando
+disponível, e recupera a galeria geral ao voltar à opção padrão dos inaladores.
+Produtos persistidos com uma foto pública usam o mesmo enquadramento
+da galeria, com a imagem inteira e sem controles de troca.
+
+A vitrine Botánē mostra nove fotos do Inalador, duas do Roll On e uma
+da Sinergia. Os 23 originais e as 14 variações foram preservados. A foto
+coletiva do Roll On voltou à galeria com uma nota que distingue os
+frascos ilustrados da unidade de 10 mL. O Inalador e a Sinergia usam
+a descrição do cadastro local. O Roll On mantém os atributos e as oito
+composições informadas pela marca, com exceções nos trechos que descrevem
+tratamento. Os 11 arquivos privados têm pendências específicas.
+[Resultado em produção](docs/homologacao-railway.md#publicação-da-foto-coletiva-do-roll-on)
+
+A promoção de vitrine reaproveita `catalog:transfer`. A prévia mostra as
+diferenças para os IDs escolhidos. O comando de publicação exige o
+SHA-256 dessa prévia e reaproveita os objetos privados pelo checksum.
+[Procedimento de promoção do catálogo](docs/homologacao-railway.md#etapa-1058--promoção-incremental-do-catálogo)
+
+A transferência incremental usa o catálogo existente e conserva os
+identificadores das imagens vinculadas às variações. A autorização de
+publicação é separada da importação em rascunho e da elegibilidade comercial.
+
+### Precificação e estoque multicanal
+
+A regra `collab-pricing-v3` vale para novas precificações do site e do
+TikTok Shop. Uma base de R$ 100 gera R$ 160 para a mercadoria, com frete
+calculado à parte. Antes dos encargos, a artista recebe R$ 96 e cada
+gestora recebe R$ 32. Taxas e tributos reduzem as parcelas das gestoras
+em partes iguais e a parcela da artista é preservada. A conciliação usa
+valores efetivamente liquidados e desconta cada encargo uma vez. Margem
+negativa bloqueia o fechamento. Pedidos antigos preservam seus snapshots e
+sua versão financeira. A cobrança do site usa uma conta recebedora.
+[Modelo financeiro](docs/financial-model.md)
+
+O saldo físico, as reservas e as movimentações ficam centralizados no
+PostgreSQL. Alocações controlam a quantidade disponível por canal e
+permitem reservar peças únicas para um canal exclusivo. O fluxo de
+pedidos usa transações, idempotência e verificação de disponibilidade
+para evitar reservas duplicadas e saldo negativo.
+
+### Exportação para a Meta
+
+O exportador está no **ADMIN → Produtos → Exportar para Meta** desde a
+Etapa 10.46. O formato para importação manual no Commerce Manager usa uma
+linha e um ID estável por SKU, preço em BRL, saldo livre para o site e URLs
+HTTPS do produto e das imagens autorizadas. A configuração da Meta prevê
+um único catálogo para Instagram Shopping e WhatsApp Business.
+
+A vitrine atual tem zero SKUs elegíveis para exportação. A conferência de
+produção também identificou uma pendência de leitura do saldo ao consultar
+o exportador. A homologação do CSV e a vinculação dos ativos Meta seguem
+pendentes.
+[Especificação do feed da Meta](https://developers.facebook.com/documentation/ads-commerce/catalog/reference)
+
+## Integrações e SEO
+
+| Integração         | Implementação e estado operacional                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instagram          | Leitura server-only via Instagram Login, feed com fallback editorial e utilitário de autorização e renovação. A ativação depende de outorga da conta profissional e da validação do callback HTTPS. [Utilitário de autorização](scripts/instagram-auth.ts)                                                                                                                                                                  |
+| WhatsApp Business  | Adaptador de notificações ADMIN de pagamento confirmado usa a outbox e deduplicação por entrega. Envio desabilitado. Homologação depende de conta, template e destinatários autorizados. O canal de consulta da vitrine e o catálogo Meta são fluxos distintos dos avisos automáticos.                                                                                                                                      |
+| TikTok Shop Brasil | Cliente assinado, autorização, webhooks, catálogo, estoque, pedidos, pós-venda, logística, financeiro e reconciliação implementados. As oito flags estão desabilitadas por padrão. A homologação da conta, permissões, logística e extratos começa por autorização e leitura na Development Shop BR. O marketplace processa seus pagamentos e autoriza sua logística. [Progresso e ativação](docs/progresso-tiktok-shop.md) |
+| Mercado Pago       | Checkout Pro por preferência, confirmação via webhook autenticado, consulta e idempotência. Fluxo exercitado com simulações e separado dos pedidos TikTok. Homologação oficial do checkout e webhook de teste pendente. Cobranças públicas desabilitadas.                                                                                                                                                                   |
+| Melhor Envio       | Cotação server-only com os perfis de embalagem. OAuth e cotação Sandbox validados no servidor de homologação. Teste na interface adiado até haver catálogo elegível e acesso privado compatível com a checagem de origem. Renovação segura dos tokens e credenciais de produção exclusivas são requisitos de ativação.                                                                                                      |
+| Resend             | Adaptador e templates transacionais disponíveis. Notificações comerciais passam por outbox com retentativas e idempotência. Envio comercial requer homologação, domínio remetente e configuração aprovada. [Notificações](docs/transactional-notifications.md)                                                                                                                                                              |
+
+**SEO.** A vitrine em produção tem sitemap dinâmico de páginas públicas,
+artistas, categorias e produtos publicados, inclusive peças somente em
+vitrine. A origem canônica, Open Graph e JSON-LD usam dados do catálogo
+e conteúdo local de Lumiar e Nova Friburgo. `robots.txt` é configurado
+por ambiente e as páginas privadas e os ambientes fora de produção recebem
+`noindex`. O [sitemap.xml](https://www.collablumiar.com.br/sitemap.xml)
+e o [robots.txt](https://www.collablumiar.com.br/robots.txt) responderam
+HTTP 200 no domínio oficial. O Google Search Console está verificado e
+a indexação da Home já foi solicitada. O envio do sitemap segue pendente.
+
+## Execução local e manutenção
+
+Instale Node.js 24 com npm e abra o Docker Desktop. Na pasta do projeto,
+instale as dependências pelo lockfile e prepare o ambiente persistido.
 
 ```powershell
-node --conditions=react-server --import tsx scripts/instagram-auth.ts refresh
+npm ci --include=dev
+npm run local:setup
 ```
 
-[Instagram Login e renovação](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login)
+O setup verifica PostgreSQL 18 e S3 local, preserva a configuração privada
+existente e usa o conjunto permitido pelo runner local. Em uma instalação
+nova que ainda precise de migrações adicionais, siga o roteiro específico
+de evolução do schema. O manifesto canônico inclui migrações cuja
+aplicação é uma operação separada do setup local.
+[Guia local](docs/local-admin-preview.md) · [Migrações locais](docs/database-migrations.md)
+
+Se for uma instalação nova e o banco local estiver vazio, execute
+`npm run local:admin:create` uma vez e informe os dados diretamente no
+prompt protegido. Se a conta já existir, inicie o site e entre com ela.
+
+```powershell
+npm run local:start
+```
+
+Abra [localhost:3000](http://localhost:3000) ou
+[localhost:3000/admin](http://localhost:3000/admin). Use `localhost` como
+origem do navegador, inclusive para login. `local:start` supervisiona
+uma instância e valida separadamente a identidade HTTP e do banco. Em
+caso de conflito de porta, use o diagnóstico antes de intervir.
+
+| Comando                                                                       | Uso                                                                       |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `npm run local:status`                                                        | Conferir instância, porta e serviços Docker locais                        |
+| `npm run local:verify`                                                        | Verificar banco, ledger e ADMIN local em leitura                          |
+| `npm run local:media:check`                                                   | Verificar armazenamento local de mídia                                    |
+| `npm run local:stop`                                                          | Encerrar a instância gerenciada preservando os volumes                    |
+| `npm run local:recover`                                                       | Recuperar controles obsoletos quando o diagnóstico confirmar que é seguro |
+| `npm run db:migrations:plan -- --ledger-state=absent`                         | Conferir o manifesto e simular o plano offline para um ledger ausente     |
+| `npm run lint` · `npm run typecheck` · `npm run build`                        | Validar a compilação e a qualidade estática                               |
+| `npm test` · `npm run test:integration:db` · `npm run test:integration:media` | Testar domínio e integrações com PostgreSQL e S3 descartáveis             |
+
+`.env.example` lista o contrato de configuração. Mantenha os valores
+privados na configuração local protegida ou no gerenciador de segredos
+do ambiente correspondente. `CATALOG_DATA_SOURCE` distingue `demo`,
+`persisted-local` e `persisted-railway`.
+
+### Vitrine demonstrativa separada
+
+```powershell
+npm run build:showcase
+npm run test:showcase
+npm run start:showcase
+```
+
+Abra [127.0.0.1:3016](http://127.0.0.1:3016). A demonstração usa dados
+fictícios, armazenamento do navegador próprio e saída isolada. O build
+da demo funciona sem PostgreSQL, S3 ou configuração privada.
+[Guia de publicação da demo](docs/publicacao-vitrine.md)
+
+## Segurança, qualidade e release
+
+- Validação e autorização no servidor, sessões e papéis por ambiente,
+  credenciais exclusivas e acesso ao banco pela rede privada. Prévia
+  local, armazenamento e contas permanecem isolados da Railway.
+- As rotas sensíveis verificam sessão, papel e propriedade ou origem
+  conforme a operação. Webhooks validam assinatura e registram eventos de
+  forma idempotente. Filas persistentes permitem retentativas e
+  conciliação.
+- Testes direcionados cobrem domínio, mídia privada, checkout, concorrência
+  em estoque e migrações. As suítes de integração rodam em serviços
+  descartáveis e usam fixtures e provedores simulados nos fluxos comerciais.
+- O CI executa lint, typecheck e build. Secret Scan e o hook do Gitleaks
+  verificam segredos. O deploy é manual por SHA validado, em janela
+  autorizada. No PR de consolidação, o Dependency Review aguarda a
+  habilitação do Dependency Graph.
+  [Diagnóstico](docs/homologacao-railway.md#etapa-1047--revisão-no-github)
+- Antes de SQL em produção, a operação gera backup custom protegido,
+  confere SHA-256, restaura em PostgreSQL descartável e faz dry-run
+  com identidade e ledger conferidos. Evidências e credenciais ficam
+  fora do repositório. Na Etapa 10.50, a cópia restaurada validou a aplicação
+  exclusiva da `0024` e a preservação das 24 entradas anteriores.
+  [Política de segurança](SECURITY.md) · [Checklist Railway](docs/homologacao-railway.md)
+
+```mermaid
+flowchart LR
+  commit["Branch isolada<br/>SHA aprovado"] --> checks["CI e Secret Scan"]
+  checks --> preflight["Backup restaurado<br/>Dry-run e identidade conferida"]
+  preflight --> window["Janela autorizada<br/>Escritas suspensas"]
+  window --> schema["Migração incremental<br/>Ledger compatível"]
+  schema --> release["Deploy manual da Web<br/>Arquivo do SHA"]
+  release --> smoke["HTTPS, catálogo, ADMIN<br/>e mídia validados"]
+  smoke --> reopen["Reabertura do ambiente"]
+```
+
+Após a transação da 0024, use uma Web compatível com o ledger de 25 entradas.
+Para voltar ao par anterior, valide o backup em destino separado, preserve o
+banco atual e o S3 e reconcilie as escritas posteriores ao backup antes de
+trocar a conexão.
+
+## Roadmap
+
+### Concluído
+
+- Vitrine pública, domínio HTTPS, autenticação ADMIN e catálogo persistido
+  em produção.
+- Banco, bucket privado, upload e processamento de mídia por ambiente.
+- Checkout e pedidos exercitados em ambiente isolado, com estoque
+  transacional e regras financeiras por versão.
+- Cotação do Melhor Envio Sandbox validada pelo servidor de homologação.
+- Publicação de peças só para vitrine, exportador Meta no ADMIN e SEO
+  dinâmico em produção. A migração 0023 completou o ledger de 24 entradas.
+- Logo opcional de artistas, Home dinâmica e descrições expansíveis em produção.
+  A migração 0024 completou o ledger de 25 entradas.
+- Search Console verificado e pedido de indexação da Home enviado.
+
+### Implementado e aguardando homologação
+
+- TikTok Shop implementado com ativação progressiva pendente.
+- Mercado Pago de teste, leitura do Instagram e notificações por
+  WhatsApp Business e Resend aguardam as respectivas validações externas.
 
 ### Pendente
 
-- revisão das páginas institucionais preliminares e confirmação dos dados do
-  fornecedor e dos canais, conforme o [checklist jurídico e comercial](docs/lancamento-legal.md);
-- as versões preliminares de trocas e entregas já incluem os textos da COLLAB.
-  Falta definir o e-mail de atendimento e a condição de troca por preferência.
-  O endereço de retirada e o WhatsApp de entregas ficam fora do pacote demonstrativo;
-- validação visual do upload local pela proprietária com um arquivo autorizado;
-- bucket privado de produção e inventário autorizado de fotografias;
-- primeiro administrador em ambiente remoto autorizado;
-- domínio remetente, SPF/DKIM e envio transacional real;
-- inventário autorizado de artistas, produtos e fotografias;
-- ativação futura do fluxo público de pedidos, que permanece desabilitado;
-- avaliações e histórico de compra real;
-- pagamentos, webhooks, validação profissional de taxas e tributos;
-- cotação e contratação real de frete;
-- deploy público e operação em produção.
+- Confirmar rótulos e composições da Botánē antes de incorporar as imagens
+  e as informações mantidas fora da vitrine pública.
+- Enviar o sitemap validado ao Google Search Console.
+- Concluir o Dependency Review e a revisão humana do
+  [PR #7](https://github.com/mariafferrazz/collab-lumiar/pull/7).
+  O merge para `main` depende de autorização.
+- Homologar a cotação pela interface, a renovação segura do OAuth do
+  Melhor Envio e os fluxos externos de pagamento, logística e pós-venda.
+- Homologar a importação do CSV Meta e vincular o catálogo único aos canais
+  quando a conta estiver habilitada.
+- Concluir a revisão fiscal, comercial e das políticas antes de abrir
+  checkout e cadastro público.
+  [Checklist jurídico e comercial](docs/lancamento-legal.md)
 
 ## Capturas demonstrativas
 
-As imagens abaixo são capturas reais da interface pública em modo demonstrativo,
-produzidas antes da integração do catálogo persistido. Elas preservam a
-identidade visual atual, mas não representam dados reais, operação comercial ou
-as telas administrativas mais recentes. Novas capturas do dashboard e do
-financeiro dependem de revisão da proprietária antes de serem versionadas.
+Capturas de portfólio da vitrine com dados demonstrativos, produzidas
+antes da integração do catálogo persistido.
 
 | Página inicial                                                                  | Catálogo                                                                                    |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -192,347 +448,18 @@ financeiro dependem de revisão da proprietária antes de serem versionadas.
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | ![Detalhes de produto demonstrativo](docs/portfolio/screenshots/produto-desktop.png) | ![Página de artistas](docs/portfolio/screenshots/artistas-desktop.png) | ![Página inicial em viewport mobile](docs/portfolio/screenshots/home-mobile.png) |
 
-## Tecnologias
+## Créditos e direitos de uso
 
-| Área           | Tecnologias                                                       |
-| -------------- | ----------------------------------------------------------------- |
-| Frontend       | Next.js 16, React 19, TypeScript, Tailwind CSS 4                  |
-| Servidor       | Server Components e módulos server-only do Next.js                |
-| Dados          | PostgreSQL 18, Drizzle ORM, Postgres.js                           |
-| Autenticação   | Better Auth 1.7, Resend, sessões e papéis CUSTOMER/ADMIN          |
-| Testes         | Node.js Test Runner, TSX, PostgreSQL e S3 descartáveis em Docker  |
-| Infraestrutura | Docker Desktop, Docker Compose e Railway                          |
-| Qualidade      | Biome, TypeScript estrito, GitHub Actions e npm audit             |
-| Segurança      | Gitleaks, pre-commit, variáveis privadas e controle de migrations |
+O trabalho inclui levantamento técnico, arquitetura, implementação frontend
+e backend, modelagem PostgreSQL, segurança, automação de testes, documentação
+e preparação de infraestrutura. Codex e outras ferramentas de IA apoiam a
+implementação, a revisão e a validação. As decisões de produto, arquitetura
+e aceite permanecem sob responsabilidade humana.
+[Materiais de portfólio](docs/portfolio/README.md)
 
-## Arquitetura
-
-```mermaid
-flowchart TB
-  browser["Navegador\n✅ Implementado"] --> next["Next.js App Router\n✅ Páginas e componentes"]
-  next --> server["Camada server-side\n✅ Ambiente e serviços privados"]
-  server --> instagram["Instagram API\n◐ Serviço preparado; autorização pendente"]
-  server --> drizzle["Drizzle ORM e Postgres.js\n✅ Schema e conexão preparados"]
-  drizzle --> postgres["PostgreSQL 18 local + Railway development\n✅ 0000–0002; 0003 somente local"]
-  server --> auth["Better Auth + Resend\n◐ Auth aplicado; envio real pendente"]
-  server --> finance["Precificação financeira\n✅ Motor, painel e auditoria administrativa"]
-  server --> media["Mídia privada S3 + Sharp\n✅ Local ativo; validação visual pendente"]
-  server -. futuro .-> payment["Mercado Pago\n○ Planejado"]
-  server -. futuro .-> shipping["Melhor Envio\n○ Planejado"]
-  tests["Testes locais + Docker\n✅ PostgreSQL 18 descartável"] --> server
-  tests --> drizzle
-```
-
-Legenda: ✅ implementado · ◐ preparado/parcial · ○ planejado.
-
-O navegador recebe apenas informações públicas. Credenciais e integrações
-privadas ficam em módulos server-only. A Railway possui ambientes separados de
-`development` e `production`; as migrations de catálogo, autenticação e
-precificação financeira foram aplicadas em development, cada uma com backup,
-preflight e autorização explícita.
-
-## Banco de dados
-
-O modelo foi desenhado para PostgreSQL com valores monetários em centavos,
-estoque não negativo, unidades físicas padronizadas e auditoria temporal.
-
-| Tabela                    | Responsabilidade                                    |
-| ------------------------- | --------------------------------------------------- |
-| `artists`                 | Perfil e estado dos artistas                        |
-| `categories`              | Taxonomia hierárquica do catálogo                   |
-| `products`                | Conteúdo, preço e publicação dos produtos           |
-| `product_categories`      | Associação N:N entre produtos e categorias          |
-| `product_variations`      | SKU, atributos, preço opcional e estoque            |
-| `product_images`          | Imagens, texto alternativo e ordenação              |
-| `shipping_profiles`       | Peso e dimensões de item e embalagem                |
-| `customer_addresses`      | Contrato futuro de endereços para autenticação      |
-| `financial_*`             | Políticas, encargos, custos, cenários e auditoria   |
-| `media_*`                 | Ativos privados, variantes, estado e checksums      |
-| `artist_images`           | Perfil/apresentação e texto alternativo             |
-| `product_media_links`     | Vínculo da galeria ao ativo processado              |
-| `fiscal_*`                | Configuração, documentos e eventos fiscais privados |
-| `product_fiscal_profiles` | Classificação opcional pendente de validação        |
-| `transactional_email_*`   | Fila idempotente e tentativas de e-mails comerciais |
-
-A migration inicial inclui PKs, FKs, checks, índices, funções e triggers para
-hierarquia de categorias, publicação consistente, estoque, imagens e logística.
-Ela foi validada em PostgreSQL 18 descartável e aplicada exclusivamente na
-Railway development. As migrations `0001_collab_auth` e
-`0002_collab_financial_pricing` também foram aplicadas pelo runner controlado.
-A `0002` passou antes por rotação preventiva da credencial, novo backup custom,
-restauração comparada e ensaio em clone PostgreSQL 18 descartável. Veja
-[a documentação de migrations](docs/database-migrations.md) e o [modelo
-financeiro](docs/financial-model.md).
-
-A `0003_collab_media_storage` é aditiva, passou por backup, restauração comparada
-e ensaio controlado no clone local descartável. Em 25 de novembro de 2026, foi
-aplicada uma única vez pelo runner protegido somente ao PostgreSQL local
-persistente; o backup pós-migration também foi restaurado e comparado. A
-migration permanece ausente dos bancos remotos. Consulte
-[armazenamento de imagens](docs/media-storage.md).
-
-A `0007_collab_fiscal` é aditiva e foi aplicada somente ao PostgreSQL local
-persistente pelo procedimento controlado. Ela não autoriza emissão, cálculo de
-tributos, certificado digital ou comunicação com autoridades fiscais.
-
-A `0008_collab_transactional_notifications` foi aplicada exclusivamente ao
-PostgreSQL local persistente pelo runner protegido, após backup restaurado e
-ensaio em clone descartável. O envio comercial real continua desabilitado.
-O processador usa `tsx` como dependência de produção, inclusive em instalações
-com `npm ci --omit=dev`. Consulte
-[e-mails transacionais](docs/transactional-notifications.md).
-
-## Integrações
-
-- **Instagram:** tipos, componente e serviço oficial server-only preparados;
-  depende da autorização da organizadora da conta.
-- **Better Auth + Resend:** autenticação, adaptador e templates de autenticação
-  preservados; notificações comerciais usam uma camada server-only separada e
-  uma outbox idempotente preparada. Cadastro público e envio real seguem
-  desabilitados até domínio, credenciais e segurança serem validados.
-- **Mercado Pago:** adaptador Checkout Pro, preferência, consulta e webhook
-  autenticado preparados; a migration `0005` foi aplicada somente ao PostgreSQL
-  local, enquanto o checkout público permanece desativado e nenhuma cobrança
-  real é executada.
-- **Melhor Envio:** cotação server-only preparada sobre os perfis logísticos;
-  credenciais e contratação real permanecem desativadas.
-- **TikTok Shop Brasil:** cliente server-only com assinatura da Open API,
-  autorização, webhooks e catálogo com vínculo de anúncios e prévia por SKU.
-  Em **Admin → Estoque → Estoque por canal**, o saldo físico, as reservas,
-  as alocações exclusivas ou por quantidade e o histórico são consultados no
-  PostgreSQL. O worker sincroniza alocações com `TIKTOK_SHOP_STOCK_SYNC_ENABLED=true`.
-  Os pedidos recebidos por webhook entram em **Admin → Pedidos** com o canal
-  TikTok Shop quando `TIKTOK_SHOP_ORDER_IMPORT_ENABLED=true`.
-  O detalhe do pedido TikTok acompanha pós-venda, reembolsos confirmados e
-  vistorias com `TIKTOK_SHOP_AFTER_SALES_ENABLED=true`.
-  O checkout do site usa Mercado Pago e cota pelo Melhor Envio. O pedido
-  TikTok usa pagamento do marketplace. O painel consulta pacotes, etiquetas
-  oficiais e rastreio e registra despachos pela API TikTok Shop. A logística
-  externa exige `TIKTOK_SHOP_LOGISTICS_ENABLED=true` e uma confirmação da
-  modalidade da loja em `TIKTOK_SHOP_LOGISTICS_CONFIRMATION`. O bloqueio segue
-  ativo até a confirmação da conta COLLAB.
-  Em **Admin → Financeiro → Financeiro TikTok Shop**, a flag
-  `TIKTOK_SHOP_FINANCE_ENABLED=true` permite importar extratos em reais e
-  registrar a apuração manual por pedido, mediante aprovação fiscal.
-  A reconciliação periódica usa `TIKTOK_SHOP_RECONCILIATION_ENABLED=true`
-  e o worker `npm run notifications:process -- --tiktok-shop --watch`.
-  Em **Admin → TikTok Shop**, acompanhe a conexão, gerencie anúncios e
-  solicite reconciliação pela fila. Pedidos e financeiro têm filtros de canal,
-  e **Estoque** mostra os saldos do site e do TikTok por SKU.
-  Os avisos administrativos do TikTok reutilizam os e-mails da COLLAB.
-  Com a migração `0021` aplicada e o Resend configurado, o worker
-  `npm run notifications:process -- --tiktok-shop --watch --send` processa
-  tanto os eventos do marketplace quanto a fila de envio. Assine
-  `UPCOMING_AUTHORIZATION_EXPIRATION` no Partner Center para receber os
-  avisos de vencimento da autorização.
-  [Configuração e progresso](docs/progresso-tiktok-shop.md) ·
-  [Plano de ativação na Railway](docs/progresso-tiktok-shop.md#plano-de-ativação-progressiva-na-railway).
-
-## Organização principal
-
-```text
-src/
-├── app/                    # rotas públicas do App Router
-├── components/             # componentes públicos e administrativos
-├── data/                   # catálogo demonstrativo
-├── db/
-│   ├── schema/             # schema Drizzle por domínio
-│   └── validation/         # regras de domínio testáveis
-├── lib/server/             # banco, autenticação, catálogo e integrações privadas
-└── types/                  # contratos TypeScript
-drizzle/                    # SQL versionado e manifesto SHA-256
-scripts/                    # checks, planos e runners de migration
-tests/                      # testes locais e integração PostgreSQL
-docs/
-├── database-migrations.md  # estratégia segura de migrations
-├── authentication.md       # Better Auth e e-mail transacional
-├── admin-dashboard.md      # rotas, segurança e limites do painel
-├── financial-model.md      # regras, arredondamentos e limites financeiros
-├── local-admin-preview.md  # guia iniciante do painel administrativo local
-├── public-catalog-integration.md # contratos públicos do catálogo
-├── performance-audit.md    # medições e limites da auditoria local
-├── media-storage.md        # upload, processamento, S3 e publicação segura
-├── local-database-reconciliation.md # recuperação segura local
-└── portfolio/              # materiais de GitHub e LinkedIn
-```
-
-## Qualidade e segurança
-
-- TypeScript estrito e lint/format com Biome;
-- testes locais de domínio, schema, manifesto e proteções de ambiente;
-- suíte real em PostgreSQL 18 descartável, com rollback e concorrência;
-- migration transacional com advisory lock, checksum e proteção contra
-  reaplicação;
-- `.env.local`, chaves, dumps, evidências e relatórios sensíveis ignorados;
-- Gitleaks no hook pre-commit e em GitHub Actions com histórico completo;
-- dependências auditadas com `npm audit`;
-- nenhum workflow executa deploy ou altera infraestrutura.
-
-Consulte [SECURITY.md](SECURITY.md) para reporte responsável e resposta a
-possíveis vazamentos.
-
-## Execução local
-
-### Requisitos
-
-- Node.js 20.19 ou superior;
-- npm;
-- Docker Desktop para PostgreSQL/S3 locais e suítes descartáveis de integração.
-
-```powershell
-npm ci
-npm run local:setup
-npm run local:start
-```
-
-O fluxo cria a configuração privada fora do Git, inicia PostgreSQL e S3 local
-identificados somente em loopback e abre o Next.js em `127.0.0.1`. A aplicação deve ser
-acessada exatamente em `http://localhost:3000`. O primeiro `ADMIN` local é
-provisionado separadamente e apenas uma vez; consulte o guia antes de executar
-qualquer comando administrativo.
-
-`local:start` supervisiona uma única instância, valida a identidade HTTP e do
-banco antes do pré-aquecimento e recusa conflitos sem encerrar processos
-desconhecidos. `local:stop` encerra graciosamente essa instância e o Compose da
-COLLAB, preservando dados e sessões. Build e typecheck usam saídas isoladas do
-`.next` de desenvolvimento. Consulte o
-[guia da pré-visualização local](docs/local-admin-preview.md) para diagnóstico e
-recuperação controlada.
-
-### Variáveis de ambiente
-
-`.env.example` contém somente o contrato vazio. Valores reais devem permanecer
-em `.env.local` durante o desenvolvimento ou no gerenciador seguro da plataforma
-de hospedagem.
-
-No painel ADMIN, **Segurança** abre `/admin/seguranca` para alterar a senha da
-conta autenticada. Consulte [as regras e os testes](docs/authentication.md).
-
-Banco, Better Auth, e-mail, Mercado Pago, Melhor Envio e Instagram são
-exclusivamente server-side. Nenhuma credencial de autenticação utiliza o prefixo
-`NEXT_PUBLIC_`.
-
-`CATALOG_DATA_SOURCE` aceita `demo`, `persisted-local` ou `persisted-railway`.
-`local:start` usa `persisted-local` e valida o banco em `127.0.0.1:55432`.
-O modo Railway usa o `DATABASE_URL` privado em runtime e exige o marcador e o
-manifesto do PostgreSQL aprovado. Consulte o
-[registro da TTS 21.1](docs/progresso-tiktok-shop.md#tts-211--catálogo-persistido-na-railway).
-
-### Scripts
-
-| Comando                          | Finalidade                                         |
-| -------------------------------- | -------------------------------------------------- |
-| `npm run dev`                    | inicia só o Next.js; exige ambiente configurado    |
-| `npm run lint`                   | valida estilo e problemas estáticos                |
-| `npm run typecheck`              | verifica tipos em saída isolada do servidor        |
-| `npm test`                       | executa os testes locais                           |
-| `npm run build`                  | produz build isolado do `.next` de desenvolvimento |
-| `npm run test:integration:db`    | cria PostgreSQL 18 descartável e testa migrations  |
-| `npm run test:integration:media` | testa S3 descartável e persistência após restart   |
-| `npm run db:check`               | executa somente `SELECT 1` pelo túnel development  |
-| `npm run db:migrations:check`    | confere manifesto e checksums sem conectar         |
-| `npm run db:migrations:plan`     | simula offline o plano da migration                |
-| `npm run db:migrate:homologacao -- --dry-run` | confere o PostgreSQL privado, o ledger e as pendências de homologação |
-| `npm run local:setup`            | prepara PostgreSQL 18 persistente e migrations     |
-| `npm run local:admin:create`     | provisiona uma única conta ADMIN local             |
-| `npm run local:start`            | inicia ou reconhece a única instância gerenciada   |
-| `npm run local:stop`             | encerra site e banco local; preserva os volumes    |
-| `npm run local:status`           | identifica site, processo, porta e Compose         |
-| `npm run local:recover`          | arquiva controles obsoletos somente quando seguro  |
-| `npm run local:verify`           | audita banco, ledger e ADMIN somente em leitura    |
-
-Os comandos de aplicação de migration possuem proteções adicionais e não fazem
-parte da rotina normal de desenvolvimento.
-
-A integração PostgreSQL exercita o ciclo comercial com clientes e provedores
-simulados. Para incluir o navegador, use o mesmo `COLLAB_NEXT_DIST_DIR` de um
-build isolado em modo `demo` e informe o executável local do Edge ou Chromium
-em `COLLAB_E2E_BROWSER` antes de executar `npm run test:integration:db`.
-
-> A divergência local da `0002` foi recuperada em um volume novo. O volume
-> original permanece preservado e não deve receber edição de ledger. Consulte o
-> [registro da reconciliação local](docs/local-database-reconciliation.md).
-
-### Vitrine demonstrativa isolada (Etapa 2.16.4)
-
-Com Node.js 24 e as dependências do repositório instaladas pelo lockfile:
-
-```powershell
-npm run build:showcase
-npm run test:showcase
-npm run start:showcase
-```
-
-Abra <http://127.0.0.1:3016>. Confira o aviso de demonstração, a busca e os
-filtros do catálogo, os produtos, os artistas, as categorias e as políticas.
-Na Home e em Artistas, toda a área de cada card de artista abre seu perfil.
-Adicione uma peça aos favoritos e ao carrinho, altere a quantidade e recarregue
-a página para conferir a persistência no navegador. Preços e estoque vêm das
-fixtures. A vitrine tem chaves de armazenamento próprias e exibe `noindex`.
-
-O build reúne apenas as rotas e os componentes públicos previstos em
-`.collab-showcase/`, com fontes de dados demonstrativas. Ele não usa `.env.local`
-nem precisa de PostgreSQL, S3 ou credenciais, e o único endpoint da aplicação
-revalida o carrinho e os favoritos sem persistência no servidor. O teste abre
-um servidor temporário em loopback. A vitrine usa o runtime do Next.js para
-busca e validação do carrinho. O build imprime a pasta isolada de publicação
-`.collab-showcase/release-*`. O roteiro para enviar essa pasta está no
-[guia de publicação manual da vitrine](docs/publicacao-vitrine.md).
-
-**Antes da publicação:** aprovar o host, a janela e o custo, definir HTTPS e
-o acesso dos revisores, publicar manualmente apenas a vitrine isolada e
-repetir os testes de navegação e das rotas ausentes. O painel e as integrações
-continuam no aplicativo completo, cuja homologação segue o plano separado
-em [Homologação da COLLAB](docs/homologacao-railway.md).
-
-## Roadmap
-
-- [x] Identidade visual e páginas públicas responsivas
-- [x] Catálogo e artistas demonstrativos
-- [x] Schema PostgreSQL, migration versionada e testes Docker
-- [x] Preparação segura da API oficial do Instagram
-- [x] Persistência, gestão local e integração segura do catálogo à vitrine
-- [x] Painel administrativo local protegido e CRUD do catálogo
-- [x] Motor e painel local de precificação com auditoria financeira
-- [x] Pré-visualização administrativa persistente e isolada da Railway
-- [x] Aplicar a migration financeira controlada em development
-- [ ] Validar profissionalmente taxas e tributos antes da operação comercial
-- [x] Armazenamento privado local e processamento seguro de imagens
-- [x] Aplicar `0003` com backup e validar o S3Mock privado local
-- [ ] Configurar bucket privado remoto somente após autorização específica
-- [ ] Primeiro ADMIN remoto autorizado
-- [x] Fundação local da autenticação de clientes com Better Auth
-- [x] Migration de autenticação aplicada no development
-- [ ] Domínio Resend validado e e-mail testado no development
-- [x] Carrinho e favoritos locais com revalidação pública
-- [x] Pedidos e checkout preparados localmente, com ativação pública pendente
-- [x] Mercado Pago e webhooks autenticados preparados, sem cobranças habilitadas
-- [ ] Melhor Envio e fluxo logístico
-- [ ] Autorização do Instagram e deploy público
-
-## Créditos e processo de desenvolvimento
-
-O trabalho inclui levantamento técnico, arquitetura, implementação frontend e
-backend, modelagem PostgreSQL, segurança, automação de testes, documentação e
-preparação de infraestrutura. Codex e outras ferramentas de IA são utilizadas
-como apoio à implementação, revisão e validação; as decisões de produto,
-arquitetura e aceite permanecem sob responsabilidade humana.
-
-Materiais adicionais para apresentação estão em
-[docs/portfolio](docs/portfolio/README.md).
-
-## Direitos de uso
-
-Este repositório não possui licença open source permissiva. A disponibilização
-do código para fins de portfólio não concede autorização para reutilizar a marca
-**COLLAB LUMIAR**, o logotipo, a identidade visual, fotografias, textos de
-artistas ou demais ativos comerciais.
-
-O uso público atual foi autorizado para fins de portfólio. Novas fotografias,
-textos de artistas e itens do inventário deverão passar por uma nova revisão de
-direitos antes de serem incluídos ou usados comercialmente.
-
-As mídias reais mais recentes ficam no ambiente local até a revisão de direitos.
-O repositório usa a capa já autorizada quando o vídeo local não está disponível.
-Para exibir o contato público de entrega, configure `DELIVERY_PICKUP_ADDRESS` e
-`DELIVERY_WHATSAPP_NUMBER` no ambiente privado.
+Este repositório é disponibilizado para fins de portfólio com direitos
+reservados. A disponibilização do código não concede autorização
+para reutilizar a marca **COLLAB LUMIAR**, seu logotipo, a identidade
+visual, fotografias, textos de artistas ou demais ativos comerciais.
+Novas fotografias, textos e itens do inventário dependem de revisão de
+direitos antes de inclusão ou uso comercial.

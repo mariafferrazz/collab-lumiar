@@ -147,12 +147,11 @@ export function ProductForm({
           />
         </div>
         <AdminTextField
-          defaultValue={formatPriceInput(values?.priceInCents ?? 0)}
-          hint="Valor provisório para o rascunho. Uma precificação validada substituirá este valor no catálogo."
+          defaultValue={formatPriceInput(values?.priceInCents || null)}
+          hint="Opcional para a vitrine. A venda exige uma precificação validada."
           inputMode="decimal"
-          label="Preço provisório em reais *"
+          label="Preço provisório em reais"
           name="price"
-          required
         />
       </section>
 

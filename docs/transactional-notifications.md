@@ -120,6 +120,12 @@ autorizado.
 
 ## Preparação futura do domínio
 
+Em homologação, com todas as filas desabilitadas, o Worker encerra antes de
+conectar ao banco. Use o processo contínuo com `--watch` depois de aprovar ao
+menos uma fila. O modo `--send` exige autorização e um único serviço remetente.
+O loop espera 60 segundos entre ciclos, aceita SIGINT/SIGTERM e fecha o pool
+após concluir a tarefa em curso. [Comandos e variáveis](homologacao-railway.md#web-e-worker)
+
 Quando a proprietária tiver o domínio oficial e autorizar a ativação:
 
 1. escolher um domínio ou subdomínio de envio que pertença à loja;

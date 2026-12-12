@@ -26,6 +26,7 @@ export type PublicArtist = {
   image: PublicCatalogImage;
   brandLogo?: PublicCatalogImage;
   instagramUrl: string | null;
+  brandInstagramUrl?: string;
   productCount: number;
 };
 
@@ -49,6 +50,8 @@ export type PublicProductSummary = {
 export type PublicProductVariation = {
   id: string;
   label: string;
+  optionName?: string;
+  image?: PublicCatalogImage;
   color: string | null;
   size: string | null;
   availableQuantity: number;

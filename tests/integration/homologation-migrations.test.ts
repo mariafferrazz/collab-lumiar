@@ -18,7 +18,9 @@ import { loadVerifiedMigrations } from "../../scripts/lib/migration-manifest.mjs
 import { assertIsolatedTestTarget } from "../../scripts/lib/migration-runner";
 
 const marker = "COLLAB_RAILWAY_HOMOLOGACAO_TTS240";
-const lastMigration = "0022_collab_site_pricing_v3";
+const pricingMigration = "0022_collab_site_pricing_v3";
+const storefrontMigration = "0023_collab_storefront_publication";
+const artistLogoMigration = "0024_collab_artist_logo";
 const cloneName = "collab_test_homologation_restore";
 const digest = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -142,10 +144,10 @@ test("runner de homologação com PostgreSQL 18 descartável", async (t) => {
 
     await database`COMMENT ON DATABASE collab_test_catalog IS 'COLLAB_RAILWAY_HOMOLOGACAO_TTS240'`;
     await t.test(
-      "dry-run lista 23 pendências, não cria ledger e rejeita schema sem histórico",
+      "dry-run lista 25 pendências, não cria ledger e rejeita schema sem histórico",
       async () => {
         const plan = await runHomologationMigrations(base);
-        assert.equal(plan.pending.length, 23);
+        assert.equal(plan.pending.length, 25);
         assert.equal(plan.applied.length, 0);
         await assert.rejects(
           runHomologationMigrations({
@@ -177,9 +179,12 @@ test("runner de homologação com PostgreSQL 18 descartável", async (t) => {
     );
 
     const migrations = await loadVerifiedMigrations(path.resolve("drizzle"));
-    assert.equal(migrations.at(-1)?.id, lastMigration);
+    assert.deepEqual(
+      migrations.slice(-3).map(({ id }) => id),
+      [pricingMigration, storefrontMigration, artistLogoMigration],
+    );
     await database.begin((tx) =>
-      executeVerifiedMigrations(tx, migrations.slice(0, -1), {
+      executeVerifiedMigrations(tx, migrations.slice(0, -3), {
         raise: (code, message) => {
           throw new Error(`${code}: ${message}`);
         },
@@ -226,7 +231,11 @@ test("runner de homologação com PostgreSQL 18 descartável", async (t) => {
     );
 
     const plan = await runHomologationMigrations(base);
-    assert.deepEqual(plan.pending, [lastMigration]);
+    assert.deepEqual(plan.pending, [
+      pricingMigration,
+      storefrontMigration,
+      artistLogoMigration,
+    ]);
     const createdAt = new Date().toISOString();
     const dump = pgTool([
       "pg_dump",
@@ -343,14 +352,20 @@ test("runner de homologação com PostgreSQL 18 descartável", async (t) => {
     );
 
     await t.test(
-      "aplica somente a 0022 e reexecuta sem reescrever o ledger nem o pedido",
+      "aplica as pendentes 0022 a 0024 e reexecuta sem reescrever o ledger nem o pedido",
       async () => {
         const report = await runHomologationMigrations(apply);
-        assert.deepEqual(report.applied, [lastMigration]);
+        assert.deepEqual(report.applied, [
+          pricingMigration,
+          storefrontMigration,
+          artistLogoMigration,
+        ]);
         assert.equal(report.skipped.length, 22);
         const finalLedger = await ledger(database);
-        assert.equal(finalLedger.length, 23);
-        assert.deepEqual(finalLedger.slice(0, -1), [...originalLedger]);
+        assert.equal(finalLedger.length, 25);
+        assert.deepEqual(finalLedger.slice(0, originalLedger.length), [
+          ...originalLedger,
+        ]);
         assert.deepEqual(await historicalOrder(database), history);
         const preload = `
           import dns from "node:dns";
@@ -389,7 +404,7 @@ test("runner de homologação com PostgreSQL 18 descartável", async (t) => {
             },
           },
         );
-        assert.match(replay, /23 já registrada\(s\); 0 aplicada\(s\)/u);
+        assert.match(replay, /25 já registrada\(s\); 0 aplicada\(s\)/u);
         assert.match(replay, /Pendentes: nenhuma/u);
         assert.deepEqual(await ledger(database), finalLedger);
       },

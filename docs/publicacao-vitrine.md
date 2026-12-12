@@ -1,5 +1,11 @@
 # Publicação manual da vitrine COLLAB Lumiar
 
+O procedimento de publicação abaixo é o registro histórico da vitrine
+temporária no antigo ambiente `staging`. A próxima janela publica o e-commerce
+no serviço existente `collab-web` em `homologacao`, conforme o
+[roteiro do release](homologacao-railway.md#sequência-operacional-autorizável).
+O build local da vitrine segue disponível.
+
 ## Preparar o pacote local
 
 Use Node.js 24 e as dependências do lockfile do repositório.
@@ -16,7 +22,7 @@ antes da publicação. Registre a revisão, a pasta exata e o inventário confer
 para identificar o material aprovado. O build local, o repositório completo e
 os arquivos de ambiente ficam fora do envio.
 
-## Publicar após autorização
+## Registro da publicação demonstrativa temporária
 
 1. Combine a janela de revisão, o teto autorizado e quem encerra o serviço.
    Com a sessão já autenticada e autorizada, confira o projeto `collab` e o
@@ -37,7 +43,7 @@ os arquivos de ambiente ficam fora do envio.
    usa --no-gitignore limitado à raiz da release. Publique por envio local
    da CLI, sem conectar um repositório ou habilitar autodeploy:
 
-   ```powershell
+   ```text
    railway up $PastaRelease --path-as-root --no-gitignore --project $ProjetoId --environment staging --service $ServicoId
    ```
 
@@ -52,7 +58,7 @@ os arquivos de ambiente ficam fora do envio.
    Verifique o carrinho pelo HTTPS para confirmar que o proxy preserva a
    origem apresentada pelo navegador.
 
-## Encerrar a revisão e conferir consumo
+## Registro do encerramento e da estimativa de consumo
 
 Mediante autorização, encerre a execução e remova o serviço dedicado e seu
 domínio. Confira o ambiente `staging` e a cobrança após a janela para detectar

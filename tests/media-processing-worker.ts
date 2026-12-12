@@ -4,7 +4,11 @@ import { describe, it } from "node:test";
 import sharp from "sharp";
 
 import { MEDIA_MAX_FILE_BYTES, MediaOperationError } from "@/lib/media/types";
-import { validateAndProcessMedia } from "@/lib/server/media/processing";
+import {
+  createCatalogJpeg,
+  validateAndProcessMedia,
+} from "@/lib/server/media/processing";
+import { assertMediaStorageReady } from "@/lib/server/media/storage";
 
 const productTarget = {
   type: "product" as const,
@@ -24,6 +28,23 @@ async function fixture(format: "jpeg" | "png" | "webp") {
 }
 
 describe("processamento seguro de mídia", () => {
+  it("recusa S3 remoto inseguro antes de enviar uma requisição", async () => {
+    const original = process.env;
+    process.env = {
+      ...original,
+      MEDIA_STORAGE_MODE: "railway-s3",
+      MEDIA_S3_FORCE_PATH_STYLE: "false",
+      MEDIA_S3_ENDPOINT: "http://bucket.example.invalid",
+    };
+    try {
+      await assert.rejects(assertMediaStorageReady(), {
+        code: "STORAGE_TARGET_REJECTED",
+      });
+    } finally {
+      process.env = original;
+    }
+  });
+
   for (const format of ["jpeg", "png", "webp"] as const) {
     it(`aceita ${format}, remove metadados e gera variantes`, async () => {
       const bytes = await fixture(format);
@@ -60,6 +81,24 @@ describe("processamento seguro de mídia", () => {
     });
     const metadata = await sharp(result.variants[0]?.bytes).metadata();
     assert.equal(metadata.hasAlpha, true);
+  });
+
+  it("gera a logo com transparência e uma miniatura administrativa", async () => {
+    const result = await validateAndProcessMedia({
+      bytes: await fixture("png"),
+      fileName: "logo.png",
+      declaredContentType: "image/png",
+      target: { type: "artist", id: productTarget.id, role: "logo" },
+    });
+    assert.deepEqual(
+      result.variants.map(({ kind }) => kind),
+      ["admin_thumbnail", "artist_logo"],
+    );
+    const logo = result.variants.find(({ kind }) => kind === "artist_logo");
+    assert.ok(logo);
+    const metadata = await sharp(logo.bytes).metadata();
+    assert.equal(metadata.hasAlpha, true);
+    assert.equal(metadata.exif, undefined);
   });
 
   it("recusa extensão proibida mesmo quando o conteúdo é imagem", async () => {
@@ -143,4 +182,19 @@ describe("processamento seguro de mídia", () => {
         error.code === "INVALID_DIMENSIONS",
     );
   });
+});
+
+it("o JPEG comercial reaproveita a variante WebP e preserva as dimensões", async () => {
+  const input = await sharp({
+    create: { width: 650, height: 600, channels: 4, background: "#12345680" },
+  })
+    .webp()
+    .toBuffer();
+  const jpeg = await createCatalogJpeg(input);
+  const meta = await sharp(jpeg).metadata();
+  assert.equal(meta.format, "jpeg");
+  assert.equal(meta.width, 650);
+  assert.equal(meta.height, 600);
+  assert.equal(meta.hasAlpha, false);
+  assert.ok(jpeg.byteLength < 8_000_000);
 });

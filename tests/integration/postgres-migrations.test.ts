@@ -366,6 +366,8 @@ test(
           "0020_collab_tiktok_shop_reconciliation",
           "0021_collab_tiktok_shop_notifications",
           "0022_collab_site_pricing_v3",
+          "0023_collab_storefront_publication",
+          "0024_collab_artist_logo",
         ]);
         assert.deepEqual(firstRun.skipped, []);
         assert.deepEqual(secondRun.applied, []);
@@ -393,6 +395,8 @@ test(
           "0020_collab_tiktok_shop_reconciliation",
           "0021_collab_tiktok_shop_notifications",
           "0022_collab_site_pricing_v3",
+          "0023_collab_storefront_publication",
+          "0024_collab_artist_logo",
         ]);
         assert.equal(firstRun.ledgerTable, "collab_schema_migrations");
         t.diagnostic(`PostgreSQL isolado: ${firstRun.serverVersion}`);
@@ -2927,12 +2931,13 @@ test(
             SET specific_price_in_cents = 25000
             WHERE id = ${variation.id}
           `;
-          await assert.rejects(
-            setProductPublicationStatus(database, product.id, "published"),
-            (error) =>
-              error instanceof AdminOperationError &&
-              error.code === "INVALID_INPUT",
+          await setProductPublicationStatus(database, product.id, "published");
+          const unpricedVariationProduct = await getPersistedProductListingBySlug(
+            database,
+            product.slug,
           );
+          assert.equal(unpricedVariationProduct?.id, product.id);
+          assert.equal(unpricedVariationProduct.variations.length, 0);
           await sql`
             UPDATE product_variations
             SET specific_price_in_cents = NULL
@@ -3332,6 +3337,21 @@ test(
             productImageId: image.id,
             actorUserId: adminId,
           });
+          await upsertShippingProfile(database, {
+            productId: product.id,
+            variationId: null,
+            itemWeightGrams: 500,
+            itemHeightCm: 12,
+            itemWidthCm: 12,
+            itemLengthCm: 12,
+            packageWeightGrams: 650,
+            packageHeightCm: 16,
+            packageWidthCm: 16,
+            packageLengthCm: 16,
+            isFragile: false,
+            shipsSeparately: false,
+            unitsPerPackage: 1,
+          });
           const policy = await createFinancialPolicy(
             database,
             {
@@ -3418,7 +3438,9 @@ test(
           `;
           await sql`UPDATE products SET price_in_cents = 14000 WHERE id = ${product.id}`;
           await setProductPublicationStatus(database, product.id, "published");
-          assert.equal(await getPersistedProductListingBySlug(database, product.slug), null);
+          const unpricedListing = await getPersistedProductListingBySlug(database, product.slug);
+          assert.equal(unpricedListing?.id, product.id);
+          assert.equal(unpricedListing.priceInCents, null);
           const request = {
             addressId,
             idempotencyKey: randomUUID(),

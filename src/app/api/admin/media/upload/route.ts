@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { isUuid } from "@/lib/admin/validation";
 import {
+  isArtistImageRole,
   MEDIA_MAX_FILE_BYTES,
   MediaOperationError,
   type MediaTarget,
@@ -35,7 +36,7 @@ function readTarget(request: Request): MediaTarget {
   if (type === "product") return { type, id };
   if (type === "artist") {
     const role = requiredHeader(request, "x-artist-image-role");
-    if (role !== "profile" && role !== "presentation") {
+    if (!isArtistImageRole(role)) {
       throw new MediaOperationError(
         "INVALID_ROLE",
         "Função da imagem inválida.",

@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useCommerce } from "@/components/commerce/commerce-provider";
 import { FavoriteButton } from "@/components/commerce/product-commerce-actions";
+import { useProductVariationSelection } from "@/components/product/product-variation-selection";
 import { ShippingQuoteCalculator } from "@/components/shipping/shipping-quote-calculator";
 import { formatPrice } from "@/lib/format";
 import type { PublicProductVariation } from "@/types/public-catalog";
@@ -11,16 +12,19 @@ type ProductPurchaseControlsProps = {
   productId: string;
   productName: string;
   variations: PublicProductVariation[];
+  storefrontOnly?: boolean;
 };
 
 export function ProductPurchaseControls({
   productId,
   productName,
   variations,
+  storefrontOnly = false,
 }: ProductPurchaseControlsProps) {
   const defaultVariation =
     variations.find((variation) => variation.isDefault) ?? variations[0];
-  const [variationId, setVariationId] = useState(defaultVariation?.id ?? "");
+  const { id: variationId, select: setVariationId } =
+    useProductVariationSelection();
   const [quantity, setQuantity] = useState(1);
   const [message, setMessage] = useState("");
   const busy = useRef(false);
@@ -32,6 +36,7 @@ export function ProductPurchaseControls({
   const unitPrice = variation?.priceInCents ?? null;
   const available = variation?.availableQuantity ?? 0;
   const canAdd =
+    !storefrontOnly &&
     hydrated &&
     Boolean(variation) &&
     available > 0 &&
@@ -53,32 +58,46 @@ export function ProductPurchaseControls({
     }, 250);
   };
 
+  const optionName = defaultVariation?.optionName;
+  const variationLabel =
+    optionName && variations.every((option) => option.optionName === optionName)
+      ? optionName
+      : "Variação";
+  const variationSelect = (
+    <label className="grid gap-2 text-sm font-bold text-ink">
+      {variationLabel}
+      <select
+        value={variationId}
+        onChange={(event) => {
+          setVariationId(event.target.value);
+          setQuantity(1);
+          setMessage("");
+        }}
+        disabled={!variations.length}
+        className="h-12 rounded-xl border border-ink/15 bg-paper px-3 font-normal text-ink disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {variations.length ? (
+          variations.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+              {storefrontOnly ? "" : ` · ${option.availableQuantity} un.`}
+            </option>
+          ))
+        ) : (
+          <option>Nenhuma variação disponível</option>
+        )}
+      </select>
+    </label>
+  );
+
+  if (storefrontOnly) {
+    return <div className="mt-6">{variationSelect}</div>;
+  }
+
   return (
     <div id="comprar" className="mt-8 scroll-mt-28">
       <div className="grid gap-5 border-y border-ink/15 py-7 sm:grid-cols-2">
-        <label className="grid gap-2 text-sm font-bold text-ink">
-          Variação
-          <select
-            value={variationId}
-            onChange={(event) => {
-              setVariationId(event.target.value);
-              setQuantity(1);
-              setMessage("");
-            }}
-            disabled={!variations.length}
-            className="h-12 rounded-xl border border-ink/15 bg-paper px-3 font-normal text-ink disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {variations.length ? (
-              variations.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label} · {option.availableQuantity} un.
-                </option>
-              ))
-            ) : (
-              <option>Nenhuma variação disponível</option>
-            )}
-          </select>
-        </label>
+        {variationSelect}
         <label className="grid gap-2 text-sm font-bold text-ink">
           Quantidade
           <input

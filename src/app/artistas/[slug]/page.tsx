@@ -6,8 +6,10 @@ import { Suspense } from "react";
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { HeroVideo } from "@/components/layout/hero-video";
 import { ProductGrid } from "@/components/product/product-grid";
+import { ExpandableContent } from "@/components/ui/expandable-content";
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/icons";
 import { artists as demoArtists } from "@/data/catalog";
+import { catalogSeoPath, noIndex, publicPageMetadata } from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 
 type ArtistPageProps = {
@@ -23,8 +25,13 @@ export async function generateMetadata({
 }: ArtistPageProps): Promise<Metadata> {
   const { slug } = await params;
   const artist = await publicCatalog.artistBySegment(slug);
-  if (!artist) return { title: "Artista não encontrado" };
-  return { title: artist.name, description: artist.biography.slice(0, 160) };
+  if (!artist) return { title: "Artista não encontrado", robots: noIndex };
+  return publicPageMetadata({
+    path: catalogSeoPath("artistas", artist.pathSegment),
+    title: artist.name,
+    description: artist.biography.slice(0, 160),
+    image: artist.image,
+  });
 }
 
 export default function ArtistProfilePage({ params }: ArtistPageProps) {
@@ -53,6 +60,15 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
   const artist = await publicCatalog.artistBySegment(slug);
   if (!artist) notFound();
   const products = await publicCatalog.listProducts(artist.id);
+  const instagramLinks = [
+    {
+      href: artist.instagramUrl,
+      label: artist.brandInstagramUrl
+        ? "Instagram da artista"
+        : "Instagram profissional",
+    },
+    { href: artist.brandInstagramUrl, label: "Instagram da marca" },
+  ].filter((link) => link.href);
 
   return (
     <main id="conteudo">
@@ -68,7 +84,14 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
         </nav>
 
         <section className="mt-7 grid overflow-hidden rounded-[2rem] border border-brand/12 bg-surface lg:grid-cols-[0.9fr_1.1fr]">
-          <div className="relative min-h-[32rem] lg:min-h-[45rem]">
+          <div
+            id="artist-profile-media"
+            className={
+              artist.presentationVideo
+                ? "relative min-h-[32rem] lg:min-h-[45rem] lg:self-start"
+                : "relative grid aspect-[4/5] max-h-[36rem] bg-sand p-4 sm:p-6 lg:max-h-[45rem] lg:min-h-[32rem] lg:self-start lg:p-8"
+            }
+          >
             {artist.presentationVideo ? (
               <HeroVideo
                 {...artist.presentationVideo}
@@ -76,11 +99,14 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
                 objectPosition="center 30%"
               />
             ) : (
-              <CatalogImage
-                image={artist.image}
-                eager
-                sizes="(max-width: 1024px) 92vw, 44vw"
-              />
+              <div className="relative">
+                <CatalogImage
+                  className="object-contain"
+                  image={{ ...artist.image, position: "center" }}
+                  eager
+                  sizes="(max-width: 1024px) 92vw, 44vw"
+                />
+              </div>
             )}
             <span
               className={`pointer-events-none absolute left-4 rounded-full bg-brand px-4 py-2 text-[0.65rem] font-bold uppercase tracking-[0.13em] text-cream ${artist.presentationVideo ? "top-4" : "bottom-4"}`}
@@ -89,7 +115,7 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
             </span>
           </div>
 
-          <div className="flex flex-col justify-center p-7 sm:p-12 lg:p-16">
+          <div className="flex min-w-0 flex-col justify-center p-7 sm:p-12 lg:p-16">
             <p className="eyebrow">Artista COLLAB</p>
             <h1 className="mt-4 font-display text-6xl leading-[0.87] tracking-[-0.055em] text-ink sm:text-8xl">
               {artist.name}
@@ -99,25 +125,32 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
                 {artist.brandName}
               </p>
             )}
-            <div className="mt-8 space-y-5 whitespace-pre-line text-xl leading-9 text-ink/75">
-              {artist.biography
-                .split(/\r?\n(?:[ \t]*\r?\n)+/u)
-                .map((paragraph, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: Parágrafos estáticos na ordem da biografia.
-                  <p key={index}>{paragraph}</p>
+            {instagramLinks.length ? (
+              <div className="mt-8 flex flex-wrap gap-3">
+                {instagramLinks.map(({ href, label }) => (
+                  <a
+                    className="inline-flex w-fit items-center gap-2 rounded-full border border-ink/15 px-4 py-2 text-xs font-bold text-ink/70 hover:border-brand hover:text-brand"
+                    href={href ?? undefined}
+                    key={label}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <InstagramIcon className="size-4" />
+                    {label}
+                  </a>
                 ))}
-            </div>
-            {artist.instagramUrl ? (
-              <a
-                className="mt-8 inline-flex w-fit items-center gap-2 rounded-full border border-ink/15 px-4 py-2 text-xs font-bold text-ink/70 hover:border-brand hover:text-brand"
-                href={artist.instagramUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <InstagramIcon className="size-4" />
-                Instagram profissional
-              </a>
+              </div>
             ) : null}
+            <ExpandableContent className="mt-8" mediaId="artist-profile-media">
+              <div className="space-y-5 whitespace-pre-line text-xl leading-9 text-ink/75">
+                {artist.biography
+                  .split(/\r?\n(?:[ \t]*\r?\n)+/u)
+                  .map((paragraph, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: Parágrafos estáticos na ordem da biografia.
+                    <p key={index}>{paragraph}</p>
+                  ))}
+              </div>
+            </ExpandableContent>
           </div>
         </section>
 

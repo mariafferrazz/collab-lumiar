@@ -1,21 +1,30 @@
-import { access } from "node:fs/promises";
-import { join } from "node:path";
 import { EB_Garamond } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ArtistCard } from "@/components/artist/artist-card";
 import { CatalogCategories } from "@/components/catalog/catalog-categories";
+import { HomeCarousel } from "@/components/catalog/home-carousel";
 import {
   InstagramPreview,
   InstagramPreviewLoading,
 } from "@/components/instagram-preview";
 import { HeroVideo } from "@/components/layout/hero-video";
-import { ProductGrid } from "@/components/product/product-grid";
+import { ProductCard } from "@/components/product/product-card";
+import { StructuredData } from "@/components/seo/structured-data";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { shuffle } from "@/lib/catalog/shuffle";
 import { isDemoShowcase } from "@/lib/demo-showcase";
+import {
+  HOME_DESCRIPTION,
+  HOME_TITLE,
+  homeStructuredData,
+  isPublicProduction,
+  publicPageMetadata,
+} from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 
 const heroTitleFont = EB_Garamond({
@@ -25,9 +34,19 @@ const heroTitleFont = EB_Garamond({
   display: "swap",
 });
 
+export const metadata = {
+  ...publicPageMetadata({
+    path: "/",
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
+  }),
+  title: { absolute: HOME_TITLE },
+};
+
 export default function Home() {
   return (
     <main id="conteudo" className="peer/home">
+      {isPublicProduction() && <StructuredData value={homeStructuredData} />}
       <section className="page-shell py-4 sm:py-6" aria-labelledby="hero-title">
         <div className="grid overflow-hidden rounded-[2rem] border border-brand/15 bg-surface lg:grid-cols-[0.92fr_1.08fr]">
           <div className="flex flex-col justify-center px-6 py-12 sm:px-12 sm:py-16 lg:min-h-[42rem] lg:px-16">
@@ -47,6 +66,10 @@ export default function Home() {
             >
               — Elisa Quadros, idealizadora da loja
             </p>
+            <p className="mt-3 text-sm leading-relaxed text-ink/70">
+              Loja colaborativa de artesanato e produtos autorais de Lumiar,
+              Nova Friburgo e região.
+            </p>
             <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row">
               <Link className="button-primary" href="/produtos">
                 Conhecer produtos
@@ -58,13 +81,7 @@ export default function Home() {
             </div>
           </div>
 
-          <Suspense
-            fallback={
-              <div className="min-h-[28rem] bg-sand lg:min-h-[42rem]" />
-            }
-          >
-            <HomeHeroMedia />
-          </Suspense>
+          <HomeHeroMedia />
         </div>
       </section>
 
@@ -83,21 +100,12 @@ export default function Home() {
   );
 }
 
-async function HomeHeroMedia() {
-  const hasVideo =
-    !isDemoShowcase &&
-    (await access(
-      join(process.cwd(), "public", "videos", "collab-hero.mp4"),
-    ).then(
-      () => true,
-      () => false,
-    ));
-
+function HomeHeroMedia() {
   return (
     <div
-      className={`relative min-h-[28rem] lg:min-h-[42rem]${!hasVideo ? " border-t border-brand/10 lg:border-l lg:border-t-0" : ""}`}
+      className={`relative min-h-[28rem] lg:min-h-[42rem]${isDemoShowcase ? " border-t border-brand/10 lg:border-l lg:border-t-0" : ""}`}
     >
-      {!hasVideo ? (
+      {isDemoShowcase ? (
         <Image
           src="/images/collab-hero-poster.webp"
           alt=""
@@ -127,9 +135,10 @@ function HomeCatalogFallback() {
 }
 
 async function HomeCatalogContent() {
+  await connection();
   const [products, artists] = await Promise.all([
-    publicCatalog.listProducts(),
-    publicCatalog.searchArtists({ query: "", page: 1, pageSize: 4 }),
+    publicCatalog.homeProducts(),
+    publicCatalog.activeArtists(),
   ]);
 
   return (
@@ -146,7 +155,18 @@ async function HomeCatalogContent() {
             linkLabel="Ver todo o catálogo"
           />
           {products.length ? (
-            <ProductGrid products={products} />
+            <HomeCarousel
+              label="Produtos da Home"
+              rotatingImages={products.some(({ images }) => images.length > 1)}
+            >
+              {shuffle(products).map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  homeGallery={product.images}
+                />
+              ))}
+            </HomeCarousel>
           ) : (
             <p className="rounded-2xl border border-dashed border-brand/20 bg-paper p-7 text-sm text-ink/60">
               Ainda não há produtos no catálogo.
@@ -165,12 +185,12 @@ async function HomeCatalogContent() {
           href="/artistas"
           linkLabel="Conhecer todos"
         />
-        {artists.rows.length ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {artists.rows.map((artist) => (
+        {artists.length ? (
+          <HomeCarousel label="Artistas da Home">
+            {shuffle(artists).map((artist) => (
               <ArtistCard key={artist.id} artist={artist} />
             ))}
-          </div>
+          </HomeCarousel>
         ) : (
           <p className="rounded-2xl border border-dashed border-brand/20 p-7 text-sm text-ink/60">
             Nenhum perfil ativo está disponível neste catálogo.

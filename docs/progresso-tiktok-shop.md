@@ -1,5 +1,35 @@
 # TikTok Shop Brasil — progresso da integração
 
+## Etapa 10.25 · Release oficial de homologação
+
+- [x] Staging legado vazio verificado e removido. A Railway retornou somente
+      `development`, `homologacao` e `production`, com inventários preservados.
+- [x] Candidato selecionado no worktree da branch `release/railway-homologacao`.
+      Mantidos à parte Instagram, conteúdo e mídias em desenvolvimento.
+- [x] Candidato reproduzido com build `persisted-railway` e provas isoladas de
+      mídia e ADMIN, sem credenciais comerciais. As 23 migrações permaneceram
+      intactas e a configuração da Web foi conferida em leitura.
+- [ ] Aprovar e publicar o SHA da branch, validar o bucket existente e
+      publicar `collab-web`. Em seguida, autorizar a execução do provisionador
+      ADMIN na nova instância e validar login, logout e controle de papéis.
+- [ ] Homologar cada integração em sua janela, mantendo as oito flags TikTok
+      desligadas inicialmente. Iniciar o Worker somente com fila autorizada.
+      [Evidências e procedimento da janela](homologacao-railway.md)
+
+## Etapa 10.24 · Consolidação do release
+
+- [x] Arquitetura operacional registrada com `development`, `homologacao` e
+      `production`. Nesta etapa, o staging legado ainda estava cadastrado.
+- [x] Evidência fornecida de backup, restauração e aplicação das 23 migrações
+      registrada. Não há nova migração nem reaplicação prevista.
+- [x] Provisionador do primeiro ADMIN reforçado e validado em PostgreSQL
+      descartável com TLS. O e-mail pode ser o mesmo, com credencial própria.
+- [x] Web, Worker, S3, variáveis e isolamento comercial revisados no
+      [roteiro consolidado](homologacao-railway.md).
+- [ ] Após autorizações específicas, selecionar e publicar o commit, validar
+      o bucket existente, publicar a Web, provisionar ADMIN e executar smoke
+      tests. Manter as oito flags TikTok desligadas até a fase correspondente.
+
 ## Etapa concluída
 
 Mapeamento de extensões em 07/12/2026, por leitura dirigida do repositório e
@@ -44,7 +74,7 @@ backend do Mercado Pago. A etapa foi exclusivamente documental.
 - Host HTTPS de homologação para retorno da autorização e webhooks assinados,
   PostgreSQL isolado e execução do worker com consultas periódicas de
   reconciliação. A fonte persistida atual tem uma guarda de loopback que deve
-  ser preservada ao desenhar um modo de homologação. [Homologação COLLAB](homologacao-railway.md#limites-comerciais-e-bloqueios) · [Webhooks TikTok](https://partner.tiktokshop.com/docv2/page/64f1997e93f5dc028e357341)
+  ser preservada ao desenhar um modo de homologação. [Homologação COLLAB](homologacao-railway.md#sequência-operacional-autorizável) · [Webhooks TikTok](https://partner.tiktokshop.com/docv2/page/64f1997e93f5dc028e357341)
 - Confirmar armazéns, modo de envio, emissão e envio de nota fiscal aplicáveis
   à loja BR. Para conciliação, confirmar acesso a extratos de liquidação por
   pedido. Valores ainda em aberto são estimativas. [Fluxo BR](https://partner.tiktokshop.com/docv2/page/br-market-updated-api-workflow-to-support-order-invoice-and-warehouse) · [Extrato por pedido](https://partner.tiktokshop.com/docv2/page/get-transactions-by-order) · [Valores em aberto](https://partner.tiktokshop.com/docv2/page/get-unsettled-transactions)
@@ -747,15 +777,15 @@ também passou.
 
 ### TTS 22.0 · Validação consolidada local
 
-| Verificação | Resultado |
-| --- | --- |
-| Testes unitários | 194 passaram, sem falhas ou pulos. |
-| Integração em PostgreSQL 18.7 descartável | 32 testes passaram na suíte principal. O cenário separado de política e credenciais legadas também passou (1 teste). |
-| Jornada de checkout | O runner dirigido aprovou 2 testes e o subprocesso de runtime Railway aprovou 1. O Edge aprovou cliente, ADMIN, carrinho simulado, favoritos e navegação em 320, 768 e 1280 px. |
-| S3 e vitrine | Um cenário S3 aprovou upload, leitura, persistência após reinício e remoção. O build e o smoke da vitrine passaram, incluindo 17 páginas, o pôster e a ausência de rotas privadas. |
-| Build, lint e typecheck | A aplicação compilou em `persisted-railway` com um PostgreSQL propositalmente inacessível. O lint aprovou 437 arquivos e o typecheck passou. A rota local do carrinho retornou HTTP 400 com erro de indisponibilidade e sem dados demonstrativos. |
-| Gitleaks e npm audit | Zero achados do Gitleaks em 24 commits e 491 arquivos versionáveis. O npm audit retornou zero vulnerabilidades nas 199 dependências reportadas. |
-| Manifesto e pôster | As 23 migrações e seus checksums passaram na validação offline. `public/images/collab-hero-poster.webp` está no índice do Git e ainda aguarda commit. |
+| Verificação                               | Resultado                                                                                                                                                                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Testes unitários                          | 194 passaram, sem falhas ou pulos.                                                                                                                                                                                                                |
+| Integração em PostgreSQL 18.7 descartável | 32 testes passaram na suíte principal. O cenário separado de política e credenciais legadas também passou (1 teste).                                                                                                                              |
+| Jornada de checkout                       | O runner dirigido aprovou 2 testes e o subprocesso de runtime Railway aprovou 1. O Edge aprovou cliente, ADMIN, carrinho simulado, favoritos e navegação em 320, 768 e 1280 px.                                                                   |
+| S3 e vitrine                              | Um cenário S3 aprovou upload, leitura, persistência após reinício e remoção. O build e o smoke da vitrine passaram, incluindo 17 páginas, o pôster e a ausência de rotas privadas.                                                                |
+| Build, lint e typecheck                   | A aplicação compilou em `persisted-railway` com um PostgreSQL propositalmente inacessível. O lint aprovou 437 arquivos e o typecheck passou. A rota local do carrinho retornou HTTP 400 com erro de indisponibilidade e sem dados demonstrativos. |
+| Gitleaks e npm audit                      | Zero achados do Gitleaks em 24 commits e 491 arquivos versionáveis. O npm audit retornou zero vulnerabilidades nas 199 dependências reportadas.                                                                                                   |
+| Manifesto e pôster                        | As 23 migrações e seus checksums passaram na validação offline. `public/images/collab-hero-poster.webp` está no índice do Git e ainda aguarda commit.                                                                                             |
 
 - O site e o TikTok validaram a regra `collab-pricing-v3` e a preservação do
   histórico. A base de R$ 100 chega a R$ 160, com R$ 96 para o artista e R$ 32
@@ -901,15 +931,15 @@ as variáveis e a ordem de ativação do release multicanal estão nesta seção
       checagem de vida e callbacks previstos. [Ambientes Railway](https://docs.railway.com/environments) ·
       [Rede privada Railway](https://docs.railway.com/networking/private-networking/how-it-works)
 
-| Serviço | Variáveis e valores a definir |
-| --- | --- |
-| Web e worker | `DATABASE_URL` aponta por referência privada para o mesmo banco e papel de aplicação no mesmo ambiente. Usar `CATALOG_DATA_SOURCE=persisted-railway` e o mesmo `COLLAB_RAILWAY_DATABASE_MARKER` em ambos. O host é `*.railway.internal`. As consultas ocorrem em runtime. |
-| Web | `NODE_ENV=production`, `COLLAB_NEXT_DIST_DIR=.next-performance-build` no build e no start, `PORT` fornecido pela Railway, `BETTER_AUTH_URL` na origem HTTPS e `BETTER_AUTH_SECRET` exclusivo. Começar com `AUTH_PUBLIC_SIGNUP_ENABLED=false` e `AUTH_EMAIL_PROVIDER=disabled`. |
-| Web e worker TikTok | `TIKTOK_SHOP_ENVIRONMENT=sandbox`, `TIKTOK_SHOP_SHOP_ID`, `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_SHOP_SERVICE_ID`, `TIKTOK_SHOP_REDIRECT_URI`, `TIKTOK_SHOP_CREDENTIALS_KEY` e a mesma `BETTER_AUTH_URL`. As oito flags TikTok da seção de ativação começam em `false`. |
-| Web com mídia privada | `MEDIA_STORAGE_MODE` no modo remoto do ambiente, `MEDIA_S3_ENDPOINT` HTTPS, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` e `MEDIA_S3_FORCE_PATH_STYLE` conforme o provedor. Restringir a credencial ao bucket dedicado. |
-| Worker de avisos | `ADMIN_NOTIFICATIONS_ENABLED` começa em `false`. Preparar `ADMIN_NOTIFICATIONS_FROM`, `ADMIN_NOTIFICATIONS_REPLY_TO`, `ADMIN_NOTIFICATIONS_RECIPIENT_1`, `ADMIN_NOTIFICATIONS_RECIPIENT_2` e `RESEND_API_KEY` para teste com remetente verificado. Manter `ADMIN_WHATSAPP_ENABLED=false` nesta rodada. |
-| Web e worker, fase logística | `TIKTOK_SHOP_LOGISTICS_CONFIRMATION` e `TIKTOK_SHOP_MELHOR_ENVIO_AUTHORIZATION` ficam vazias até comprovação aplicável no Seller Center. |
-| Checkout do site | Começar com `MERCADO_PAGO_CHECKOUT_ENABLED=false`. Para a prova autorizada, usar `MERCADO_PAGO_ENVIRONMENT=test` e `MELHOR_ENVIO_ENVIRONMENT=sandbox` com banco e credenciais próprios de `homologacao`. [Configuração da TTS 24.1](#tts-241--checkout-de-teste-em-runtime-otimizado) · [Exemplo do ambiente](../.env.example) |
+| Serviço                      | Variáveis e valores a definir                                                                                                                                                                                                                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web e worker                 | `DATABASE_URL` aponta por referência privada para o mesmo banco e papel de aplicação no mesmo ambiente. Usar `CATALOG_DATA_SOURCE=persisted-railway` e o mesmo `COLLAB_RAILWAY_DATABASE_MARKER` em ambos. O host é `*.railway.internal`. As consultas ocorrem em runtime.                                                      |
+| Web                          | `NODE_ENV=production`, `COLLAB_NEXT_DIST_DIR=.next-performance-build` no build e no start, `PORT` fornecido pela Railway, `BETTER_AUTH_URL` na origem HTTPS e `BETTER_AUTH_SECRET` exclusivo. Começar com `AUTH_PUBLIC_SIGNUP_ENABLED=false` e `AUTH_EMAIL_PROVIDER=disabled`.                                                 |
+| Web e worker TikTok          | `TIKTOK_SHOP_ENVIRONMENT=sandbox`, `TIKTOK_SHOP_SHOP_ID`, `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_SHOP_SERVICE_ID`, `TIKTOK_SHOP_REDIRECT_URI`, `TIKTOK_SHOP_CREDENTIALS_KEY` e a mesma `BETTER_AUTH_URL`. As oito flags TikTok da seção de ativação começam em `false`.                                      |
+| Web com mídia privada        | `MEDIA_STORAGE_MODE` no modo remoto do ambiente, `MEDIA_S3_ENDPOINT` HTTPS, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY` e `MEDIA_S3_FORCE_PATH_STYLE` conforme o provedor. Restringir a credencial ao bucket dedicado.                                                        |
+| Worker de avisos             | `ADMIN_NOTIFICATIONS_ENABLED` começa em `false`. Preparar `ADMIN_NOTIFICATIONS_FROM`, `ADMIN_NOTIFICATIONS_REPLY_TO`, `ADMIN_NOTIFICATIONS_RECIPIENT_1`, `ADMIN_NOTIFICATIONS_RECIPIENT_2` e `RESEND_API_KEY` para teste com remetente verificado. Manter `ADMIN_WHATSAPP_ENABLED=false` nesta rodada.                         |
+| Web e worker, fase logística | `TIKTOK_SHOP_LOGISTICS_CONFIRMATION` e `TIKTOK_SHOP_MELHOR_ENVIO_AUTHORIZATION` ficam vazias até comprovação aplicável no Seller Center.                                                                                                                                                                                       |
+| Checkout do site             | Começar com `MERCADO_PAGO_CHECKOUT_ENABLED=false`. Para a prova autorizada, usar `MERCADO_PAGO_ENVIRONMENT=test` e `MELHOR_ENVIO_ENVIRONMENT=sandbox` com banco e credenciais próprios de `homologacao`. [Configuração da TTS 24.1](#tts-241--checkout-de-teste-em-runtime-otimizado) · [Exemplo do ambiente](../.env.example) |
 
 - [ ] Fazer preflight somente leitura no projeto, ambiente, serviço, cluster,
       banco e papel esperados. Usar perfil privado com
@@ -920,7 +950,7 @@ as variáveis e a ordem de ativação do release multicanal estão nesta seção
       dígitos ou sublinhados no sufixo. Conceder ao papel da aplicação `USAGE`
       no schema `public`, `SELECT` em `public.collab_schema_migrations` e as
       permissões de dados necessárias. Reservar DDL para o operador.
-      [Preflight do roteiro existente](homologacao-railway.md#preflight-backup-e-migrations)
+      [Preflight do roteiro existente](database-migrations.md#homologação--estado-confirmado)
 - [ ] Comparar IDs e checksums do ledger com o [manifesto do release](../drizzle/manifest.json),
       de `0000` a `0022`. `npm run db:migrations:plan` é a consulta offline
       validada na TTS 22.0. Lacuna, entrada desconhecida, checksum diferente
@@ -979,11 +1009,15 @@ as variáveis e a ordem de ativação do release multicanal estão nesta seção
   ROLLBACK;
   ```
 
-- [ ] Preparar a identidade ADMIN inicial por procedimento de operador
-      aprovado para homologação. `local:admin:create` tem guarda local.
+- [ ] Provisionar a primeira conta ADMIN com
+      `npm run homologacao:admin:create -- --apply` na janela autorizada.
+      O mesmo e-mail de outro ambiente pode ser informado com senha exclusiva.
+      A criação exige tabela de usuários vazia e grava uma conta independente.
+      O teste em dois bancos descartáveis confirmou o isolamento de credenciais
+      e sessões, a rejeição de alvo incorreto e a proteção contra concorrência.
       Iniciar a web com os comandos abaixo e configurar a checagem de vida em
       `GET /politica-de-privacidade`. Confirmar separadamente sessão ADMIN,
-      conexão ao banco e mídia privada. [Provisionamento no roteiro existente](homologacao-railway.md#limites-comerciais-e-bloqueios)
+      conexão ao banco e mídia privada. [Provisionamento no roteiro existente](homologacao-railway.md#sequência-operacional-autorizável)
 
   ```sh
   npm ci --include=dev
@@ -1071,16 +1105,16 @@ As flags abaixo começam em `false`. Habilite `true` na ordem indicada,
 nos serviços que executam cada fase. Faça as chamadas na Development Shop
 BR, com o comprador, os pedidos e os anúncios de teste.
 
-| Ordem | Flag exata | Aceite antes de avançar |
-| --- | --- | --- |
-| 1 | `TIKTOK_SHOP_ENABLED` | Em `/admin/tiktok-shop`, conectar com sessão ADMIN e conferir ID, região BR e sandbox. Confirmar status e renovação ou reconexão sem expor tokens. Confirmar que o `state` usado é rejeitado. |
-| 2 | `TIKTOK_SHOP_RECONCILIATION_ENABLED` | Worker ativo e primeira leitura de catálogo e autorização. Vincular anúncio existente e conferir categoria, IDs de SKU e divergências. Reentrega gera um evento persistido, assinatura inválida retorna 401 e o aceite 200 ocorre após gravação. |
-| 3 | `TIKTOK_SHOP_ORDER_IMPORT_ENABLED` | Após mapear SKUs e assinar pedidos, gerar pedido de teste e confirmar importação única com reserva e origem TikTok. Conferir recuperação de evento ausente e janela inicial de sete dias. Planejar os pedidos anteriores separadamente. O pagamento fica no marketplace. |
-| 4 | `TIKTOK_SHOP_AFTER_SALES_ENABLED` | Assinar cancelamentos e devoluções. Tratar um caso parcial no Seller Center e confirmar efeito financeiro e reposição única conforme a mercadoria recebida. |
-| 5 | `TIKTOK_SHOP_FINANCE_ENABLED` | Comparar extrato liquidado com a API e o financeiro. Confirmar `collab-pricing-v3`, os 60% do artista, a dedução única e igual dos encargos entre as gestoras e o bloqueio de margem negativa. Com remetente verificado e destinatários de teste, habilitar `ADMIN_NOTIFICATIONS_ENABLED` no serviço designado e provar envio único. |
-| 6 | `TIKTOK_SHOP_PUBLISH_ENABLED` | Aprovar categoria, atributos, mídia e preço por SKU na prévia. Publicar um anúncio de teste com saldo inicial zero. Conferir status remoto e atualização manual de preço. Se a resposta for incerta, buscar e vincular o anúncio existente antes de repetir. |
-| 7 | `TIKTOK_SHOP_STOCK_SYNC_ENABLED` | Conferir armazém, SKU, saldo remoto inicial e reservas. Testar lote pequeno, peça exclusiva, disputa pela última unidade, saldo remoto e retirada controlada do lote. |
-| 8 | `TIKTOK_SHOP_LOGISTICS_ENABLED` | Com modo confirmado e situação fiscal do pacote `NO_NEED` ou `INVOICE_UPLOADED`, validar consulta, etiqueta autorizada, transportadora, rastreio e despacho único. Conferir no Seller Center qualquer despacho de resposta incerta. |
+| Ordem | Flag exata                           | Aceite antes de avançar                                                                                                                                                                                                                                                                                                              |
+| ----- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1     | `TIKTOK_SHOP_ENABLED`                | Em `/admin/tiktok-shop`, conectar com sessão ADMIN e conferir ID, região BR e sandbox. Confirmar status e renovação ou reconexão sem expor tokens. Confirmar que o `state` usado é rejeitado.                                                                                                                                        |
+| 2     | `TIKTOK_SHOP_RECONCILIATION_ENABLED` | Worker ativo e primeira leitura de catálogo e autorização. Vincular anúncio existente e conferir categoria, IDs de SKU e divergências. Reentrega gera um evento persistido, assinatura inválida retorna 401 e o aceite 200 ocorre após gravação.                                                                                     |
+| 3     | `TIKTOK_SHOP_ORDER_IMPORT_ENABLED`   | Após mapear SKUs e assinar pedidos, gerar pedido de teste e confirmar importação única com reserva e origem TikTok. Conferir recuperação de evento ausente e janela inicial de sete dias. Planejar os pedidos anteriores separadamente. O pagamento fica no marketplace.                                                             |
+| 4     | `TIKTOK_SHOP_AFTER_SALES_ENABLED`    | Assinar cancelamentos e devoluções. Tratar um caso parcial no Seller Center e confirmar efeito financeiro e reposição única conforme a mercadoria recebida.                                                                                                                                                                          |
+| 5     | `TIKTOK_SHOP_FINANCE_ENABLED`        | Comparar extrato liquidado com a API e o financeiro. Confirmar `collab-pricing-v3`, os 60% do artista, a dedução única e igual dos encargos entre as gestoras e o bloqueio de margem negativa. Com remetente verificado e destinatários de teste, habilitar `ADMIN_NOTIFICATIONS_ENABLED` no serviço designado e provar envio único. |
+| 6     | `TIKTOK_SHOP_PUBLISH_ENABLED`        | Aprovar categoria, atributos, mídia e preço por SKU na prévia. Publicar um anúncio de teste com saldo inicial zero. Conferir status remoto e atualização manual de preço. Se a resposta for incerta, buscar e vincular o anúncio existente antes de repetir.                                                                         |
+| 7     | `TIKTOK_SHOP_STOCK_SYNC_ENABLED`     | Conferir armazém, SKU, saldo remoto inicial e reservas. Testar lote pequeno, peça exclusiva, disputa pela última unidade, saldo remoto e retirada controlada do lote.                                                                                                                                                                |
+| 8     | `TIKTOK_SHOP_LOGISTICS_ENABLED`      | Com modo confirmado e situação fiscal do pacote `NO_NEED` ou `INVOICE_UPLOADED`, validar consulta, etiqueta autorizada, transportadora, rastreio e despacho único. Conferir no Seller Center qualquer despacho de resposta incerta.                                                                                                  |
 
 - [ ] Acompanhar HTTPS, último ciclo bem-sucedido do worker, expiração da
       autorização, cursores, idade das filas, HTTP 401/503, saldo e outbox.

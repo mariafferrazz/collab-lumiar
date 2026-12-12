@@ -241,21 +241,24 @@ export function getDemoCategoryBySlug(slug: string): PublicCategory | null {
   return demoCategory(slug);
 }
 
+export function listDemoArtists(): PublicArtist[] {
+  return demoArtists
+    .map(({ slug }) => demoArtist(slug))
+    .filter((artist): artist is PublicArtist => Boolean(artist))
+    .sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
+}
+
 export function searchDemoArtists(
   input: PublicArtistSearchInput,
 ): PaginatedResult<PublicArtist> {
   const query = input.query.toLocaleLowerCase("pt-BR");
-  const rows = demoArtists
-    .map(({ slug }) => demoArtist(slug))
-    .filter((artist): artist is PublicArtist => Boolean(artist))
-    .filter((artist) =>
-      query
-        ? `${artist.name} ${artist.biography}`
-            .toLocaleLowerCase("pt-BR")
-            .includes(query)
-        : true,
-    )
-    .sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
+  const rows = listDemoArtists().filter(
+    (artist) =>
+      !query ||
+      `${artist.name} ${artist.biography}`
+        .toLocaleLowerCase("pt-BR")
+        .includes(query),
+  );
   return paginate(rows, input.page, input.pageSize);
 }
 

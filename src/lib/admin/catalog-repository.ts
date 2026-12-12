@@ -659,8 +659,6 @@ export async function updateProduct(
           material: input.material,
           productionTechnique: input.productionTechnique,
           priceInCents: input.priceInCents,
-          publicationStatus: input.publicationStatus,
-          publishedAt: null,
         })
         .where(eq(products.id, id))
         .returning();
