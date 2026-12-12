@@ -51,21 +51,13 @@ export default async function EditProductPage({
           { label: "Editar" },
         ]}
       />
-      <AdminPageHeader
-        description={
-          detail.product.publicationStatus === "published"
-            ? "Salvar alterações move o produto para rascunho; publique novamente após revisar todas as dependências."
-            : "Atualize os dados básicos e preserve as regras de integridade do catálogo."
-        }
-        eyebrow="Produtos"
-        title="Editar produto"
-      />
+      <AdminPageHeader title="Editar produto" />
       {review && (
         <div className="grid gap-2 rounded-xl border border-border p-4">
           <p className="text-sm text-muted">
             {reference
-              ? "Dados integrais do localhost carregados para revisão. Salvar move o produto para rascunho."
-              : "Há uma referência integral disponível para este produto."}
+              ? "Revise os dados da referência antes de salvar."
+              : "Referência do catálogo disponível."}
           </p>
           <Link
             className="text-link justify-self-start"

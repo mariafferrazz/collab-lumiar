@@ -132,9 +132,8 @@ async function StockChannelsContent({ params, searchParams }: Props) {
         ]}
       />
       <AdminPageHeader
-        title={variation.name}
-        eyebrow="Estoque por canal"
-        description={variation.sku}
+        title="Estoque por canal"
+        meta={`${variation.name} · SKU ${variation.sku}`}
       />
       {typeof mensagem === "string" && (
         <p className={section} role="status">

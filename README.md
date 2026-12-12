@@ -173,7 +173,9 @@ Adaptadores externos ficam atrás dos serviços e das guardas de cada canal.
   autorizam o acesso por ativo. A mídia pública depende da publicação
   e os rascunhos usam acesso administrativo. [Armazenamento](docs/media-storage.md)
 
-**Edição no ADMIN.** Em **Produtos → produto → Imagens**, selecione ou arraste
+**Edição no ADMIN.** As páginas usam títulos compactos com ações identificadas
+por texto e ícones. Avisos de publicação e segurança ficam perto das ações.
+Em **Produtos → produto → Imagens**, selecione ou arraste
 fotos e acompanhe o progresso de cada arquivo. A biblioteca indica capa,
 ordem, mídia privada e vínculos com variações, com atualização após a confirmação
 do servidor. Em **Variações**, cada card mostra foto, SKU, preço, estoque e

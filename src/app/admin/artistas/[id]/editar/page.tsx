@@ -30,11 +30,7 @@ export default async function EditArtistPage({
           { label: "Editar" },
         ]}
       />
-      <AdminPageHeader
-        description="Atualize somente informações públicas autorizadas."
-        eyebrow="Artistas"
-        title="Editar perfil"
-      />
+      <AdminPageHeader title="Editar perfil" />
       <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-8">
         <ArtistForm action={updateArtistAction} values={detail.artist} />
       </section>

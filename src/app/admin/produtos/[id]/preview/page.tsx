@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import { AdminHeaderLink } from "@/components/admin/admin-ui";
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { ProductDetailView } from "@/components/product/product-detail-view";
 import { isUuid } from "@/lib/admin/validation";
@@ -43,28 +43,26 @@ export default async function ProductPreviewPage({
 
   return (
     <div className="grid gap-5">
-      <div>
-        <Link className="text-link" href={`/admin/produtos/${id}`}>
-          ← Voltar aos detalhes administrativos
-        </Link>
-      </div>
-      {review && (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm text-muted">
-            {useReference
-              ? "Referência integral do localhost"
-              : "Prévia do cadastro atual"}
-          </span>
-          <Link
-            className="button-secondary"
-            href={`/admin/produtos/${id}/preview${useReference ? "" : "?referencia=local"}`}
-          >
-            {useReference ? "Ver cadastro atual" : "Ver referência completa"}
-          </Link>
-        </div>
-      )}
-      <div className="overflow-hidden rounded-[1.75rem] border border-brand/15 bg-background">
-        <ProductDetailView product={presentation} preview />
+      <div className="min-w-0 overflow-hidden rounded-[1.75rem] border border-brand/15 bg-background">
+        <ProductDetailView
+          product={presentation}
+          preview
+          previewActions={
+            <>
+              {review && (
+                <AdminHeaderLink
+                  href={`/admin/produtos/${id}/preview${useReference ? "" : "?referencia=local"}`}
+                  icon="preview"
+                >
+                  {useReference ? "Ver cadastro atual" : "Ver referência"}
+                </AdminHeaderLink>
+              )}
+              <AdminHeaderLink href={`/admin/produtos/${id}`} icon="back">
+                Voltar ao produto
+              </AdminHeaderLink>
+            </>
+          }
+        />
       </div>
       {useReference && (
         <section className="grid gap-4 rounded-[1.5rem] border border-brand/12 bg-surface p-5">

@@ -44,11 +44,7 @@ async function AdminOrdersContent({
     isTikTokOrderImportEnabled();
   return (
     <div className="grid gap-6">
-      <AdminPageHeader
-        description="Consulte pedidos, itens e status do site e do TikTok Shop."
-        eyebrow="Operação"
-        title="Pedidos"
-      />
+      <AdminPageHeader title="Pedidos" />
       <AdminChannelFilter basePath="/admin/pedidos" channel={channel} />
       {channel !== "site" &&
         (reimportacao === "queued" || reimportacao === "unavailable") && (

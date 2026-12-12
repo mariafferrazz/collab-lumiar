@@ -39,7 +39,10 @@ export function ArtistForm({
       submitLabel={values.id ? "Salvar alterações" : "Cadastrar artista"}
     >
       {values.id ? <input name="id" type="hidden" value={values.id} /> : null}
-      <AdminFormSection title="Dados do artista">
+      <AdminFormSection
+        title="Dados do artista"
+        description="Use somente informações públicas autorizadas."
+      >
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={values.artisticName}
@@ -60,14 +63,14 @@ export function ArtistForm({
         <AdminTextareaField
           defaultValue={values.biography}
           hint="Conteúdo público. Para exibir a marca, inicie a apresentação com Marca: Nome da marca. Na linha seguinte, você pode acrescentar Instagram da marca: @perfil."
-          label="Apresentação e biografia *"
+          label="Biografia *"
           name="biography"
           required
           rows={8}
         />
         <AdminCheckboxField
           defaultChecked={values.isActive ?? true}
-          hint="Desative para preservar vínculos e retirar o artista das futuras consultas públicas."
+          hint="Artistas inativos saem da vitrine. Os vínculos ficam preservados."
           label="Artista ativo"
           name="isActive"
         />

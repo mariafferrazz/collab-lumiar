@@ -341,12 +341,11 @@ export function ProductFinancialPricingForm({
       <input name="productId" type="hidden" value={productId ?? ""} />
       <input name="variationId" type="hidden" value={variationId ?? ""} />
       <div>
-        <p className="eyebrow">Precificação e repasses</p>
-        <h3 className="mt-2 font-display text-2xl text-brand">{targetLabel}</h3>
+        <h3 className="font-display text-2xl text-brand">{targetLabel}</h3>
         <p className="mt-2 text-sm leading-6 text-muted">
-          O preço da mercadoria inclui 60% de acréscimo sobre a base. Do preço
-          final, o artista recebe 60%. Os encargos reduzem somente os 20% de
-          cada gestora. O frete é cobrado à parte.
+          A mercadoria tem acréscimo de 60% sobre a base. Do preço final, 60%
+          vão para o artista e 20% para cada gestora. Os encargos reduzem só as
+          parcelas das gestoras. Frete à parte.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import {
   AdminBreadcrumbs,
+  AdminHeaderLink,
   AdminLoadingState,
   AdminPageHeader,
 } from "@/components/admin/admin-ui";
@@ -579,12 +580,10 @@ async function CatalogContent({ params, searchParams }: Props) {
       />
       <AdminPageHeader
         title={title}
-        eyebrow="TikTok Shop"
-        description="Configure o canal de venda para este produto."
         action={
-          <Link className="button-secondary" href={`/admin/produtos/${id}`}>
+          <AdminHeaderLink href={`/admin/produtos/${id}`} icon="back">
             Ver produto COLLAB
-          </Link>
+          </AdminHeaderLink>
         }
       />
       {typeof query.mensagem === "string" && (

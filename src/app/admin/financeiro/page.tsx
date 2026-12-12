@@ -103,11 +103,7 @@ export default async function FinancialAdminPage({
           { label: "Financeiro" },
         ]}
       />
-      <AdminPageHeader
-        description="Acompanhe vendas, extratos, conciliação e repasses do site e do TikTok Shop."
-        eyebrow="Módulo financeiro"
-        title="Operação e repasses"
-      />
+      <AdminPageHeader title="Financeiro" />
       <AdminChannelFilter
         basePath="/admin/financeiro"
         channel={channel}

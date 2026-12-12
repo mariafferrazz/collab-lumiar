@@ -20,11 +20,7 @@ export default async function NewArtistPage() {
           { label: "Novo" },
         ]}
       />
-      <AdminPageHeader
-        description="Cadastre somente informações públicas e profissionais autorizadas pelo artista."
-        eyebrow="Artistas"
-        title="Novo perfil"
-      />
+      <AdminPageHeader title="Novo perfil" />
       <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-8">
         <ArtistForm action={createArtistAction} />
       </section>

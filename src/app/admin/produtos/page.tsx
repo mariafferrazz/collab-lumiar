@@ -7,6 +7,7 @@ import { AdminMutationForm } from "@/components/admin/admin-form";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminListFilters,
   AdminLoadingState,
   AdminPageHeader,
@@ -43,20 +44,18 @@ async function ProductsContent({
       />
       <AdminPageHeader
         action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              className="button-secondary"
+          <>
+            <AdminHeaderLink
               href="/admin/produtos/exportar-meta"
+              icon="download"
             >
               Exportar para Meta
-            </Link>
-            <Link className="button-primary" href="/admin/produtos/novo">
+            </AdminHeaderLink>
+            <AdminHeaderLink href="/admin/produtos/novo" icon="add" primary>
               Novo produto
-            </Link>
-          </div>
+            </AdminHeaderLink>
+          </>
         }
-        description="Gerencie a vitrine e complete preço, variações, estoque e embalagem para liberar a venda."
-        eyebrow="Catálogo"
         title="Produtos"
       />
       <AdminListFilters

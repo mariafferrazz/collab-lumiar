@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import {
   createFiscalDocumentDraftAction,
@@ -12,6 +11,7 @@ import {
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminMetricCard,
   AdminPageHeader,
 } from "@/components/admin/admin-ui";
@@ -67,14 +67,12 @@ export default async function FiscalAdminPage() {
       <AdminPageHeader
         action={
           dashboard.available ? (
-            <Link className="button-secondary" href="/admin/fiscal/exportar">
-              Exportar conferência CSV
-            </Link>
+            <AdminHeaderLink href="/admin/fiscal/exportar" icon="download">
+              CSV de conferência
+            </AdminHeaderLink>
           ) : undefined
         }
-        description="Cadastre dados para conferência contábil e acompanhe rascunhos fiscais. Emissão, cancelamento e arquivos oficiais permanecem desativados."
-        eyebrow="Estrutura fiscal"
-        title="Configuração e documentos"
+        title="Fiscal"
       />
 
       {!dashboard.available ? (
@@ -85,10 +83,11 @@ export default async function FiscalAdminPage() {
       ) : (
         <>
           <aside className="rounded-2xl border border-warning/25 bg-warning/8 p-5 text-sm leading-6 text-ink">
-            <strong>Emissão fiscal desativada.</strong> Nenhum regime, NCM,
-            CEST, CFOP, alíquota ou modelo comercial é inferido pelo sistema.
-            Compra e revenda, consignação ou intermediação dependem de definição
-            contratual e contábil.
+            <strong>
+              Emissão, cancelamento e arquivos oficiais desativados.
+            </strong>{" "}
+            Confirme com a contabilidade o regime, a classificação, as alíquotas
+            e o modelo comercial antes de usar os dados fiscais.
           </aside>
 
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

@@ -7,6 +7,7 @@ import { AdminMutationForm } from "@/components/admin/admin-form";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminListFilters,
   AdminLoadingState,
   AdminPageHeader,
@@ -43,12 +44,10 @@ async function ArtistsContent({
       />
       <AdminPageHeader
         action={
-          <Link className="button-primary" href="/admin/artistas/novo">
+          <AdminHeaderLink href="/admin/artistas/novo" icon="add" primary>
             Novo artista
-          </Link>
+          </AdminHeaderLink>
         }
-        description="Cadastre perfis públicos, acompanhe vínculos e prefira desativação para preservar a integridade histórica."
-        eyebrow="Catálogo"
         title="Artistas"
       />
       <AdminListFilters

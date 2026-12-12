@@ -15,6 +15,7 @@ import { AdminMutationForm } from "@/components/admin/admin-form";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminPageHeader,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
@@ -118,29 +119,29 @@ export default async function ProductDetailPage({
       />
       <AdminPageHeader
         action={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              className="button-secondary"
+          <>
+            <AdminHeaderLink
               href={`/admin/produtos/${id}/preview`}
+              icon="preview"
             >
-              Ver prévia privada
-            </Link>
-            <Link
-              className="button-secondary"
+              Prévia
+            </AdminHeaderLink>
+            <AdminHeaderLink
               href={`/admin/tiktok-shop/catalogo/${id}`}
+              icon="forward"
             >
               TikTok Shop
-            </Link>
-            <Link
-              className="button-primary"
+            </AdminHeaderLink>
+            <AdminHeaderLink
               href={`/admin/produtos/${id}/editar`}
+              icon="edit"
+              primary
             >
-              Editar dados
-            </Link>
-          </div>
+              Editar
+            </AdminHeaderLink>
+          </>
         }
-        description={`${product.artistName} · ${product.priceInCents > 0 ? formatPrice(product.priceInCents) : "Preço a definir"}`}
-        eyebrow="Produto"
+        meta={`${product.artistName} · ${product.priceInCents > 0 ? formatPrice(product.priceInCents) : "Preço a definir"}`}
         title={product.name}
       />
 

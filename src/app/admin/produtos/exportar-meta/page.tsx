@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminLoadingState,
   AdminMetricCard,
   AdminPageHeader,
@@ -30,18 +31,17 @@ async function ExportContent() {
         ]}
       />
       <AdminPageHeader
-        eyebrow="Catálogo"
         title="Exportar para Meta"
-        description="Baixe o CSV para importar manualmente no Commerce Manager."
         action={
           result.state === "ready" && result.rows.length > 0 ? (
-            <a
-              className="button-primary"
+            <AdminHeaderLink
               href="/admin/produtos/exportar-meta/csv"
+              icon="download"
               download
+              primary
             >
               Baixar CSV
-            </a>
+            </AdminHeaderLink>
           ) : undefined
         }
       />
@@ -52,6 +52,9 @@ async function ExportContent() {
         />
       ) : (
         <>
+          <p className="text-sm text-muted">
+            Importe o CSV no Commerce Manager.
+          </p>
           <div className="grid gap-4 sm:grid-cols-3">
             <AdminMetricCard
               label="Produtos elegíveis"

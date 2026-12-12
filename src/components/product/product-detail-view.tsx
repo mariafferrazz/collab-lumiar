@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { AdminPageHeader, AdminStatusBadge } from "@/components/admin/admin-ui";
 
 import { CatalogImage } from "@/components/catalog/catalog-image";
 import { ProductPurchaseControls } from "@/components/commerce/product-purchase-controls";
@@ -23,6 +25,7 @@ type ProductDetailViewProps = {
   product: PublicProductListing<PublicProductDetail> | AdminProductPreview;
   relatedProducts?: PublicProductListing[];
   preview?: boolean;
+  previewActions?: ReactNode;
   initialVariationId?: string;
 };
 
@@ -38,6 +41,7 @@ export function ProductDetailView({
   product,
   relatedProducts = [],
   preview = false,
+  previewActions,
   initialVariationId,
 }: ProductDetailViewProps) {
   const images = product.images.length ? product.images : [product.image];
@@ -69,19 +73,28 @@ export function ProductDetailView({
     ? "Preço pendente de validação"
     : "Preço a definir";
 
+  const Layout = preview ? "div" : "main";
+  const ProductTitle = preview ? "h2" : "h1";
+
   return (
-    <main id="conteudo">
-      <div className="page-shell py-10 sm:py-16">
+    <Layout id={preview ? undefined : "conteudo"}>
+      <div
+        className={
+          preview ? "page-shell py-4 sm:py-6" : "page-shell py-10 sm:py-16"
+        }
+      >
         {previewProduct ? (
-          <section className="mb-7 rounded-2xl border-2 border-brand bg-brand/5 p-5">
-            <p className="eyebrow">Prévia administrativa privada</p>
-            <h1 className="mt-2 font-display text-3xl text-ink">
-              Esta página não é a vitrine pública
-            </h1>
-            <p className="mt-2 text-sm leading-6 text-ink/65">
-              Conteúdo somente leitura, protegido por sessão ADMIN e excluído de
-              indexação e cache público. Status atual:{" "}
-              {previewProduct.publicationStatus}.
+          <section className="mb-5 grid gap-3">
+            <AdminPageHeader
+              title="Prévia privada"
+              action={previewActions}
+              meta={
+                <AdminStatusBadge status={previewProduct.publicationStatus} />
+              }
+            />
+            <p className="text-sm leading-6 text-muted">
+              Somente leitura. Esta prévia é restrita ao ADMIN e fica fora da
+              busca pública.
             </p>
             {previewProduct.publicationBlockers.length ? (
               <div className="mt-4 rounded-xl border border-error/20 bg-error/5 p-4">
@@ -156,15 +169,13 @@ export function ProductDetailView({
               aria-labelledby="product-title"
               className="flex min-w-0 flex-col lg:sticky lg:top-28 lg:self-start"
             >
-              <p className="eyebrow">
-                {preview ? "Prévia administrativa" : "Peça autoral"}
-              </p>
-              <h1
+              {!preview && <p className="eyebrow">Peça autoral</p>}
+              <ProductTitle
                 id="product-title"
                 className="mt-4 font-display text-5xl leading-[0.94] tracking-[-0.045em] text-ink sm:text-6xl"
               >
                 {product.name}
-              </h1>
+              </ProductTitle>
               <Link
                 className="mt-4 inline-block self-start text-sm font-bold text-brand hover:underline"
                 href={`/artistas/${product.artist.pathSegment}`}
@@ -311,6 +322,6 @@ export function ProductDetailView({
           </section>
         ) : null}
       </div>
-    </main>
+    </Layout>
   );
 }

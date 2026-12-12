@@ -31,11 +31,7 @@ export default async function NewProductPage() {
           { label: "Novo" },
         ]}
       />
-      <AdminPageHeader
-        description="Comece pelas informações básicas. Variações, imagens e logística são adicionadas depois que o rascunho existe."
-        eyebrow="Produtos"
-        title="Novo rascunho"
-      />
+      <AdminPageHeader title="Novo rascunho" />
       {artists.length === 0 ? (
         <AdminEmptyState
           description="Cadastre ao menos um artista antes de criar um produto."

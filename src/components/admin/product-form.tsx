@@ -100,7 +100,7 @@ function ProductFields({
           />
           <AdminTextField
             defaultValue={values?.slug}
-            hint="Se ficar vazio, será derivado do nome."
+            hint="Deixe em branco para gerar pelo nome."
             label="Slug"
             maxLength={200}
             name="slug"
@@ -119,7 +119,7 @@ function ProductFields({
       <AdminFormSection title="Autoria e categorias">
         <AdminSelectField
           defaultValue={values?.artistId ?? ""}
-          label="Artista responsável *"
+          label="Artista *"
           name="artistId"
           required
         >
@@ -202,16 +202,23 @@ function ProductFields({
             ))}
           </AdminSelectField>
         </div>
-        <p className="rounded-xl border border-brand/20 bg-brand/5 p-4 text-xs leading-5 text-muted">
-          O custo pode ser registrado agora. A escolha de taxas, tributos,
-          modalidade e validação final ocorre nos detalhes do produto.
+        <p className="text-xs leading-5 text-muted">
+          Configure taxas, tributos e modalidade em Financeiro, nos detalhes do
+          produto.
         </p>
       </AdminFormSection>
 
-      <p className="rounded-xl border border-brand/20 bg-brand/5 p-4 text-sm leading-6 text-muted">
-        O formulário salva em rascunho. Revise a apresentação na prévia privada
-        e use Publicar nos detalhes do produto.
-      </p>
+      {values?.publicationStatus !== "archived" &&
+        (values?.publicationStatus === "published" ? (
+          <p className="rounded-xl border border-warning/25 bg-warning/8 px-4 py-3 text-sm text-ink">
+            Salvar retira o produto da vitrine e o move para rascunho. Revise a
+            prévia antes de publicar novamente.
+          </p>
+        ) : (
+          <p className="text-sm text-muted">
+            Salve como rascunho e revise a prévia antes de publicar.
+          </p>
+        ))}
     </>
   );
 }

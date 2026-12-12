@@ -47,8 +47,8 @@ export function AdminShell({
   children: ReactNode;
 }) {
   return (
-    <div className="page-shell py-8 sm:py-12">
-      <div className="mb-5 rounded-2xl border border-brand/15 bg-surface p-3 lg:hidden">
+    <div className="page-shell py-5 sm:py-8">
+      <div className="mb-4 rounded-2xl border border-brand/15 bg-surface p-3 lg:hidden">
         <details>
           <summary className="cursor-pointer list-none rounded-xl px-3 py-2 text-sm font-bold text-brand [&::-webkit-details-marker]:hidden">
             Menu administrativo

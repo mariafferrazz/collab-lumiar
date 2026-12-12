@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminLoadingState,
   AdminMetricCard,
   AdminPageHeader,
@@ -27,13 +28,11 @@ async function DashboardContent() {
     <div className="grid gap-6">
       <AdminBreadcrumbs items={[{ label: "Administração" }]} />
       <AdminPageHeader
-        eyebrow="Painel administrativo"
-        title="Visão geral do catálogo"
-        description="Indicadores calculados diretamente das tabelas de domínio. Pedidos, vendas e métricas financeiras ainda não existem e não são simulados."
+        title="Visão geral"
         action={
-          <Link className="button-primary" href="/admin/produtos/novo">
+          <AdminHeaderLink href="/admin/produtos/novo" icon="add" primary>
             Novo produto
-          </Link>
+          </AdminHeaderLink>
         }
       />
 

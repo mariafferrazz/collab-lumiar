@@ -27,7 +27,8 @@ sessão com papel `ADMIN`. Para histórico de produção e migrações, consulte
 | `/admin/financeiro`             | políticas, taxas, tributos e precificação               |
 
 O layout oferece menu lateral no desktop, navegação expansível no mobile,
-breadcrumbs, estados vazios, carregamento, mensagens acessíveis e confirmações
+títulos compactos com ações em texto e ícones, breadcrumbs, mensagens acessíveis
+e confirmações
 para ações destrutivas.
 
 ## Autorização

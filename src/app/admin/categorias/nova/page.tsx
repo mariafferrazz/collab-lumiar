@@ -20,11 +20,7 @@ export default async function NewCategoryPage() {
           { label: "Nova" },
         ]}
       />
-      <AdminPageHeader
-        description="Crie uma categoria principal ou vincule-a a uma categoria existente."
-        eyebrow="Categorias"
-        title="Nova categoria"
-      />
+      <AdminPageHeader title="Nova categoria" />
       <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-8">
         <CategoryForm action={createCategoryAction} categories={categories} />
       </section>

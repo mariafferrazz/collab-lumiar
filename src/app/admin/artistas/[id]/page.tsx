@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminPageHeader,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
@@ -43,15 +44,14 @@ export default async function ArtistDetailPage({
       />
       <AdminPageHeader
         action={
-          <Link
-            className="button-primary"
+          <AdminHeaderLink
             href={`/admin/artistas/${id}/editar`}
+            icon="edit"
+            primary
           >
             Editar perfil
-          </Link>
+          </AdminHeaderLink>
         }
-        description={detail.artist.biography}
-        eyebrow="Perfil do artista"
         title={detail.artist.artisticName}
       />
       <section className="grid gap-4 rounded-2xl border border-brand/12 bg-surface p-6 sm:grid-cols-3">
@@ -80,14 +80,23 @@ export default async function ArtistDetailPage({
           </p>
         </div>
       </section>
+      {detail.artist.biography && (
+        <details className="rounded-2xl border border-brand/12 bg-surface px-4 py-3">
+          <summary className="cursor-pointer text-sm font-bold text-brand">
+            Biografia
+          </summary>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted">
+            {detail.artist.biography}
+          </p>
+        </details>
+      )}
       <section
         id="imagens"
         className="rounded-2xl border border-brand/12 bg-surface p-6"
       >
         <h2 className="font-display text-3xl text-brand">Imagens do artista</h2>
         <p className="mt-3 text-sm leading-6 text-muted">
-          Envie a foto de perfil, a imagem de apresentação e uma logo opcional.
-          A vitrine exibe apenas mídias processadas de artistas ativos.
+          Só as imagens processadas de artistas ativos aparecem na vitrine.
         </p>
         <div className="mt-5">
           <MediaManager
@@ -125,10 +134,7 @@ export default async function ArtistDetailPage({
             ))}
           </ul>
         ) : (
-          <AdminEmptyState
-            description="Este artista ainda não possui produtos persistidos."
-            title="Nenhum produto vinculado"
-          />
+          <AdminEmptyState title="Nenhum produto vinculado" />
         )}
       </section>
     </div>

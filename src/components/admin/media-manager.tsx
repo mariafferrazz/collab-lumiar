@@ -249,9 +249,8 @@ export function MediaManager(props: MediaManagerProps) {
   if (!props.schemaReady) {
     return (
       <div className="rounded-xl border border-warning/30 bg-warning/8 p-4 text-sm leading-6 text-muted">
-        A infraestrutura de mídia está preparada, mas a migration
-        <code className="mx-1">0003_collab_media_storage</code> ainda depende de
-        backup e autorização. Nenhuma imagem foi enviada.
+        A biblioteca de imagens está indisponível neste ambiente. A ativação
+        depende de backup e autorização.
       </div>
     );
   }
@@ -473,9 +472,7 @@ export function MediaManager(props: MediaManagerProps) {
           </div>
         )}
         <p className="text-xs leading-5 text-muted">
-          JPEG, PNG ou WebP; até 12 MB. Metadados são removidos e as variantes
-          são geradas no servidor. SVG, GIF e arquivos inconsistentes são
-          recusados.
+          Envie JPEG, PNG ou WebP de até 12 MB por arquivo.
         </p>
       </div>
 
