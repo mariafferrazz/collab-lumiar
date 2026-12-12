@@ -226,15 +226,14 @@ disponível, e recupera a galeria geral ao voltar à opção padrão dos inalado
 Produtos persistidos com uma foto pública usam o mesmo enquadramento
 da galeria, com a imagem inteira e sem controles de troca.
 
-Os três produtos Botánē tiveram as descrições revistas com base no conteúdo
-local e nos rótulos conferidos. A vitrine mostra nove fotos do Inalador,
-uma do Roll On e uma da Sinergia. Os outros 12 originais permanecem no
-armazenamento privado. As variações e a ordem dos registros foram
-preservadas. Após a autorização editorial, o Inalador usa o título e a
-descrição do cadastro local. O Roll On usa o título aprovado, os atributos
-e as oito composições fornecidas pela marca, com exceções nos trechos
-que descrevem tratamento. A descrição da Sinergia coincide com o cadastro
-local. [Comparação local e pública](docs/homologacao-railway.md#retomada-autorizada-da-etapa-1057)
+A vitrine Botánē mostra nove fotos do Inalador, duas do Roll On e uma
+da Sinergia. Os 23 originais e as 14 variações foram preservados. A foto
+coletiva do Roll On voltou à galeria com uma nota que distingue os
+frascos ilustrados da unidade de 10 mL. O Inalador e a Sinergia usam
+a descrição do cadastro local. O Roll On mantém os atributos e as oito
+composições informadas pela marca, com exceções nos trechos que descrevem
+tratamento. Os 11 arquivos privados têm pendências específicas.
+[Resultado em produção](docs/homologacao-railway.md#publicação-da-foto-coletiva-do-roll-on)
 
 A transferência incremental usa o catálogo existente e conserva os
 identificadores das imagens vinculadas às variações. A autorização de

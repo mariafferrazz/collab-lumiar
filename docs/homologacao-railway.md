@@ -1050,6 +1050,42 @@ do carrinho recusou os três produtos e o preço segue a definir.
 A diferença de fotos continua registrada, com os 23 originais preservados
 e 14 variações em produção. A retomada usou o deployment existente.
 
+### Publicação da foto coletiva do Roll On
+
+A galeria de produção recebeu `roll-on3.png`, usando o original, o
+cadastro e a ordem existentes. A descrição distingue o frasco
+ilustrativo de 60 mL da unidade anunciada de 10 mL e remete à composição
+por opção informada pela Botánē. O texto alternativo identifica a cena
+como ilustrativa. O ADMIN edita as mídias vinculadas. A reassociação de
+um objeto já armazenado foi feita em transação com o papel da aplicação.
+A entrega pela rota pública continua condicionada ao status publicado
+do produto e ao status pronto da mídia.
+
+As três páginas retornaram HTTP 200, exibiram **Preço a definir** e
+mantiveram a compra indisponível. Das 69 verificações HTTP nas rotas
+de card, galeria e ampliação, 36 retornaram 200 para 12 fotos e 33
+retornaram 404 para 11 fotos privadas. O Inalador tem 9 fotos e 6
+variações, o Roll On tem 2 de 9 fotos e 8 variações, e a Sinergia tem
+1 de 5 fotos. As 14 variações e seus vínculos originais foram
+preservados. As três descrições expandiram e recolheram no navegador.
+
+Inalador, Roll On e Gente de Madeira avançaram juntos na Home. Ao
+pausar Gente de Madeira, os outros dois avançaram e os três retomaram
+no ciclo compartilhado. A Sinergia mantém uma foto estática. O
+deployment `c430398e-9726-4f2f-8801-10b6c56af02c` segue ativo.
+
+Para concluir a paridade, resta conciliar os ingredientes de Alegria
+e Imunidade nos rótulos individuais com a composição da unidade
+anunciada. As montagens `roll-on1.png` e `roll-on2.png` e as fotos
+`roll-on-rosa.png`, `roll-on-verde.png`, `roll-on-azul.png` e
+`micose1.png`, `micose2.png`, `micose4.png` e `micose5.png`
+exibem indicações de tratamento. A liberação depende de confirmar
+que a indicação específica integra a regularização aplicável ao
+produto ou de usar uma apresentação sem a indicação.
+[Detalhes por arquivo](#etapa-1056--conteúdo-e-galerias-da-botanē)
+[Lei 6.360/1976, art. 59](https://www.planalto.gov.br/ccivil_03/leis/l6360.htm)
+[Anvisa, RDC 907/2024, art. 12](https://anvisalegis.datalegis.net/action/ActionDatalegis.php?acao=abrirTextoAto&cod_menu=9882&cod_modulo=310&link=S&numeroAto=00000907&orgao=RDC%2FDC%2FANVISA%2FMS&seqAto=000&tipo=RDC&valorAno=2024)
+
 ### Suspensão e retomada do collab-web
 
 Quando a Web estiver ociosa, confira o ambiente `homologacao`, a ausência de
