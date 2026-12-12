@@ -404,80 +404,97 @@ export async function updateProductMedia(input: {
   makePrimary?: boolean;
   direction?: "up" | "down";
 }) {
-  await database.transaction(
-    async (tx) => {
-      const rows = await tx
-        .select({ image: productImages })
+  return database.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ productId: productImages.productId })
+      .from(productMediaLinks)
+      .innerJoin(
+        productImages,
+        eq(productMediaLinks.productImageId, productImages.id),
+      )
+      .where(eq(productMediaLinks.mediaAssetId, input.assetId));
+    if (!target) {
+      throw new MediaOperationError(
+        "MEDIA_NOT_FOUND",
+        "Imagem não encontrada.",
+        404,
+      );
+    }
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`product:${target.productId}`}, 0))`,
+    );
+    const rows = await tx
+      .select({ image: productImages })
+      .from(productMediaLinks)
+      .innerJoin(
+        productImages,
+        eq(productMediaLinks.productImageId, productImages.id),
+      )
+      .where(eq(productMediaLinks.mediaAssetId, input.assetId))
+      .limit(1);
+    const current = rows[0]?.image;
+    if (!current) {
+      throw new MediaOperationError(
+        "MEDIA_NOT_FOUND",
+        "Imagem não encontrada.",
+        404,
+      );
+    }
+    if (input.altText) {
+      await tx
+        .update(productImages)
+        .set({ altText: input.altText })
+        .where(eq(productImages.id, current.id));
+    }
+    if (input.makePrimary) {
+      await tx
+        .update(productImages)
+        .set({ isPrimary: false })
+        .where(eq(productImages.productId, current.productId));
+      await tx
+        .update(productImages)
+        .set({ isPrimary: true })
+        .where(eq(productImages.id, current.id));
+    }
+    if (input.direction) {
+      const neighbor = await tx
+        .select({ id: productImages.id, order: productImages.displayOrder })
         .from(productMediaLinks)
         .innerJoin(
           productImages,
           eq(productMediaLinks.productImageId, productImages.id),
         )
-        .where(eq(productMediaLinks.mediaAssetId, input.assetId))
-        .limit(1);
-      const current = rows[0]?.image;
-      if (!current) {
-        throw new MediaOperationError(
-          "MEDIA_NOT_FOUND",
-          "Imagem não encontrada.",
-          404,
-        );
-      }
-      await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`product:${current.productId}`}, 0))`,
-      );
-      if (input.altText) {
-        await tx
-          .update(productImages)
-          .set({ altText: input.altText })
-          .where(eq(productImages.id, current.id));
-      }
-      if (input.makePrimary) {
-        await tx
-          .update(productImages)
-          .set({ isPrimary: false })
-          .where(eq(productImages.productId, current.productId));
-        await tx
-          .update(productImages)
-          .set({ isPrimary: true })
-          .where(eq(productImages.id, current.id));
-      }
-      if (input.direction) {
-        const neighbor = await tx
-          .select({ id: productImages.id, order: productImages.displayOrder })
-          .from(productImages)
-          .where(
-            and(
-              eq(productImages.productId, current.productId),
-              input.direction === "up"
-                ? sql`${productImages.displayOrder} < ${current.displayOrder}`
-                : sql`${productImages.displayOrder} > ${current.displayOrder}`,
-            ),
-          )
-          .orderBy(
+        .where(
+          and(
+            eq(productImages.productId, current.productId),
             input.direction === "up"
-              ? sql`${productImages.displayOrder} DESC`
-              : asc(productImages.displayOrder),
-          )
-          .limit(1);
-        if (neighbor[0]) {
-          await tx
-            .update(productImages)
-            .set({ displayOrder: 2_000_000_000 })
-            .where(eq(productImages.id, current.id));
-          await tx
-            .update(productImages)
-            .set({ displayOrder: current.displayOrder })
-            .where(eq(productImages.id, neighbor[0].id));
-          await tx
-            .update(productImages)
-            .set({ displayOrder: neighbor[0].order })
-            .where(eq(productImages.id, current.id));
-        }
+              ? sql`${productImages.displayOrder} < ${current.displayOrder}`
+              : sql`${productImages.displayOrder} > ${current.displayOrder}`,
+          ),
+        )
+        .orderBy(
+          input.direction === "up"
+            ? sql`${productImages.displayOrder} DESC`
+            : asc(productImages.displayOrder),
+        )
+        .limit(1);
+      if (neighbor[0]) {
+        await tx
+          .update(productImages)
+          .set({ displayOrder: 2_000_000_000 })
+          .where(eq(productImages.id, current.id));
+        await tx
+          .update(productImages)
+          .set({ displayOrder: current.displayOrder })
+          .where(eq(productImages.id, neighbor[0].id));
+        await tx
+          .update(productImages)
+          .set({ displayOrder: neighbor[0].order })
+          .where(eq(productImages.id, current.id));
       }
-    },
-    { isolationLevel: "serializable" },
-  );
+    }
+    return listAdminProductMedia(target.productId, tx);
+  });
 }
 
 export async function unlinkMediaAsset(assetId: string): Promise<void> {
@@ -560,10 +577,15 @@ export async function listAdminProductMedia(
 }
 
 export async function setProductMediaAssociation(
-  input: { assetId: string; productId: string; linked: boolean },
+  input: {
+    assetId: string;
+    productId: string;
+    linked: boolean;
+    additionalAssetIds?: string[];
+  },
   writer: Pick<typeof database, "transaction"> = database,
 ) {
-  await writer.transaction(async (tx) => {
+  return writer.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`product:${input.productId}`}, 0))`,
     );
@@ -585,126 +607,132 @@ export async function setProductMediaAssociation(
         409,
       );
     }
-    const [asset] = await tx
-      .select({ id: mediaAssets.id })
-      .from(mediaAssets)
-      .where(
-        and(
-          eq(mediaAssets.id, input.assetId),
-          eq(mediaAssets.productId, input.productId),
-          eq(mediaAssets.status, "ready"),
-        ),
-      )
-      .for("update");
-    if (!asset)
-      throw new MediaOperationError(
-        "MEDIA_NOT_FOUND",
-        "Foto pronta deste produto não encontrada.",
-        404,
-      );
-    const [current] = await tx
-      .select({ image: productImages })
-      .from(productMediaLinks)
-      .innerJoin(
-        productImages,
-        eq(productImages.id, productMediaLinks.productImageId),
-      )
-      .where(
-        and(
-          eq(productMediaLinks.mediaAssetId, input.assetId),
-          eq(productImages.productId, input.productId),
-        ),
-      );
-    if (Boolean(current) === input.linked) return;
-    if (current) {
-      await tx
-        .delete(productMediaLinks)
-        .where(eq(productMediaLinks.productImageId, current.image.id));
-      if (current.image.isPrimary)
+    for (const assetId of new Set([
+      input.assetId,
+      ...(input.additionalAssetIds ?? []),
+    ])) {
+      const [asset] = await tx
+        .select({ id: mediaAssets.id })
+        .from(mediaAssets)
+        .where(
+          and(
+            eq(mediaAssets.id, assetId),
+            eq(mediaAssets.productId, input.productId),
+            eq(mediaAssets.status, "ready"),
+          ),
+        )
+        .for("update");
+      if (!asset)
+        throw new MediaOperationError(
+          "MEDIA_NOT_FOUND",
+          "Foto pronta deste produto não encontrada.",
+          404,
+        );
+      const [current] = await tx
+        .select({ image: productImages })
+        .from(productMediaLinks)
+        .innerJoin(
+          productImages,
+          eq(productImages.id, productMediaLinks.productImageId),
+        )
+        .where(
+          and(
+            eq(productMediaLinks.mediaAssetId, assetId),
+            eq(productImages.productId, input.productId),
+          ),
+        );
+      if (Boolean(current) === input.linked) continue;
+      if (current) {
         await tx
-          .update(productImages)
-          .set({ isPrimary: false })
-          .where(eq(productImages.id, current.image.id));
-      return;
-    }
-    const variants = await tx
-      .select({ kind: mediaVariants.kind, key: mediaVariants.objectKey })
-      .from(mediaVariants)
-      .where(eq(mediaVariants.mediaAssetId, input.assetId));
-    const gallery = variants.find((v) => v.kind === "gallery");
-    if (
-      !gallery?.key.startsWith("private/") ||
-      !variants.some((v) => v.kind === "card") ||
-      !variants.some((v) => v.kind === "large")
-    ) {
-      throw new MediaOperationError(
-        "VARIANT_MISSING",
-        "A foto não possui todas as apresentações prontas.",
-        409,
-      );
-    }
-    const [previous] = await tx
-      .select({ id: productImages.id })
-      .from(productImages)
-      .leftJoin(
-        productMediaLinks,
-        eq(productMediaLinks.productImageId, productImages.id),
-      )
-      .where(
-        and(
-          eq(productImages.productId, input.productId),
-          eq(productImages.filePath, gallery.key),
-          sql`${productMediaLinks.productImageId} IS NULL`,
-        ),
-      )
-      .orderBy(asc(productImages.displayOrder))
-      .limit(1);
-    const existing = await tx
-      .select({
-        order: productImages.displayOrder,
-        primary: productImages.isPrimary,
-        linked: productMediaLinks.mediaAssetId,
-      })
-      .from(productImages)
-      .leftJoin(
-        productMediaLinks,
-        eq(productMediaLinks.productImageId, productImages.id),
-      )
-      .where(eq(productImages.productId, input.productId))
-      .orderBy(asc(productImages.displayOrder));
-    const hasCover = existing.some((row) => row.primary && row.linked);
-    let imageId = previous?.id;
-    if (!imageId) {
-      const [created] = await tx
-        .insert(productImages)
-        .values({
-          productId: input.productId,
-          filePath: gallery.key,
-          altText: "Foto armazenada",
-          displayOrder: (existing.at(-1)?.order ?? -1) + 1,
-        })
-        .returning({ id: productImages.id });
-      imageId = created?.id;
-    }
-    if (!imageId) throw new Error("Vínculo de imagem não criado.");
-    if (!hasCover) {
-      await tx
-        .update(productImages)
-        .set({ isPrimary: false })
+          .delete(productMediaLinks)
+          .where(eq(productMediaLinks.productImageId, current.image.id));
+        if (current.image.isPrimary)
+          await tx
+            .update(productImages)
+            .set({ isPrimary: false })
+            .where(eq(productImages.id, current.image.id));
+        continue;
+      }
+      const variants = await tx
+        .select({ kind: mediaVariants.kind, key: mediaVariants.objectKey })
+        .from(mediaVariants)
+        .where(eq(mediaVariants.mediaAssetId, assetId));
+      const gallery = variants.find((v) => v.kind === "gallery");
+      if (
+        !gallery?.key.startsWith("private/") ||
+        !variants.some((v) => v.kind === "card") ||
+        !variants.some((v) => v.kind === "large")
+      ) {
+        throw new MediaOperationError(
+          "VARIANT_MISSING",
+          "A foto não possui todas as apresentações prontas.",
+          409,
+        );
+      }
+      const [previous] = await tx
+        .select({ id: productImages.id })
+        .from(productImages)
+        .leftJoin(
+          productMediaLinks,
+          eq(productMediaLinks.productImageId, productImages.id),
+        )
         .where(
           and(
             eq(productImages.productId, input.productId),
-            eq(productImages.isPrimary, true),
+            eq(productImages.filePath, gallery.key),
+            sql`${productMediaLinks.productImageId} IS NULL`,
           ),
-        );
+        )
+        .orderBy(asc(productImages.displayOrder))
+        .limit(1);
+      const existing = await tx
+        .select({
+          order: productImages.displayOrder,
+          primary: productImages.isPrimary,
+          linked: productMediaLinks.mediaAssetId,
+        })
+        .from(productImages)
+        .leftJoin(
+          productMediaLinks,
+          eq(productMediaLinks.productImageId, productImages.id),
+        )
+        .where(eq(productImages.productId, input.productId))
+        .orderBy(asc(productImages.displayOrder));
+      const hasCover = existing.some((row) => row.primary && row.linked);
+      let imageId = previous?.id;
+      if (!imageId) {
+        const [created] = await tx
+          .insert(productImages)
+          .values({
+            productId: input.productId,
+            filePath: gallery.key,
+            altText: "Foto armazenada",
+            displayOrder: (existing.at(-1)?.order ?? -1) + 1,
+          })
+          .returning({ id: productImages.id });
+        imageId = created?.id;
+      }
+      if (!imageId) throw new Error("Vínculo de imagem não criado.");
+      if (!hasCover) {
+        await tx
+          .update(productImages)
+          .set({ isPrimary: false })
+          .where(
+            and(
+              eq(productImages.productId, input.productId),
+              eq(productImages.isPrimary, true),
+            ),
+          );
+        await tx
+          .update(productImages)
+          .set({ isPrimary: true })
+          .where(eq(productImages.id, imageId));
+      }
       await tx
-        .update(productImages)
-        .set({ isPrimary: true })
-        .where(eq(productImages.id, imageId));
+        .insert(productMediaLinks)
+        .values({ productImageId: imageId, mediaAssetId: assetId });
     }
-    await tx
-      .insert(productMediaLinks)
-      .values({ productImageId: imageId, mediaAssetId: input.assetId });
+    return listAdminProductMedia(input.productId, tx);
   });
 }
 

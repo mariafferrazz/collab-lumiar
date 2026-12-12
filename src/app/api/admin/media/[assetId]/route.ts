@@ -1,7 +1,10 @@
 import type { NextRequest } from "next/server";
 
 import { isUuid } from "@/lib/admin/validation";
-import { MediaOperationError } from "@/lib/media/types";
+import {
+  MEDIA_MAX_PRODUCT_IMAGES,
+  MediaOperationError,
+} from "@/lib/media/types";
 import {
   assertSameOrigin,
   mediaErrorResponse,
@@ -28,13 +31,20 @@ export async function PATCH(
     await requireAdminApiSession();
     const { assetId } = await params;
     assertAssetId(assetId);
-    const body = (await request.json()) as {
+    const body = (await request.json().catch(() => null)) as {
       altText?: unknown;
       makePrimary?: unknown;
       direction?: unknown;
       association?: unknown;
       productId?: unknown;
-    };
+      additionalAssetIds?: unknown;
+    } | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new MediaOperationError(
+        "INVALID_MEDIA_ACTION",
+        "Operação de mídia inválida.",
+      );
+    }
     if (body.association !== undefined) {
       if (
         (body.association !== "attach" && body.association !== "detach") ||
@@ -46,12 +56,27 @@ export async function PATCH(
           "Vínculo de mídia inválido.",
         );
       }
-      await setProductMediaAssociation({
+      const additional = body.additionalAssetIds ?? [];
+      if (
+        !Array.isArray(additional) ||
+        additional.length >= MEDIA_MAX_PRODUCT_IMAGES ||
+        (body.association === "detach" && additional.length > 0) ||
+        !additional.every(
+          (id): id is string => typeof id === "string" && isUuid(id),
+        )
+      ) {
+        throw new MediaOperationError(
+          "INVALID_SELECTION",
+          "Seleção de fotos inválida.",
+        );
+      }
+      const { items } = await setProductMediaAssociation({
         assetId,
         productId: body.productId,
         linked: body.association === "attach",
+        additionalAssetIds: additional,
       });
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, items });
     }
     const altText =
       typeof body.altText === "string"
@@ -67,13 +92,13 @@ export async function PATCH(
       body.direction === "up" || body.direction === "down"
         ? body.direction
         : undefined;
-    await updateProductMedia({
+    const { items } = await updateProductMedia({
       assetId,
       altText,
       makePrimary: body.makePrimary === true,
       direction,
     });
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, items });
   } catch (error) {
     return mediaErrorResponse(error);
   }

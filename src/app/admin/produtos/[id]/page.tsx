@@ -444,11 +444,9 @@ export default async function ProductDetailPage({
           Biblioteca de imagens
         </h2>
         <p className="mt-3 text-sm leading-6 text-muted">
-          {media.items.length} fotos ·{" "}
-          {media.items.filter((item) => item.linked).length} na galeria.
           {canAssociate
-            ? " Vincule as fotos do rascunho e escolha a capa antes de publicar."
-            : " Use Voltar a rascunho para editar os vínculos."}
+            ? "Vincule as fotos do rascunho e escolha a capa antes de publicar."
+            : "Use Voltar a rascunho para editar os vínculos."}
         </p>
         <div className="mt-5">
           <MediaManager

@@ -248,7 +248,9 @@ publicação é separada da importação em rascunho e da elegibilidade comercia
 
 Em **ADMIN → Produtos → detalhes do produto**, a **Biblioteca de imagens**
 lista as fotos prontas do produto, inclusive as desvinculadas. Em rascunho,
-use **Vincular à galeria** e **Definir capa**. O seletor **Foto da variação**
+use **Vincular à galeria** ou marque as fotografias e clique em **Vincular
+selecionadas**. As alterações aparecem na hora. Use **Definir capa**, **Subir**
+e **Descer** para ajustar a galeria. O seletor **Foto da variação**
 fica no formulário de cada variação. Desvincular uma foto conserva o
 arquivo privado e os identificadores.
 

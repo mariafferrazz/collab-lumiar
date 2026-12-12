@@ -614,17 +614,37 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
           database,
         ),
       );
-      await setProductMediaAssociation(
-        { productId, assetId: privatePhoto.assetId, linked: true },
-        database,
+      const alreadyLinked = library.items.find((row) => row.linked);
+      assert.ok(alreadyLinked);
+      await assert.rejects(
+        setProductMediaAssociation(
+          {
+            productId,
+            assetId: privatePhoto.assetId,
+            linked: true,
+            additionalAssetIds: [randomUUID()],
+          },
+          database,
+        ),
+        /Foto pronta deste produto/u,
       );
-      await setProductMediaAssociation(
-        { productId, assetId: privatePhoto.assetId, linked: true },
-        database,
+      assert.deepEqual(
+        await listAdminProductMedia(productId, database),
+        library,
       );
-      const linked = (
-        await listAdminProductMedia(productId, database)
-      ).items.find((row) => row.assetId === privatePhoto.assetId);
+      const selection = {
+        productId,
+        assetId: privatePhoto.assetId,
+        linked: true,
+        additionalAssetIds: [alreadyLinked.assetId, privatePhoto.assetId],
+      };
+      const updated = await setProductMediaAssociation(selection, database);
+      const replay = await setProductMediaAssociation(selection, database);
+      assert.deepEqual(replay, updated);
+      assert.equal(updated.items.filter((row) => row.linked).length, 2);
+      const linked = updated.items.find(
+        (row) => row.assetId === privatePhoto.assetId,
+      );
       assert.equal(linked?.imageId, privatePhoto.imageId);
       assert.equal(linked?.linked, true);
       assert.equal(

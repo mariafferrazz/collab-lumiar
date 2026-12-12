@@ -71,7 +71,40 @@ export function MediaManager(props: MediaManagerProps) {
     "profile",
   );
   const [statuses, setStatuses] = useState<UploadStatus[]>([]);
+  const operationInProgress = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string }>();
+  const [gallery, setGallery] = useState<{
+    initial: ProductMediaItem[];
+    updated: ProductMediaItem[];
+  }>();
+  const productItems =
+    props.target === "product"
+      ? gallery?.initial === props.items
+        ? gallery.updated
+        : props.items
+      : [];
+  const items = props.target === "product" ? productItems : props.items;
+  const unlinked = productItems.filter((item) => !item.linked);
+  const selected = unlinked.filter((item) =>
+    selectedIds.includes(item.assetId),
+  );
+  const linked = productItems.filter((item) => item.linked);
+  const canAssociate = props.target === "product" && props.canAssociate;
+
+  function beginOperation() {
+    if (operationInProgress.current) return false;
+    operationInProgress.current = true;
+    setBusy(true);
+    setFeedback(undefined);
+    return true;
+  }
+
+  function endOperation() {
+    operationInProgress.current = false;
+    setBusy(false);
+  }
 
   if (!props.schemaReady) {
     return (
@@ -87,9 +120,8 @@ export function MediaManager(props: MediaManagerProps) {
     files: FileList | null,
     role: ArtistImageRole = artistRole,
   ) {
-    if (!files?.length || !altText.trim()) return;
+    if (!files?.length || !altText.trim() || !beginOperation()) return;
     const selected = Array.from(files);
-    setBusy(true);
     setStatuses(
       selected.map((file) => ({
         id: crypto.randomUUID(),
@@ -110,7 +142,7 @@ export function MediaManager(props: MediaManagerProps) {
             "X-Alt-Text": encodeURIComponent(altText.trim()),
             "X-Idempotency-Key": crypto.randomUUID(),
             "X-Is-Primary":
-              props.target === "product" && props.items.length + index === 0
+              props.target === "product" && productItems.length + index === 0
                 ? "true"
                 : "false",
             ...(props.target === "artist"
@@ -144,7 +176,7 @@ export function MediaManager(props: MediaManagerProps) {
         );
       }
     }
-    setBusy(false);
+    endOperation();
     if (fileInput.current) fileInput.current.value = "";
     if (logoInput.current) logoInput.current.value = "";
     router.refresh();
@@ -153,34 +185,72 @@ export function MediaManager(props: MediaManagerProps) {
   async function mutate(
     assetId: string,
     method: "PATCH" | "DELETE",
+    successMessage: string,
     body?: Record<string, unknown>,
+    affectedIds: string[] = [],
   ) {
-    setBusy(true);
+    if (!beginOperation()) return;
     try {
       const response = await fetch(`/api/admin/media/${assetId}`, {
         method,
         credentials: "same-origin",
         headers: body ? { "Content-Type": "application/json" } : undefined,
         body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(20_000),
       });
       if (!response.ok) throw new Error(await responseMessage(response));
-      router.refresh();
+      if (props.target === "product" && method === "PATCH") {
+        const { items: updated } = (await response.json()) as {
+          items: ProductMediaItem[];
+        };
+        setGallery({ initial: props.items, updated });
+        setSelectedIds((current) =>
+          current.filter((id) => !affectedIds.includes(id)),
+        );
+      }
+      setFeedback({ error: false, text: successMessage });
     } catch (error) {
-      setStatuses([
-        {
-          name: "Operação",
-          id: crypto.randomUUID(),
-          state: "failed",
-          message: error instanceof Error ? error.message : "Falha segura.",
-        },
-      ]);
+      setFeedback({
+        error: true,
+        text:
+          error instanceof Error &&
+          error.name !== "TimeoutError" &&
+          !(error instanceof TypeError)
+            ? error.message
+            : "Não foi possível confirmar a alteração. Confira a galeria e tente novamente se necessário.",
+      });
     } finally {
-      setBusy(false);
+      router.refresh();
+      endOperation();
     }
+  }
+
+  function associate(assetIds: string[], association: "attach" | "detach") {
+    const [assetId, ...additionalAssetIds] = assetIds;
+    if (!canAssociate || !assetId) return;
+    const message =
+      association === "detach"
+        ? "Foto desvinculada da galeria e preservada na biblioteca."
+        : assetIds.length === 1
+          ? "Foto vinculada à galeria."
+          : `${assetIds.length} fotos vinculadas à galeria.`;
+    void mutate(
+      assetId,
+      "PATCH",
+      message,
+      { association, productId: props.targetId, additionalAssetIds },
+      assetIds,
+    );
   }
 
   return (
     <div className="grid gap-5">
+      {props.target === "product" && (
+        <p className="text-sm leading-6 text-muted">
+          {productItems.length} {productItems.length === 1 ? "foto" : "fotos"} ·{" "}
+          {linked.length} na galeria.
+        </p>
+      )}
       <div className="grid gap-3 rounded-xl border border-brand/10 bg-background p-4">
         <label className="grid gap-2 text-sm font-bold" htmlFor="media-alt">
           Texto alternativo
@@ -262,9 +332,51 @@ export function MediaManager(props: MediaManagerProps) {
         </ul>
       ) : null}
 
-      {props.items.length ? (
+      {feedback && (
+        <p
+          className={`sticky top-2 z-10 rounded-xl border bg-surface p-3 text-sm ${feedback.error ? "border-error/30 text-error" : "border-brand/20 text-brand"}`}
+          role={feedback.error ? "alert" : "status"}
+        >
+          {feedback.text}
+        </p>
+      )}
+      {canAssociate && unlinked.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            className="button-secondary"
+            disabled={busy}
+            onClick={() =>
+              setSelectedIds(
+                selected.length === unlinked.length
+                  ? []
+                  : unlinked.map((item) => item.assetId),
+              )
+            }
+            type="button"
+          >
+            {selected.length === unlinked.length
+              ? "Limpar seleção"
+              : "Selecionar todas as fotos privadas"}
+          </button>
+          <button
+            className="button-primary"
+            disabled={busy || !selected.length}
+            onClick={() =>
+              associate(
+                selected.map((item) => item.assetId),
+                "attach",
+              )
+            }
+            type="button"
+          >
+            Vincular selecionadas ({selected.length})
+          </button>
+        </div>
+      )}
+
+      {items.length ? (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {props.items.map((item) => (
+          {items.map((item) => (
             <li
               className="overflow-hidden rounded-xl border border-brand/10 bg-background"
               key={item.assetId}
@@ -290,7 +402,7 @@ export function MediaManager(props: MediaManagerProps) {
                 <p className="text-xs text-muted">
                   {"role" in item
                     ? artistRoleLabels[item.role]
-                    : `${item.linked ? "Na galeria" : "Privada"}${item.displayOrder === null ? "" : ` · posição ${item.displayOrder + 1}`}${item.isPrimary ? " · capa" : ""}`}
+                    : `${item.linked ? `Na galeria · posição ${linked.indexOf(item) + 1}` : "Privada"}${item.linked && item.isPrimary ? " · capa" : ""}`}
                   {` · ${item.status}`}
                 </p>
                 {props.target === "product" &&
@@ -299,9 +411,14 @@ export function MediaManager(props: MediaManagerProps) {
                   <div className="flex flex-wrap gap-2">
                     <button
                       className="button-secondary"
-                      disabled={busy}
+                      disabled={busy || linked[0]?.assetId === item.assetId}
                       onClick={() =>
-                        void mutate(item.assetId, "PATCH", { direction: "up" })
+                        void mutate(
+                          item.assetId,
+                          "PATCH",
+                          "Ordem da galeria atualizada.",
+                          { direction: "up" },
+                        )
                       }
                       type="button"
                     >
@@ -309,11 +426,16 @@ export function MediaManager(props: MediaManagerProps) {
                     </button>
                     <button
                       className="button-secondary"
-                      disabled={busy}
+                      disabled={busy || linked.at(-1)?.assetId === item.assetId}
                       onClick={() =>
-                        void mutate(item.assetId, "PATCH", {
-                          direction: "down",
-                        })
+                        void mutate(
+                          item.assetId,
+                          "PATCH",
+                          "Ordem da galeria atualizada.",
+                          {
+                            direction: "down",
+                          },
+                        )
                       }
                       type="button"
                     >
@@ -324,9 +446,14 @@ export function MediaManager(props: MediaManagerProps) {
                         className="button-secondary"
                         disabled={busy}
                         onClick={() =>
-                          void mutate(item.assetId, "PATCH", {
-                            makePrimary: true,
-                          })
+                          void mutate(
+                            item.assetId,
+                            "PATCH",
+                            "Capa da galeria atualizada.",
+                            {
+                              makePrimary: true,
+                            },
+                          )
                         }
                         type="button"
                       >
@@ -347,9 +474,14 @@ export function MediaManager(props: MediaManagerProps) {
                         item.altText,
                       );
                       if (nextAlt !== null) {
-                        void mutate(item.assetId, "PATCH", {
-                          altText: nextAlt,
-                        });
+                        void mutate(
+                          item.assetId,
+                          "PATCH",
+                          "Texto alternativo atualizado.",
+                          {
+                            altText: nextAlt,
+                          },
+                        );
                       }
                     }}
                     type="button"
@@ -357,15 +489,34 @@ export function MediaManager(props: MediaManagerProps) {
                     Editar texto alternativo
                   </button>
                 ) : null}
+                {canAssociate && "linked" in item && !item.linked && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      aria-label={`Selecionar foto: ${item.altText}`}
+                      checked={selectedIds.includes(item.assetId)}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setSelectedIds((current) =>
+                          checked
+                            ? [...current, item.assetId]
+                            : current.filter((id) => id !== item.assetId),
+                        );
+                      }}
+                      type="checkbox"
+                    />
+                    Incluir na seleção
+                  </label>
+                )}
                 {props.target === "product" && "linked" in item ? (
                   <button
                     className="button-secondary"
-                    disabled={busy || !props.canAssociate}
+                    disabled={busy || !canAssociate}
                     onClick={() =>
-                      void mutate(item.assetId, "PATCH", {
-                        association: item.linked ? "detach" : "attach",
-                        productId: props.targetId,
-                      })
+                      associate(
+                        [item.assetId],
+                        item.linked ? "detach" : "attach",
+                      )
                     }
                     type="button"
                   >
@@ -379,7 +530,11 @@ export function MediaManager(props: MediaManagerProps) {
                     disabled={busy}
                     onClick={() => {
                       if (window.confirm("Remover o vínculo desta imagem?")) {
-                        void mutate(item.assetId, "DELETE");
+                        void mutate(
+                          item.assetId,
+                          "DELETE",
+                          "Vínculo de imagem removido.",
+                        );
                       }
                     }}
                     type="button"

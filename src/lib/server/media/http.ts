@@ -2,6 +2,7 @@ import "server-only";
 
 import { hasAdminRole } from "@/lib/auth/permissions";
 import { MediaOperationError } from "@/lib/media/types";
+import { authBaseURL } from "@/lib/server/auth";
 import { readSession } from "@/lib/server/auth-session";
 
 const uploadRateState = globalThis as typeof globalThis & {
@@ -30,7 +31,8 @@ export async function requireAdminApiSession() {
 
 export function assertSameOrigin(request: Request): void {
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) {
+  // The framework URL can use the internal origin behind the Railway proxy.
+  if (origin !== authBaseURL) {
     throw new MediaOperationError(
       "ORIGIN_REJECTED",
       "A origem da requisição foi recusada.",
