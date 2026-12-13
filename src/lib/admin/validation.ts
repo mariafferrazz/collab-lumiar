@@ -1,6 +1,7 @@
 import type { ProductPublicationStatus } from "@/db/schema/enums";
 import type { AdminFieldErrors } from "@/lib/admin/types";
 import { writeArtistBiography } from "@/lib/catalog/artist-biography";
+import { PRODUCT_MODE_KEY } from "@/lib/catalog/product-mode";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -41,6 +42,7 @@ export interface ProductAdminInput {
   priceInCents: number;
   publicationStatus: ProductPublicationStatus;
   characteristics?: Record<string, unknown>;
+  mode?: { simple: boolean; confirmed: boolean; optionsSnapshot: string };
 }
 
 export interface VariationAdminInput {
@@ -306,7 +308,9 @@ export function parseAdminCharacteristics(value: unknown) {
         ([key]) =>
           key.trim() &&
           key.length <= 80 &&
-          !["__proto__", "constructor", "prototype"].includes(key),
+          !["__proto__", "constructor", "prototype", PRODUCT_MODE_KEY].includes(
+            key,
+          ),
       )
       ? (Object.fromEntries(entries) as Record<string, unknown>)
       : null;
@@ -326,6 +330,7 @@ export function validateProductAdminInput(input: {
   price?: unknown;
   publicationStatus?: unknown;
   characteristics?: unknown;
+  mode?: ProductAdminInput["mode"];
 }): AdminValidationResult<ProductAdminInput> {
   const errors: AdminFieldErrors = {};
   const name = compactText(input.name);
@@ -396,6 +401,7 @@ export function validateProductAdminInput(input: {
     priceInCents: priceInCents ?? 0,
     publicationStatus,
     ...(characteristics ? { characteristics } : {}),
+    ...(input.mode ? { mode: input.mode } : {}),
   });
 }
 

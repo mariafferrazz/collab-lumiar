@@ -6,6 +6,11 @@ import { updateProductAction } from "@/app/admin/actions";
 import { AdminBreadcrumbs, AdminPageHeader } from "@/components/admin/admin-ui";
 import { ProductForm } from "@/components/admin/product-form";
 import { isUuid } from "@/lib/admin/validation";
+import {
+  productAttributes,
+  productOptionsSnapshot,
+  readSimpleProductMode,
+} from "@/lib/catalog/product-mode";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { readCatalogReview } from "@/lib/server/admin/catalog-review";
 import { requireAdminSession } from "@/lib/server/auth-session";
@@ -40,7 +45,21 @@ export default async function EditProductPage({
     searchParams,
   ]);
   if (!detail) notFound();
-  const reference = query.referencia === "local" ? review : null;
+  const reference =
+    query.referencia === "local" && review
+      ? {
+          ...review,
+          characteristics: productAttributes(review.characteristics),
+        }
+      : null;
+  const availableOptions = detail.variations.filter(({ isActive }) => isActive);
+  const preferred =
+    availableOptions.find(({ isDefault }) => isDefault) ??
+    availableOptions.toSorted(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.id.localeCompare(b.id),
+    )[0];
   return (
     <div className="grid gap-6">
       <AdminBreadcrumbs
@@ -77,6 +96,13 @@ export default async function EditProductPage({
         policies={policies.filter((policy) => policy.status === "approved")}
         values={{
           ...detail.product,
+          characteristics: productAttributes(detail.product.characteristics),
+          simpleProduct: Boolean(
+            readSimpleProductMode(detail.product.characteristics),
+          ),
+          optionsSnapshot: productOptionsSnapshot(detail.variations),
+          variantCount: detail.variations.length,
+          simpleSku: preferred?.sku,
           categoryIds: detail.categories.map((category) => category.id),
           artistCostInCents: financialPricing.find(
             (item) => item.cost.productId === id,

@@ -262,6 +262,11 @@ publicação é separada da importação em rascunho e da elegibilidade comercia
 
 ### Revisão do catálogo no ADMIN
 
+Produtos simples usam um único SKU de venda, com estoque, preço, imagens e
+logística gerenciados nos detalhes do produto. Na vitrine, o produto simples
+usa a galeria geral. Produtos com variações têm uma opção disponível para
+aparecer primeiro. A troca de modo preserva os SKUs e seus vínculos.
+
 Em **ADMIN → Produtos → detalhes do produto**, a **Biblioteca de imagens**
 lista as fotos prontas do produto, inclusive as desvinculadas. Em rascunho,
 use **Vincular à galeria** ou marque as fotografias e clique em **Vincular

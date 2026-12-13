@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import {
   AdminActionForm,
+  AdminCheckboxField,
   AdminFormSection,
   AdminSelectField,
   AdminTextareaField,
@@ -42,6 +44,10 @@ type ProductFormProps = {
     publicationStatus?: "draft" | "published" | "archived";
     artistCostInCents?: number;
     policyId?: string;
+    simpleProduct?: boolean;
+    optionsSnapshot?: string;
+    variantCount?: number;
+    simpleSku?: string;
   };
 };
 
@@ -81,6 +87,8 @@ function ProductFields({
   values,
 }: Omit<ProductFormProps, "action" | "reference">) {
   const selectedCategories = new Set(values?.categoryIds ?? []);
+  const [simple, setSimple] = useState(values?.simpleProduct ?? false);
+  const changingMode = simple !== (values?.simpleProduct ?? false);
   return (
     <>
       {values?.id ? <input name="id" type="hidden" value={values.id} /> : null}
@@ -112,6 +120,47 @@ function ProductFields({
           name="description"
           rows={10}
         />
+      </AdminFormSection>
+
+      <AdminFormSection title="Tipo de produto">
+        <label className="flex items-center gap-3 text-sm font-bold text-ink">
+          <input
+            checked={simple}
+            className="size-4 accent-brand"
+            name="simpleProduct"
+            onChange={(event) => setSimple(event.target.checked)}
+            type="checkbox"
+          />
+          Este produto não possui variações
+        </label>
+        {simple && (
+          <p className="text-sm text-muted">
+            Gerencie SKU, estoque, imagens, preço e logística nos detalhes do
+            produto.
+          </p>
+        )}
+        <input
+          name="optionsSnapshot"
+          type="hidden"
+          value={values?.optionsSnapshot ?? "[]"}
+        />
+        {changingMode && !!values?.variantCount && (
+          <div className="rounded-xl border border-warning/30 bg-warning/8 p-4">
+            <AdminCheckboxField
+              label="Confirmo a alteração do tipo de produto"
+              hint={
+                simple
+                  ? values.simpleSku
+                    ? "SKU em uso no modo simples: " +
+                      values.simpleSku +
+                      ". As demais opções ficarão ocultas, com seus saldos e vínculos preservados."
+                    : "As opções cadastradas ficarão ocultas. Configure o SKU do produto quando quiser habilitar a venda."
+                  : "As opções que estavam disponíveis voltam para a vitrine quando o produto for publicado. Os SKUs, imagens e saldos são preservados."
+              }
+              name="confirmProductMode"
+            />
+          </div>
+        )}
       </AdminFormSection>
 
       <ProductAttributes values={values?.characteristics ?? {}} />

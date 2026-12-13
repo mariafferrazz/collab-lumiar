@@ -360,7 +360,8 @@ export function AdminCheckboxField({
   name,
   defaultChecked,
   hint,
-}: {
+  ...inputProps
+}: Pick<InputHTMLAttributes<HTMLInputElement>, "disabled" | "onChange"> & {
   label: string;
   name: string;
   defaultChecked?: boolean;
@@ -369,6 +370,7 @@ export function AdminCheckboxField({
   return (
     <label className="flex items-start gap-3 rounded-xl border border-border bg-background p-4 text-sm text-ink">
       <input
+        {...inputProps}
         className="mt-1 size-4 accent-brand"
         defaultChecked={defaultChecked}
         name={name}

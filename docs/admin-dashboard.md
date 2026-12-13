@@ -78,6 +78,18 @@ e convertidos para centavos inteiros sem aritmética monetária de ponto
 flutuante. Artista e categorias são conferidos no banco antes da gravação, e a
 associação N:N é atualizada em transação.
 
+Marque **Este produto não possui variações** na criação ou edição. Após salvar
+o rascunho, gerencie **SKU e estoque**, **Imagens**, **Financeiro** e **Logística**
+nos detalhes do produto. A vitrine simples usa a galeria geral e apresenta a compra
+sem seletor de opções. A validação comercial segue as regras vigentes.
+
+Ao alternar o tipo, confirme a mudança se já houver SKUs. O modo simples usa
+a opção disponível que aparecia primeiro ou a primeira disponível cadastrada.
+As demais opções mantêm seus IDs, imagens e saldo. Ao voltar ao modo com
+variações, as opções disponíveis são restauradas. Escolher **Exibir esta opção
+primeiro** substitui a escolha anterior. Quando a escolha é desativada, a
+primeira opção disponível assume o lugar.
+
 Em **Produtos → produto → Variações**, use **Adicionar variação** ou abra o
 card da opção existente. Cada card mostra foto, SKU, atributos, preço, saldo,
 status e a marcação **Padrão**. Os grupos de edição separam dados, estoque,

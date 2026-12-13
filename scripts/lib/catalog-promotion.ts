@@ -6,6 +6,11 @@ import postgres, { type TransactionSql } from "postgres";
 import * as schema from "@/db/schema";
 import { isUuid } from "@/lib/admin/validation";
 import { AUTH_ROLES } from "@/lib/auth/permissions";
+import {
+  PRODUCT_MODE_KEY,
+  productAttributes,
+  readSimpleProductMode,
+} from "@/lib/catalog/product-mode";
 import { ARTIST_IMAGE_VARIANT } from "@/lib/media/types";
 import { validateAndProcessMedia } from "@/lib/server/media/processing";
 import { putPrivateMediaObject } from "@/lib/server/media/storage";
@@ -289,6 +294,7 @@ export async function prepareCatalogPromotion(
   const artistIds = scope.rows.artists.map((row) => String(row.id));
   const changes: Diff[] = [];
   const changedRows = new Map<Table, Row[]>();
+  const existingSimpleProducts = new Set<string>();
   for (const table of tables) {
     const current = await readRows(
       tx,
@@ -304,8 +310,28 @@ export async function prepareCatalogPromotion(
         // Existing URLs are production identifiers.
         after.slug = before.slug;
       }
+      if (before && table === "products") {
+        const config = readSimpleProductMode(
+          before.characteristics as Record<string, unknown>,
+        );
+        const attributes = productAttributes(
+          after.characteristics as Record<string, unknown>,
+        );
+        if (config) existingSimpleProducts.add(id);
+        // A promoção editorial não altera o tipo de venda no destino.
+        after.characteristics = config
+          ? { ...attributes, [PRODUCT_MODE_KEY]: config }
+          : attributes;
+      }
       if (before && table === "product_variations")
         after.is_active = before.is_active;
+      if (
+        table === "product_variations" &&
+        existingSimpleProducts.has(String(after.product_id))
+      ) {
+        after.is_active = before?.is_active ?? false;
+        after.is_default = before?.is_default ?? false;
+      }
       if (
         before &&
         table === "product_variations" &&
@@ -480,6 +506,7 @@ export async function prepareCatalogPromotion(
   if (
     otherDefaults.some(
       (row) =>
+        !existingSimpleProducts.has(row.product) &&
         !scope.rows.product_variations.some(
           (variation) => variation.id === row.id,
         ) &&

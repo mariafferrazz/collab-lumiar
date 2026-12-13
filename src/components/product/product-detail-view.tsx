@@ -49,8 +49,9 @@ export function ProductDetailView({
     .filter((entry): entry is readonly [string, string] => entry[1] !== null);
   const isDemo = product.source === "demo";
   const linkedVariation = product.variations.find(
-    ({ id, priceInCents }) =>
-      id === initialVariationId && priceInCents !== null,
+    ({ id, isDefault, priceInCents }) =>
+      (id === initialVariationId || (product.simpleProduct && isDefault)) &&
+      priceInCents !== null,
   );
   const priceInCents = linkedVariation?.priceInCents ?? product.priceInCents;
   const availableQuantity =
@@ -134,7 +135,7 @@ export function ProductDetailView({
               <SelectedVariationGallery
                 carousel={showCarousel}
                 images={images}
-                variations={product.variations}
+                variations={product.simpleProduct ? [] : product.variations}
               >
                 <section
                   aria-label="Galeria do produto"
@@ -212,11 +213,13 @@ export function ProductDetailView({
                 </div>
               ) : null}
 
-              {product.variations.length > 1 || (!preview && canPurchase) ? (
+              {(!product.simpleProduct && product.variations.length > 1) ||
+              (!preview && canPurchase) ? (
                 <ProductPurchaseControls
                   productId={product.id}
                   productName={product.name}
                   storefrontOnly={preview || !canPurchase}
+                  simpleProduct={product.simpleProduct}
                   variations={product.variations}
                 />
               ) : null}

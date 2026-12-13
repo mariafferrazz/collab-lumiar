@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 
 import {
   AdminActionForm,
@@ -86,6 +87,7 @@ function VariationFields({
   editorialEditable = false,
   values,
 }: Omit<VariationFormProps, "action" | "referenceCharacteristics">) {
+  const [available, setAvailable] = useState(values?.isActive ?? true);
   const option =
     values?.characteristics?.Tipo ?? values?.characteristics?.Essência;
   return (
@@ -117,13 +119,15 @@ function VariationFields({
           />
           <AdminCheckboxField
             defaultChecked={values?.isActive ?? true}
-            label="Variação ativa"
+            onChange={(event) => setAvailable(event.target.checked)}
+            label="Disponibilizar esta opção"
             name="isActive"
           />
           <AdminCheckboxField
             defaultChecked={values?.isDefault}
-            hint="Só pode existir uma por produto."
-            label="Variação padrão"
+            disabled={!available}
+            hint="Ao selecionar uma opção disponível, ela substitui a opção que aparece primeiro."
+            label="Exibir esta opção primeiro"
             name="isDefault"
           />
         </div>
@@ -264,6 +268,48 @@ function VariationFields({
         </AdminFormSection>
       </div>
     </>
+  );
+}
+
+export function SimpleProductSkuForm({
+  action,
+  productId,
+  unit,
+}: {
+  action: FormAction;
+  productId: string;
+  unit?: { id: string; sku: string };
+}) {
+  return (
+    <AdminActionForm
+      action={action}
+      subject="SKU do produto"
+      key={productId}
+      savedValues={JSON.stringify(unit)}
+      submitLabel="Salvar SKU"
+    >
+      <input name="productId" type="hidden" value={productId} />
+      <input name="variationId" type="hidden" value={unit?.id ?? ""} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <AdminTextField
+          defaultValue={unit?.sku}
+          label="SKU *"
+          maxLength={80}
+          name="sku"
+          required
+        />
+        {!unit && (
+          <AdminTextField
+            defaultValue={0}
+            label="Estoque inicial *"
+            min={0}
+            name="availableQuantity"
+            required
+            type="number"
+          />
+        )}
+      </div>
+    </AdminActionForm>
   );
 }
 

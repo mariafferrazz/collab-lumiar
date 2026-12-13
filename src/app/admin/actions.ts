@@ -19,6 +19,10 @@ import {
   writeArtistBiography,
 } from "@/lib/catalog/artist-biography";
 import {
+  productAttributes,
+  readSimpleProductMode,
+} from "@/lib/catalog/product-mode";
+import {
   validateFinancialPayoutInput,
   validateFinancialReconciliationInput,
 } from "@/lib/financial/operations-validation";
@@ -287,6 +291,11 @@ function readProductValidation(formData: FormData) {
     price: formData.get("price"),
     publicationStatus: formData.get("publicationStatus"),
     characteristics: formData.get("characteristics"),
+    mode: {
+      simple: formData.get("simpleProduct") === "on",
+      confirmed: formData.get("confirmProductMode") === "on",
+      optionsSnapshot: text(formData, "optionsSnapshot"),
+    },
   });
 }
 
@@ -337,23 +346,31 @@ export async function updateProductAction(
   try {
     const previous = await adminCatalog.product(id);
     const previousProduct = previous?.product;
-    const product = await adminCatalog.updateProduct(id, result.data);
     const artistCost = text(formData, "artistCost");
-    const financialChanges: [string, unknown, unknown][] = [];
-    if (artistCost) {
-      const financial = validateProductFinancialPricingInput({
-        productId: id,
-        variationId: "",
-        artistCost,
-        policyId: formData.get("financialPolicyId"),
-        paymentMethod: "pending",
-        paymentFeeRuleId: "",
-        taxRuleId: "",
-      });
-      if (!financial.success) return validationError(financial);
-      const previousCost = (await financialService.productPricing(id)).find(
+    const financial = artistCost
+      ? validateProductFinancialPricingInput({
+          productId: id,
+          variationId: "",
+          artistCost,
+          policyId: formData.get("financialPolicyId"),
+          paymentMethod: "pending",
+          paymentFeeRuleId: "",
+          taxRuleId: "",
+        })
+      : null;
+    if (financial && !financial.success) return validationError(financial);
+    const previousCost =
+      financial &&
+      (await financialService.productPricing(id)).find(
         ({ cost }) => cost.productId === id,
       )?.cost;
+    const product = await adminCatalog.updateProduct(id, result.data);
+    const financialChanges: [string, unknown, unknown][] = [];
+    if (
+      financial &&
+      (previousCost?.artistCostInCents !== financial.data.artistCostInCents ||
+        previousCost?.policyId !== financial.data.policyId)
+    ) {
       const saved = await financialService.savePricing(
         financial.data,
         session.user.id,
@@ -390,8 +407,16 @@ export async function updateProductAction(
       ],
       [
         "Características",
-        previousProduct?.characteristics,
-        product.characteristics,
+        previousProduct
+          ? productAttributes(previousProduct.characteristics)
+          : undefined,
+        productAttributes(product.characteristics),
+      ],
+      [
+        "Tipo de produto",
+        previousProduct &&
+          Boolean(readSimpleProductMode(previousProduct.characteristics)),
+        Boolean(readSimpleProductMode(product.characteristics)),
       ],
       ["Preço da vitrine", previousProduct?.priceInCents, product.priceInCents],
       [
@@ -501,7 +526,7 @@ export async function updateVariationAction(
         variation.specificPriceInCents,
       ],
       ["Status", previous?.isActive, variation.isActive],
-      ["Variação padrão", previous?.isDefault, variation.isDefault],
+      ["Exibir esta opção primeiro", previous?.isDefault, variation.isDefault],
       [
         "Tipo ou essência",
         [previous?.characteristics.Tipo, previous?.characteristics.Essência],
@@ -523,6 +548,35 @@ export async function updateVariationAction(
   }
 }
 
+export async function saveSimpleProductSkuAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  await requireAdminSession();
+  const variationId = text(formData, "variationId") || null;
+  if (variationId && !isUuid(variationId)) return invalidId("SKU inválido.");
+  const result = validateVariationAdminInput({
+    productId: formData.get("productId"),
+    sku: formData.get("sku"),
+    availableQuantity: variationId ? "0" : formData.get("availableQuantity"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    const variation = await adminCatalog.saveSimpleProductSku(
+      result.data,
+      variationId,
+    );
+    refreshAdminCatalog();
+    return {
+      status: "success",
+      message: "SKU salvo.",
+      recordLabel: variation.sku,
+    };
+  } catch (error) {
+    return operationError(error);
+  }
+}
+
 export async function updateStockAction(
   _state: AdminActionState,
   formData: FormData,
@@ -538,7 +592,7 @@ export async function updateStockAction(
   try {
     const stock = await adminCatalog.updateStock(result.data);
     refreshAdminCatalog();
-    return savedChanges("Estoque da variação", [
+    return savedChanges("Estoque", [
       [
         "Quantidade",
         result.data.expectedAvailableQuantity,

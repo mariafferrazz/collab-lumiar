@@ -397,6 +397,8 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
       await sql.begin(async (tx) => {
         await tx`INSERT INTO product_variations (id,product_id,sku,available_quantity,is_default)
         VALUES (${mainVariation},${product},'SYNTHETIC-PROMOTE',4,true)`;
+        await tx`UPDATE products SET characteristics = characteristics || '{"__collabProductMode":{"kind":"simple"}}'::jsonb
+          WHERE id = ${product}`;
         for (const [index, id, asset] of [
           [0, first, primaryAsset],
           [1, second, secondaryAsset],
@@ -440,7 +442,7 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
         available_quantity: 0,
         specific_price_in_cents: null,
         is_active: true,
-        is_default: true,
+        is_default: false,
       });
       source.images.push(
         ...[second, first].map((id, index) => ({
@@ -478,6 +480,14 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
         prepareCatalogPromotion(tx, scope),
       );
       assert.deepEqual(after.changes, []);
+      const [configuration] =
+        await sql`SELECT p.characteristics -> '__collabProductMode' AS mode, v.is_default
+        FROM products p JOIN product_variations v ON v.product_id=p.id
+        WHERE p.id=${product} AND v.id=${mainVariation}`;
+      assert.deepEqual(configuration, {
+        mode: { kind: "simple" },
+        is_default: true,
+      });
       const approvedImage = scope.images.find(
         (image) => image.sourceProductImageId === second,
       );
@@ -519,6 +529,7 @@ test("o PostgreSQL mantém rascunhos e só registra estoque de abertura uma vez"
           draft: "draft",
         },
       );
+      await sql`UPDATE products SET characteristics = characteristics - '__collabProductMode' WHERE id=${product}`;
     },
   );
   await t.test(

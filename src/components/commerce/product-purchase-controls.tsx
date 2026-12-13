@@ -13,6 +13,7 @@ type ProductPurchaseControlsProps = {
   productName: string;
   variations: PublicProductVariation[];
   storefrontOnly?: boolean;
+  simpleProduct?: boolean;
 };
 
 export function ProductPurchaseControls({
@@ -20,6 +21,7 @@ export function ProductPurchaseControls({
   productName,
   variations,
   storefrontOnly = false,
+  simpleProduct = false,
 }: ProductPurchaseControlsProps) {
   const defaultVariation =
     variations.find((variation) => variation.isDefault) ?? variations[0];
@@ -63,7 +65,7 @@ export function ProductPurchaseControls({
     optionName && variations.every((option) => option.optionName === optionName)
       ? optionName
       : "Variação";
-  const variationSelect = (
+  const variationSelect = !simpleProduct && (
     <label className="grid gap-2 text-sm font-bold text-ink">
       {variationLabel}
       <select
@@ -119,11 +121,15 @@ export function ProductPurchaseControls({
 
       <p className="mt-3 min-h-5 text-sm text-ink/60">
         {!variation
-          ? "Selecione uma variação válida."
+          ? simpleProduct
+            ? "Produto indisponível."
+            : "Selecione uma variação válida."
           : available < 1
-            ? "Esta variação está esgotada."
+            ? simpleProduct
+              ? "Produto esgotado."
+              : "Esta variação está esgotada."
             : unitPrice === null
-              ? "O preço público desta variação ainda não foi aprovado."
+              ? "O preço ainda não foi aprovado."
               : `${formatPrice(unitPrice)} por unidade · ${available} disponíveis`}
       </p>
 

@@ -71,6 +71,7 @@ export type PublicProductLogistics = {
 
 export type PublicProductDetail = PublicProductSummary & {
   description: string;
+  simpleProduct?: boolean;
   material: string;
   productionTechnique: string;
   characteristics: Record<string, unknown>;

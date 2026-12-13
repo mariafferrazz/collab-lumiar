@@ -27,6 +27,11 @@ import {
 import { readArtistBiography } from "@/lib/catalog/artist-biography";
 import type { MetaCatalogProduct } from "@/lib/catalog/meta-catalog";
 import {
+  PRODUCT_MODE_KEY,
+  productAttributes,
+  readSimpleProductMode,
+} from "@/lib/catalog/product-mode";
+import {
   hasCurrentVariationPrice,
   pricedPublishedProduct,
   siteProductIsCommercial,
@@ -167,6 +172,7 @@ function publicProductSelection() {
     description: products.description,
     priceInCents: publicSalePrice,
     commerciallyEligible: siteProductIsCommercial,
+    simpleProduct: sql<boolean>`coalesce(${products.characteristics} -> ${PRODUCT_MODE_KEY} ->> 'kind' = 'simple', false)`,
     artistId: artists.id,
     artistName: artists.artisticName,
     artistBiography: artists.biography,
@@ -530,6 +536,7 @@ function mapPublicVariation(
   variation: PublicVariationRow,
   fallbackPriceInCents: number | null,
   imageById?: ReadonlyMap<string, PublicCatalogImage>,
+  simpleProduct = false,
 ): PublicProductVariation {
   const { Tipo: type, Essência: essence } = variation.characteristics;
   const typeLabel = typeof type === "string" ? type.trim() : "";
@@ -543,11 +550,13 @@ function mapPublicVariation(
     typeof sourceImage === "string" ? imageById?.get(sourceImage) : undefined;
   return {
     id: variation.id,
-    label: typeLabel || essenceLabel || genericLabel,
-    optionName,
-    image,
-    color: variation.color,
-    size: variation.size,
+    label: simpleProduct
+      ? "Unidade"
+      : typeLabel || essenceLabel || genericLabel,
+    optionName: simpleProduct ? undefined : optionName,
+    image: simpleProduct ? undefined : image,
+    color: simpleProduct ? null : variation.color,
+    size: simpleProduct ? null : variation.size,
     availableQuantity: variation.availableQuantity,
     priceInCents: publicVariationPrice(variation, fallbackPriceInCents),
     isDefault: variation.isDefault,
@@ -569,6 +578,7 @@ export async function readMetaCatalogProducts(
       biography: artists.biography,
       publicListing: sql<boolean>`${pricedPublishedProduct}`,
       productPriceInCents: validatedPublicPrice,
+      simpleProduct: selection.simpleProduct,
       categories: selection.categoryRows,
     })
     .from(products)
@@ -671,8 +681,8 @@ export async function readMetaCatalogProducts(
         return {
           id: variation.id,
           sku: variation.sku,
-          color: variation.color,
-          size: variation.size,
+          color: row.simpleProduct ? null : variation.color,
+          size: row.simpleProduct ? null : variation.size,
           priceInCents: publicVariationPrice(
             variation,
             row.productPriceInCents,
@@ -720,7 +730,14 @@ export async function getPersistedPublicCommerceProductsByIds(
       product,
       variations: (variationsByProduct.get(row.id) ?? [])
         .filter((variation) => variation.hasShippingProfile)
-        .map((variation) => mapPublicVariation(variation, product.priceInCents))
+        .map((variation) =>
+          mapPublicVariation(
+            variation,
+            product.priceInCents,
+            undefined,
+            row.simpleProduct,
+          ),
+        )
         .filter(({ priceInCents }) => priceInCents !== null),
     };
   });
@@ -810,6 +827,7 @@ async function readProductRelations(
   productId: string,
   fallbackPriceInCents: number | null,
   access: "public" | "admin" = "public",
+  simpleProduct = false,
 ) {
   const [{ images, hasPrimaryImage, imageById }, variations, logistics] =
     await Promise.all([
@@ -826,7 +844,26 @@ async function readProductRelations(
           shipsSeparately: shippingProfiles.shipsSeparately,
         })
         .from(shippingProfiles)
-        .where(eq(shippingProfiles.productId, productId))
+        .where(
+          simpleProduct
+            ? or(
+                eq(shippingProfiles.productId, productId),
+                inArray(
+                  shippingProfiles.variationId,
+                  database
+                    .select({ id: productVariations.id })
+                    .from(productVariations)
+                    .where(
+                      and(
+                        eq(productVariations.productId, productId),
+                        eq(productVariations.isActive, true),
+                      ),
+                    ),
+                ),
+              )
+            : eq(shippingProfiles.productId, productId),
+        )
+        .orderBy(desc(sql`${shippingProfiles.variationId} IS NOT NULL`))
         .limit(1),
     ]);
 
@@ -840,7 +877,9 @@ async function readProductRelations(
   }
 
   const options = variations.toSorted(
-    (a, b) => displayOrder(a) - displayOrder(b),
+    (a, b) =>
+      Number(b.isDefault) - Number(a.isDefault) ||
+      displayOrder(a) - displayOrder(b),
   );
   return {
     images,
@@ -850,6 +889,7 @@ async function readProductRelations(
         variation,
         fallbackPriceInCents,
         imageById,
+        simpleProduct,
       );
       if (access === "admin") return [entry];
       if (fallbackPriceInCents === null) {
@@ -923,18 +963,22 @@ async function mapPublishedProductDetail(
   media: { assetId: string; alt: string } | undefined,
 ): Promise<PublicProductListing<PublicProductDetail>> {
   const summary = mapProductListingRow(row, media);
+  const simpleProduct = Boolean(readSimpleProductMode(row.characteristics));
   const { hasPrimaryImage: _hasPrimaryImage, ...relations } =
     await readProductRelations(
       database,
       row.id,
       row.commerciallyEligible ? summary.priceInCents : null,
+      "public",
+      simpleProduct,
     );
   return {
     ...summary,
     description: row.description ?? "",
     material: row.material ?? "",
     productionTechnique: row.productionTechnique ?? "",
-    characteristics: row.characteristics,
+    characteristics: productAttributes(row.characteristics),
+    simpleProduct,
     ...relations,
   };
 }
@@ -1189,11 +1233,13 @@ export async function getPersistedProductPreviewById(
   const row = rows[0];
   if (!row) return null;
 
+  const simpleProduct = Boolean(readSimpleProductMode(row.characteristics));
   const { hasPrimaryImage, ...relations } = await readProductRelations(
     database,
     row.id,
     row.validatedPriceInCents,
     "admin",
+    simpleProduct,
   );
   const blockers: string[] = [];
   if (!row.artistActive) blockers.push("O artista está inativo.");
@@ -1218,7 +1264,8 @@ export async function getPersistedProductPreviewById(
     description: row.description ?? "",
     material: row.material ?? "",
     productionTechnique: row.productionTechnique ?? "",
-    characteristics: row.characteristics,
+    characteristics: productAttributes(row.characteristics),
+    simpleProduct,
     priceInCents: row.validatedPriceInCents,
     artist: {
       id: row.artistId,

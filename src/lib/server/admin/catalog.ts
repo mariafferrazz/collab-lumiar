@@ -19,6 +19,7 @@ import {
   listProducts,
   listStock,
   removeProductImageMetadata,
+  saveSimpleProductSku,
   setArtistActive,
   setProductPublicationStatus,
   updateArtist,
@@ -67,6 +68,10 @@ export const adminCatalog = {
     createVariation(database, input),
   updateVariation: (id: string, input: Parameters<typeof updateVariation>[2]) =>
     updateVariation(database, id, input),
+  saveSimpleProductSku: (
+    input: Parameters<typeof saveSimpleProductSku>[1],
+    variationId: string | null,
+  ) => saveSimpleProductSku(database, input, variationId),
   listStock: (input: Parameters<typeof listStock>[1]) =>
     listStock(database, input),
   updateStock: (input: Parameters<typeof updateVariationStock>[1]) =>
