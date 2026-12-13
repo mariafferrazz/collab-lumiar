@@ -25,6 +25,7 @@ import {
   productMediaLinks,
 } from "@/db/schema/media";
 import { readArtistBiography } from "@/lib/catalog/artist-biography";
+import { balanceProductOrder } from "@/lib/catalog/balanced-order";
 import type { MetaCatalogProduct } from "@/lib/catalog/meta-catalog";
 import {
   PRODUCT_MODE_KEY,
@@ -206,7 +207,7 @@ function publicProductSelection() {
             'id', category."id",
             'slug', category."slug",
             'name', category."name"
-          ) order by category."display_order", category."name"
+          ) order by category."display_order", category."name", category."id"
         )
         from "product_categories" product_category
         inner join "categories" category
@@ -338,6 +339,7 @@ function productConditions(
 }
 
 function productOrder(sort: PublicProductSort): SQL[] {
+  if (sort === "balanced") return [asc(products.id)];
   if (sort === "name-asc") {
     return [asc(products.name), asc(products.id)];
   }
@@ -365,12 +367,69 @@ function productOrder(sort: PublicProductSort): SQL[] {
   ];
 }
 
+async function searchBalancedProductRows(
+  database: CatalogDatabase,
+  input: PublicProductSearchInput,
+  conditions: SQL[],
+) {
+  // Leia apenas os identificadores de ordenação antes de carregar a página.
+  const candidates = await database
+    .select({
+      id: products.id,
+      artistId: products.artistId,
+      categoryId: sql<string | null>`(
+        select category.id
+        from product_categories link
+        join categories category on category.id = link.category_id
+        where link.product_id = ${products.id}
+        order by category.display_order, category.name, category.id
+        limit 1
+      )`,
+    })
+    .from(products)
+    .innerJoin(artists, eq(products.artistId, artists.id))
+    .where(and(...conditions))
+    .orderBy(asc(products.id));
+  const ordered = balanceProductOrder(
+    candidates,
+    (candidate) => candidate,
+    input.sequence ?? "00000001",
+  );
+  const offset = (input.page - 1) * input.pageSize;
+  const ids = ordered
+    .slice(offset, offset + input.pageSize)
+    .map(({ id }) => id);
+  const rows = ids.length
+    ? await selectPublicProductRows(
+        database,
+        [...conditions, inArray(products.id, ids)],
+        "balanced",
+      )
+    : [];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return {
+    rows: await withPrimaryMedia(
+      database,
+      ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [row] : [];
+      }),
+    ),
+    page: input.page,
+    pageSize: input.pageSize,
+    total: candidates.length,
+    totalPages: Math.max(Math.ceil(candidates.length / input.pageSize), 1),
+  };
+}
+
 async function searchProductRows(
   database: CatalogDatabase,
   input: PublicProductSearchInput,
   visibility: SQL,
 ) {
   const conditions = productConditions(input, visibility);
+  if (input.sort === "balanced")
+    return searchBalancedProductRows(database, input, conditions);
   const [rows, totalRows] = await Promise.all([
     selectPublicProductRows(database, conditions, input.sort)
       .limit(input.pageSize)

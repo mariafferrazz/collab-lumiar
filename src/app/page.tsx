@@ -16,6 +16,7 @@ import { ProductCard } from "@/components/product/product-card";
 import { StructuredData } from "@/components/seo/structured-data";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { balanceProductOrder } from "@/lib/catalog/balanced-order";
 import { shuffle } from "@/lib/catalog/shuffle";
 import { isDemoShowcase } from "@/lib/demo-showcase";
 import {
@@ -134,12 +135,22 @@ function HomeCatalogFallback() {
   );
 }
 
+function productGroup(
+  product: Awaited<ReturnType<typeof publicCatalog.homeProducts>>[number],
+) {
+  return {
+    artistId: product.artist.id,
+    categoryId: product.categories[0]?.id ?? null,
+  };
+}
+
 async function HomeCatalogContent() {
   await connection();
   const [products, artists] = await Promise.all([
     publicCatalog.homeProducts(),
     publicCatalog.activeArtists(),
   ]);
+  const orderedProducts = balanceProductOrder(products, productGroup);
 
   return (
     <>
@@ -157,9 +168,10 @@ async function HomeCatalogContent() {
           {products.length ? (
             <HomeCarousel
               label="Produtos da Home"
+              productGroups={orderedProducts.map(productGroup)}
               rotatingImages={products.some(({ images }) => images.length > 1)}
             >
-              {shuffle(products).map((product) => (
+              {orderedProducts.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}

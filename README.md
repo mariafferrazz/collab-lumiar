@@ -230,6 +230,12 @@ visita, controles por teclado e toque e respeito à preferência por movimento
 reduzido. Os cartões de artistas alternam entre a foto e a logo persistidas,
 com os originais protegidos de Elisa preservados.
 
+A ordem padrão da Home e do catálogo geral distribui os produtos por rodadas
+de artistas, alternando a categoria mostrada no card quando possível. A
+sequência do catálogo acompanha os links de paginação e o formulário de
+filtros durante a visita. As ordenações por novidade, nome e preço continuam
+disponíveis no seletor.
+
 Em produção desde a Etapa 10.52, um único temporizador de três segundos
 coordena as galerias gerais da Home. Cada card prepara a próxima foto e
 mantém a atual se a seguinte estiver carregando. O mouse pausa somente

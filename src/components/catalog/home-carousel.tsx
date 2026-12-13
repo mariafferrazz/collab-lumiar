@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import { ArrowRightIcon } from "@/components/ui/icons";
+import { balanceProductOrder } from "@/lib/catalog/balanced-order";
 import { shuffle } from "@/lib/catalog/shuffle";
 
 type GalleryFrame = { current: number; previous: number };
@@ -46,10 +47,12 @@ const interactionDelay = 850;
 export function HomeCarousel({
   children,
   label,
+  productGroups,
   rotatingImages = false,
 }: {
   children: ReactNode;
   label: string;
+  productGroups?: { artistId: string; categoryId: string | null }[];
   rotatingImages?: boolean;
 }) {
   const viewportId = useId();
@@ -110,11 +113,16 @@ export function HomeCarousel({
       ? visitOrder.map((index) => cards[index])
       : cards;
 
+  const reorderForVisit = useEffectEvent((size: number) => {
+    const indices = Array.from({ length: size }, (_, index) => index);
+    return productGroups?.length === size
+      ? balanceProductOrder(indices, (index) => productGroups[index])
+      : shuffle(indices);
+  });
+
   useLayoutEffect(() => {
     function startVisit() {
-      setVisitOrder(
-        shuffle(Array.from({ length: count }, (_, index) => index)),
-      );
+      setVisitOrder(reorderForVisit(count));
       setPaused(false);
       setFrames(new Map());
       if (viewportRef.current) viewportRef.current.scrollLeft = 0;

@@ -96,6 +96,7 @@ export type AdminProductPreview = Omit<
 };
 
 export type PublicProductSort =
+  | "balanced"
   | "newest"
   | "name-asc"
   | "name-desc"
@@ -110,6 +111,7 @@ export type PublicProductSearchInput = {
   artist: string | null;
   availability: PublicAvailabilityFilter;
   sort: PublicProductSort;
+  sequence?: string;
   page: number;
   pageSize: number;
 };

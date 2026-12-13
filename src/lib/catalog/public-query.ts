@@ -1,3 +1,4 @@
+import { readCatalogSequence } from "@/lib/catalog/balanced-order";
 import type {
   PublicArtistSearchInput,
   PublicAvailabilityFilter,
@@ -35,15 +36,19 @@ function positiveInteger(value: unknown, fallback: number): number {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-export function readPublicProductSearchInput(input: {
-  q?: unknown;
-  categoria?: unknown;
-  artista?: unknown;
-  disponibilidade?: unknown;
-  ordem?: unknown;
-  pagina?: unknown;
-  limite?: unknown;
-}): PublicProductSearchInput {
+export function readPublicProductSearchInput(
+  input: {
+    q?: unknown;
+    categoria?: unknown;
+    artista?: unknown;
+    disponibilidade?: unknown;
+    ordem?: unknown;
+    pagina?: unknown;
+    limite?: unknown;
+    sequencia?: unknown;
+  },
+  defaultSort: "balanced" | "newest" = "newest",
+): PublicProductSearchInput {
   const requestedSort = normalizedText(input.ordem) as PublicProductSort;
   const requestedAvailability = normalizedText(
     input.disponibilidade,
@@ -56,7 +61,10 @@ export function readPublicProductSearchInput(input: {
     availability: AVAILABILITY_FILTERS.has(requestedAvailability)
       ? requestedAvailability
       : "all",
-    sort: PRODUCT_SORTS.has(requestedSort) ? requestedSort : "newest",
+    sort: PRODUCT_SORTS.has(requestedSort) ? requestedSort : defaultSort,
+    ...(defaultSort === "balanced" && {
+      sequence: readCatalogSequence(input.sequencia),
+    }),
     page: positiveInteger(input.pagina, 1),
     pageSize: Math.min(positiveInteger(input.limite, 12), 24),
   };
