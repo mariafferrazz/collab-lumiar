@@ -18,6 +18,8 @@ type FormAction = (
 export interface ArtistFormValues {
   id?: string;
   artisticName?: string;
+  brandName?: string;
+  brandInstagramHandle?: string;
   biography?: string;
   instagramHandle?: string | null;
   isActive?: boolean;
@@ -46,23 +48,35 @@ export function ArtistForm({
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={values.artisticName}
-            label="Nome artístico ou comercial *"
+            label="Nome do artista *"
             maxLength={160}
             name="artisticName"
             required
           />
           <AdminTextField
+            defaultValue={values.brandName}
+            label="Nome da marca *"
+            maxLength={160}
+            name="brandName"
+            required
+          />
+          <AdminTextField
             defaultValue={values.instagramHandle ?? ""}
             hint="Somente o nome do perfil, sem URL."
-            label="Instagram público"
-            maxLength={30}
+            label="Instagram do artista"
+            maxLength={31}
             name="instagramHandle"
-            placeholder="lojacollablumiar"
+          />
+          <AdminTextField
+            defaultValue={values.brandInstagramHandle}
+            hint="Somente o nome do perfil, sem URL."
+            label="Instagram da marca (opcional)"
+            maxLength={31}
+            name="brandInstagramHandle"
           />
         </div>
         <AdminTextareaField
           defaultValue={values.biography}
-          hint="Conteúdo público. Para exibir a marca, inicie a apresentação com Marca: Nome da marca. Na linha seguinte, você pode acrescentar Instagram da marca: @perfil."
           label="Biografia *"
           name="biography"
           required

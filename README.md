@@ -187,6 +187,10 @@ mantêm os valores digitados se a validação falhar. Depois de criar, o formul�
 fica pronto para outro cadastro. Na edição, os campos refletem os dados salvos
 do registro aberto.
 
+**Cadastro de artistas.** O ADMIN separa nome do artista, marca, biografia e os
+perfis do Instagram. Os dados antigos são recuperados nos campos correspondentes
+sem migração. Artistas sem marca cadastrada mantêm seu perfil na vitrine.
+
 **Mídias de artista.** Em **ADMIN → Artistas → artista → Imagens do artista**,
 preencha o texto alternativo e use **Selecionar fotografia** ou **Selecionar logo**.
 Os dois controles também aceitam arrastar e soltar. Use **Substituir logo**

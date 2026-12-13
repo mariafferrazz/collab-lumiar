@@ -11,6 +11,7 @@ import {
 } from "@/components/admin/admin-ui";
 import { MediaManager } from "@/components/admin/media-manager";
 import { isUuid } from "@/lib/admin/validation";
+import { readArtistBiography } from "@/lib/catalog/artist-biography";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { listAdminArtistMedia } from "@/lib/server/media/repository";
@@ -32,6 +33,9 @@ export default async function ArtistDetailPage({
     listAdminArtistMedia(id),
   ]);
   if (!detail) notFound();
+  const { biography, brandName, brandInstagramHandle } = readArtistBiography(
+    detail.artist.biography,
+  );
 
   return (
     <div className="grid gap-6">
@@ -54,7 +58,7 @@ export default async function ArtistDetailPage({
         }
         title={detail.artist.artisticName}
       />
-      <section className="grid gap-4 rounded-2xl border border-brand/12 bg-surface p-6 sm:grid-cols-3">
+      <section className="grid gap-4 rounded-2xl border border-brand/12 bg-surface p-6 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <p className="text-xs font-bold uppercase text-muted">Status</p>
           <div className="mt-2">
@@ -64,7 +68,16 @@ export default async function ArtistDetailPage({
           </div>
         </div>
         <div>
-          <p className="text-xs font-bold uppercase text-muted">Instagram</p>
+          <p className="text-xs font-bold uppercase text-muted">Marca</p>
+          <p className="mt-2 text-sm">{brandName ?? "Não informada"}</p>
+          {brandInstagramHandle && (
+            <p className="mt-1 text-sm text-muted">@{brandInstagramHandle}</p>
+          )}
+        </div>
+        <div>
+          <p className="text-xs font-bold uppercase text-muted">
+            Instagram do artista
+          </p>
           <p className="mt-2 text-sm">
             {detail.artist.instagramHandle
               ? `@${detail.artist.instagramHandle}`
@@ -80,13 +93,13 @@ export default async function ArtistDetailPage({
           </p>
         </div>
       </section>
-      {detail.artist.biography && (
+      {biography && (
         <details className="rounded-2xl border border-brand/12 bg-surface px-4 py-3">
           <summary className="cursor-pointer text-sm font-bold text-brand">
             Biografia
           </summary>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted">
-            {detail.artist.biography}
+            {biography}
           </p>
         </details>
       )}

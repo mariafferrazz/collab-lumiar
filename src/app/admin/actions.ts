@@ -15,6 +15,10 @@ import {
   validateVariationAdminInput,
 } from "@/lib/admin/validation";
 import {
+  readArtistBiography,
+  writeArtistBiography,
+} from "@/lib/catalog/artist-biography";
+import {
   validateFinancialPayoutInput,
   validateFinancialReconciliationInput,
 } from "@/lib/financial/operations-validation";
@@ -101,8 +105,10 @@ export async function createArtistAction(
   await requireAdminSession();
   const result = validateArtistAdminInput({
     artisticName: formData.get("artisticName"),
+    brandName: formData.get("brandName"),
     biography: formData.get("biography"),
     instagramHandle: formData.get("instagramHandle"),
+    brandInstagramHandle: formData.get("brandInstagramHandle"),
     isActive: formData.get("isActive"),
   });
   if (!result.success) return validationError(result);
@@ -130,20 +136,53 @@ export async function updateArtistAction(
   if (!isUuid(id)) return invalidId("Artista inválido.");
   const result = validateArtistAdminInput({
     artisticName: formData.get("artisticName"),
+    brandName: formData.get("brandName"),
     biography: formData.get("biography"),
     instagramHandle: formData.get("instagramHandle"),
+    brandInstagramHandle: formData.get("brandInstagramHandle"),
     isActive: formData.get("isActive"),
   });
   if (!result.success) return validationError(result);
 
   try {
     const previous = (await adminCatalog.artist(id))?.artist;
-    const artist = await adminCatalog.updateArtist(id, result.data);
+    const before = previous && readArtistBiography(previous.biography);
+    const input = result.data;
+    const after = readArtistBiography(input.biography);
+    // O formulário HTML pode alterar só as quebras de linha.
+    if (
+      previous &&
+      before &&
+      before.biography.replace(/\r\n/g, "\n") ===
+        after.biography.replace(/\r\n/g, "\n")
+    ) {
+      input.biography =
+        before.brandName === after.brandName &&
+        before.brandInstagramHandle === after.brandInstagramHandle
+          ? previous.biography
+          : writeArtistBiography(
+              after.brandName ?? "",
+              after.brandInstagramHandle ?? null,
+              before.biography,
+            );
+    }
+    const artist = await adminCatalog.updateArtist(id, input);
+    const saved = readArtistBiography(artist.biography);
     refreshAdminCatalog();
     return savedChanges(artist.artisticName, [
-      ["Nome artístico", previous?.artisticName, artist.artisticName],
-      ["Biografia", previous?.biography, artist.biography],
-      ["Instagram", previous?.instagramHandle, artist.instagramHandle],
+      ["Nome do artista", previous?.artisticName, artist.artisticName],
+      ["Nome da marca", before?.brandName, saved.brandName],
+      [
+        "Instagram do artista",
+        previous?.instagramHandle,
+        artist.instagramHandle,
+      ],
+      [
+        "Instagram da marca",
+        before?.brandInstagramHandle,
+        saved.brandInstagramHandle,
+      ],
+      ["Biografia", before?.biography, saved.biography],
       ["Status", previous?.isActive, artist.isActive],
     ]);
   } catch (error) {

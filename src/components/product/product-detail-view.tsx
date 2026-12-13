@@ -180,6 +180,10 @@ export function ProductDetailView({
                 href={`/artistas/${product.artist.pathSegment}`}
               >
                 por {product.artist.name}
+                {product.artist.brandName &&
+                product.artist.brandName !== product.artist.name
+                  ? ` · ${product.artist.brandName}`
+                  : null}
               </Link>
               <p className="mt-7 text-2xl font-bold text-ink">
                 {priceInCents === null

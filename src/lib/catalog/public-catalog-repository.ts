@@ -24,6 +24,7 @@ import {
   productImages,
   productMediaLinks,
 } from "@/db/schema/media";
+import { readArtistBiography } from "@/lib/catalog/artist-biography";
 import type { MetaCatalogProduct } from "@/lib/catalog/meta-catalog";
 import {
   hasCurrentVariationPrice,
@@ -249,6 +250,7 @@ function mapProductListingRow(
       id: row.artistId,
       pathSegment: row.artistId,
       name: row.artistName,
+      brandName: readArtistBiography(row.artistBiography).brandName,
     },
     categories: row.categoryRows,
     image: {
@@ -262,42 +264,6 @@ function mapProductListingRow(
     defaultVariation: availableForSale ? row.defaultVariation : null,
     source: "persisted-local",
   };
-}
-
-function readArtistBiography(biography: string) {
-  const declaredBrand = /^Marca:[ \t]*([^\r\n]+)(?:\r?\n|$)/iu.exec(biography);
-  const brandName = declaredBrand?.[1]?.trim();
-  if (declaredBrand && brandName) {
-    const body = biography.slice(declaredBrand[0].length).trimStart();
-    const brandInstagram =
-      /^Instagram da marca:[ \t]*@?([A-Za-z0-9._]{1,30})[ \t]*(?:\r?\n|$)/iu.exec(
-        body,
-      );
-
-    return {
-      brandName,
-      brandInstagramUrl: instagramUrl(brandInstagram?.[1] ?? null) ?? undefined,
-      biography: brandInstagram
-        ? body.slice(brandInstagram[0].length).trimStart()
-        : body,
-    };
-  }
-
-  const introduction = /^([^\r\n]{2,160}?) nasceu do universo d[ao] /u.exec(
-    biography,
-  );
-  return { brandName: introduction?.[1]?.trim(), biography };
-}
-
-function mapStorefrontProductRow(
-  row: PublicProductRow,
-  media?: { assetId: string; alt: string },
-): PublicProductListing {
-  const product = mapProductListingRow(row, media);
-  const { brandName } = readArtistBiography(row.artistBiography);
-  return brandName
-    ? { ...product, artist: { ...product.artist, brandName } }
-    : product;
 }
 
 function mapPublicProductRow(
@@ -438,7 +404,7 @@ export async function listPersistedProductListings(
   if (artistId) conditions.push(eq(products.artistId, artistId));
   const rows = await selectPublicProductRows(database, conditions, "newest");
   return (await withPrimaryMedia(database, rows)).map(({ row, media }) =>
-    mapStorefrontProductRow(row, media),
+    mapProductListingRow(row, media),
   );
 }
 
@@ -493,9 +459,7 @@ export async function searchPersistedProductListings(
   );
   return {
     ...result,
-    rows: result.rows.map(({ row, media }) =>
-      mapStorefrontProductRow(row, media),
-    ),
+    rows: result.rows.map(({ row, media }) => mapProductListingRow(row, media)),
   };
 }
 
@@ -958,7 +922,7 @@ async function mapPublishedProductDetail(
   row: NonNullable<Awaited<ReturnType<typeof readProductDetailRow>>>,
   media: { assetId: string; alt: string } | undefined,
 ): Promise<PublicProductListing<PublicProductDetail>> {
-  const summary = mapStorefrontProductRow(row, media);
+  const summary = mapProductListingRow(row, media);
   const { hasPrimaryImage: _hasPrimaryImage, ...relations } =
     await readProductRelations(
       database,
@@ -995,11 +959,16 @@ function mapArtistRow(
   },
   media?: ArtistCardMedia,
 ): PublicArtist {
+  const { biography, brandName, brandInstagramHandle } = readArtistBiography(
+    row.biography,
+  );
   return {
     id: row.id,
     pathSegment: row.id,
     name: row.name,
-    ...readArtistBiography(row.biography),
+    biography,
+    brandName,
+    brandInstagramUrl: instagramUrl(brandInstagramHandle ?? null) ?? undefined,
     image: media?.profile ?? {
       src: null,
       alt: `Fotografia de ${row.name} ainda não disponível`,
@@ -1207,6 +1176,7 @@ export async function getPersistedProductPreviewById(
       validatedPriceInCents: validatedPublicPrice,
       artistId: artists.id,
       artistName: artists.artisticName,
+      artistBiography: selection.artistBiography,
       artistActive: artists.isActive,
       categoryRows: selection.categoryRows,
       primaryImageAlt: selection.primaryImageAlt,
@@ -1254,6 +1224,7 @@ export async function getPersistedProductPreviewById(
       id: row.artistId,
       pathSegment: row.artistId,
       name: row.artistName,
+      brandName: readArtistBiography(row.artistBiography).brandName,
     },
     categories: row.categoryRows,
     image: {

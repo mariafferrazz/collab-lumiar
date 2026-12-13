@@ -54,7 +54,11 @@ local persistente pelo procedimento de
 
 ### Artistas
 
-O painel cadastra e edita nome artístico, biografia, Instagram e estado ativo.
+Em **Artistas**, preencha o nome do artista e o nome da marca em campos
+obrigatórios. A biografia e os perfis do Instagram são preenchidos separadamente.
+O painel separa automaticamente os dados dos perfis cadastrados no formato
+anterior. Artistas antigos sem marca continuam na vitrine e o formulário exige
+a marca no próximo salvamento.
 Em **Artistas → artista → Imagens do artista**, selecione ou arraste a fotografia
 ou a logo após informar o texto alternativo. A desativação preserva produtos e
 histórico e torna as mídias do artista privadas.

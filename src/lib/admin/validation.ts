@@ -1,5 +1,6 @@
 import type { ProductPublicationStatus } from "@/db/schema/enums";
 import type { AdminFieldErrors } from "@/lib/admin/types";
+import { writeArtistBiography } from "@/lib/catalog/artist-biography";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -188,34 +189,54 @@ function parsePositiveDecimal(value: unknown): number | null {
 
 export function validateArtistAdminInput(input: {
   artisticName: unknown;
+  brandName: unknown;
   biography: unknown;
   photoPath?: unknown;
   instagramHandle?: unknown;
+  brandInstagramHandle?: unknown;
   isActive?: unknown;
 }): AdminValidationResult<ArtistAdminInput> {
   const errors: AdminFieldErrors = {};
   const artisticName = compactText(input.artisticName);
-  const biography = optionalText(input.biography) ?? "";
+  const brandName = compactText(input.brandName);
+  const biography = typeof input.biography === "string" ? input.biography : "";
   const photoPath = optionalText(input.photoPath);
-  const rawInstagram = optionalText(input.instagramHandle);
-  const instagramHandle = rawInstagram?.replace(/^@/u, "") ?? null;
+  const instagramHandle =
+    optionalText(input.instagramHandle)?.replace(/^@/u, "") ?? null;
+  const brandInstagramHandle =
+    optionalText(input.brandInstagramHandle)?.replace(/^@/u, "") ?? null;
 
   if (artisticName.length < 2 || artisticName.length > 160) {
     addError(errors, "artisticName", "Use entre 2 e 160 caracteres.");
   }
-  if (biography.length < 10 || biography.length > 5_000) {
+  if (!brandName) {
+    addError(errors, "brandName", "Informe o nome da marca.");
+  } else if (brandName.length > 160) {
+    addError(errors, "brandName", "Use até 160 caracteres.");
+  }
+  if (biography.trim().length < 10 || biography.length > 5_000) {
     addError(errors, "biography", "Use entre 10 e 5.000 caracteres.");
   }
   if (photoPath && !STORAGE_PATH_PATTERN.test(photoPath)) {
     addError(errors, "photoPath", "O caminho da imagem não é autorizado.");
   }
-  if (instagramHandle && !INSTAGRAM_PATTERN.test(instagramHandle)) {
+  if (instagramHandle !== null && !INSTAGRAM_PATTERN.test(instagramHandle)) {
     addError(errors, "instagramHandle", "Informe somente o nome do perfil.");
+  }
+  if (
+    brandInstagramHandle !== null &&
+    !INSTAGRAM_PATTERN.test(brandInstagramHandle)
+  ) {
+    addError(
+      errors,
+      "brandInstagramHandle",
+      "Informe somente o nome do perfil.",
+    );
   }
 
   return finishValidation(errors, {
     artisticName,
-    biography,
+    biography: writeArtistBiography(brandName, brandInstagramHandle, biography),
     photoPath,
     instagramHandle,
     isActive: input.isActive === true || input.isActive === "on",

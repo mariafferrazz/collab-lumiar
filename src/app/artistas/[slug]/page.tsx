@@ -63,9 +63,7 @@ async function ArtistProfileContent({ params }: ArtistPageProps) {
   const instagramLinks = [
     {
       href: artist.instagramUrl,
-      label: artist.brandInstagramUrl
-        ? "Instagram da artista"
-        : "Instagram profissional",
+      label: "Instagram do artista",
     },
     { href: artist.brandInstagramUrl, label: "Instagram da marca" },
   ].filter((link) => link.href);

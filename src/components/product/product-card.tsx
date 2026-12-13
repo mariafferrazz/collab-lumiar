@@ -63,7 +63,11 @@ export function ProductCard({
           className="text-xs font-bold uppercase tracking-[0.13em] text-brand hover:underline"
           href={`/artistas/${product.artist.pathSegment}`}
         >
-          {product.artist.brandName ?? product.artist.name}
+          {product.artist.name}
+          {product.artist.brandName &&
+          product.artist.brandName !== product.artist.name
+            ? ` · ${product.artist.brandName}`
+            : null}
         </Link>
         <div className="mt-1 flex items-start justify-between gap-4">
           <div>
