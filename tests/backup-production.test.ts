@@ -116,20 +116,23 @@ test("restaura PostgreSQL e S3, mantém o histórico incremental e aplica reten�
   const derivative = Buffer.from("mídia sintética");
   const key = "private/sintetico/original.png";
   const preview = "private/sintetico/gallery.webp";
+  const recording = "private/artist/fixture/presentation.mp4";
+  const video = Buffer.from("fixture de bytes MP4");
   await db`INSERT INTO media_assets VALUES (1, ${key}, ${sha256(original)}, 'ready')`;
   await db`INSERT INTO media_variants VALUES (1, ${preview}, ${sha256(derivative)})`;
   const source = "collab-backup-fixture";
   const isolatedBucket = "collab-restore-fixtures3";
-  for (const [name, bytes] of [
-    [key, original],
-    [preview, derivative],
+  for (const [name, bytes, mime] of [
+    [key, original, "image/png"],
+    [preview, derivative, "image/webp"],
+    [recording, video, "video/mp4"],
   ] as const) {
     await s3.send(
       new PutObjectCommand({
         Bucket: source,
         Key: name,
         Body: bytes,
-        ContentType: "image/png",
+        ContentType: mime,
         CacheControl: "private, no-store",
         Metadata: { sha256: sha256(bytes) },
       }),
@@ -152,7 +155,11 @@ test("restaura PostgreSQL e S3, mantém o histórico incremental e aplica reten�
       assert.ok(identity.version >= 180000);
     });
     const assets = await captureMedia(s3, source, stage, dump.references);
-    assert.equal(assets.length, 2);
+    assert.equal(assets.length, 3);
+    assert.equal(
+      assets.find(({ key }) => key === recording)?.sha256,
+      sha256(video),
+    );
     return saveSnapshot(
       stage,
       {
@@ -241,7 +248,15 @@ test("restaura PostgreSQL e S3, mantém o histórico incremental e aplica reten�
     [...(await db`SELECT * FROM catalog_fixture ORDER BY kind`)],
   );
   assert.deepEqual(await readFile(join(staging, "media", key)), original);
-  assert.equal(await restoreMedia(staging, s3, isolatedBucket), 2);
+  assert.equal(await restoreMedia(staging, s3, isolatedBucket), 3);
+  const restoredVideo = await s3.send(
+    new GetObjectCommand({ Bucket: isolatedBucket, Key: recording }),
+  );
+  assert.equal(restoredVideo.ContentType, "video/mp4");
+  assert.deepEqual(
+    Buffer.from((await restoredVideo.Body?.transformToByteArray()) ?? []),
+    video,
+  );
   const restored = await s3.send(
     new GetObjectCommand({ Bucket: isolatedBucket, Key: key }),
   );

@@ -59,6 +59,6 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/_next/image",
-    "/((?!_next/|images/|videos/|brand/|favicon.ico).*)",
+    "/((?!_next/|images/|videos/|brand/|favicon.ico|api/admin/artistas/[^/]+/video(?:/|$)).*)",
   ],
 };

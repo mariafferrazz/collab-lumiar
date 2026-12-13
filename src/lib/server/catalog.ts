@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 import { connection } from "next/server";
+import { cache } from "react";
 
 import {
   getDemoArtistBySegment,
@@ -29,10 +30,12 @@ import {
 } from "@/lib/catalog/public-catalog-repository";
 import { resolvePublicCatalogSource } from "@/lib/catalog/source-config";
 import { isDemoShowcase } from "@/lib/demo-showcase";
+import { artistVideoUrl } from "@/lib/media/artist-video";
 import {
   ELISA_QUADROS_ID,
   elisaOriginalUrl,
 } from "@/lib/media/elisa-originals";
+import { readArtistVideo } from "@/lib/server/media/artist-video";
 import type {
   AdminProductPreview,
   PublicArtist,
@@ -44,6 +47,7 @@ import type {
 
 const EXPECTED_LOCAL_DATABASE_MARKER = "COLLAB_LOCAL_DEVELOPMENT_DATABASE";
 let localDatabaseValidation: Promise<void> | undefined;
+const readPublicArtistVideo = cache(readArtistVideo);
 
 function withGenteDeMadeiraPresentation<
   T extends AdminProductPreview | PublicProductListing<PublicProductDetail>,
@@ -194,7 +198,18 @@ export const publicCatalog = {
       await persistedDatabase(),
       segment,
     );
-    return artist && withElisaOriginals(artist);
+    if (!artist) return null;
+    const profile = withElisaOriginals(artist);
+    const video = await readPublicArtistVideo(profile.id).catch(() => null);
+    return video
+      ? {
+          ...profile,
+          presentationVideo: {
+            src: artistVideoUrl(profile.id, video.version),
+            poster: profile.image.src ?? undefined,
+          },
+        }
+      : profile;
   },
   categories: async () => {
     if (resolvePublicCatalogSource(process.env) === "demo") {

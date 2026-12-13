@@ -6,6 +6,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -99,6 +100,7 @@ export async function putPrivateMediaObject(input: {
   bytes: Uint8Array;
   contentType: string;
   sha256: string;
+  metadata?: Record<string, string>;
 }): Promise<void> {
   const { bucket, client } = storage();
   await client.send(
@@ -108,14 +110,32 @@ export async function putPrivateMediaObject(input: {
       Body: input.bytes,
       ContentType: input.contentType,
       CacheControl: "private, no-store",
-      Metadata: { sha256: input.sha256 },
+      Metadata: { ...input.metadata, sha256: input.sha256 },
     }),
   );
 }
 
-export async function getPrivateMediaObject(key: string) {
+export async function headPrivateMediaObject(key: string) {
   const { bucket, client } = storage();
-  return client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  return client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), {
+    abortSignal: AbortSignal.timeout(5000),
+  });
+}
+
+export async function getPrivateMediaObject(
+  key: string,
+  options?: { range?: string; etag?: string; signal?: AbortSignal },
+) {
+  const { bucket, client } = storage();
+  return client.send(
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Range: options?.range,
+      IfMatch: options?.etag,
+    }),
+    { abortSignal: options?.signal },
+  );
 }
 
 export async function getVerifiedPrivateMediaBytes(

@@ -9,11 +9,14 @@ import {
   AdminPageHeader,
   AdminStatusBadge,
 } from "@/components/admin/admin-ui";
+import { ArtistVideoManager } from "@/components/admin/artist-video-manager";
 import { MediaManager } from "@/components/admin/media-manager";
 import { isUuid } from "@/lib/admin/validation";
 import { readArtistBiography } from "@/lib/catalog/artist-biography";
+import { ELISA_QUADROS_ID } from "@/lib/media/elisa-originals";
 import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
+import { readArtistVideo } from "@/lib/server/media/artist-video";
 import { listAdminArtistMedia } from "@/lib/server/media/repository";
 
 export const instant = false;
@@ -33,6 +36,12 @@ export default async function ArtistDetailPage({
     listAdminArtistMedia(id),
   ]);
   if (!detail) notFound();
+  const video = await readArtistVideo(id)
+    .then((item) => ({
+      available: true,
+      saved: item ? { version: item.version, seconds: item.seconds } : null,
+    }))
+    .catch(() => ({ available: false, saved: null }));
   const { biography, brandName, brandInstagramHandle } = readArtistBiography(
     detail.artist.biography,
   );
@@ -122,6 +131,21 @@ export default async function ArtistDetailPage({
             targetId={id}
           />
         </div>
+      </section>
+      <section
+        id="video"
+        className="rounded-2xl border border-brand/12 bg-surface p-6"
+      >
+        <h2 className="font-display text-3xl text-brand">
+          Vídeo de apresentação
+        </h2>
+        <ArtistVideoManager
+          key={id}
+          artistId={id}
+          initialVideo={video.saved}
+          storageAvailable={video.available}
+          originalAvailable={id === ELISA_QUADROS_ID}
+        />
       </section>
       <section>
         <h2 className="font-display text-3xl text-brand">

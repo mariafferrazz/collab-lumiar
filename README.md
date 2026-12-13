@@ -243,6 +243,15 @@ o card sob o cursor, que retoma no próximo ciclo. Uma foto fica estática.
 
 Descrições e biografias extensas continuam no HTML e podem ser expandidas.
 O perfil enquadra a fotografia inteira e mantém o vídeo em área contínua.
+
+Em **ADMIN → Artistas → artista → Vídeo de apresentação**, envie, visualize,
+substitua ou remova um MP4 de até 40 MB e dois minutos. O vídeo usa o S3 privado
+do ambiente e a reprodução por faixas. O FFmpeg preserva os fluxos compatíveis
+com a Web e prepara os demais em H.264/AAC. O runtime Railway instala FFmpeg
+pelo Railpack. Para testar uploads localmente, disponibilize ffmpeg e ffprobe
+no PATH do processo. A rotina de backup existente inclui os vídeos com os
+demais objetos do bucket. O vídeo original de Elisa permanece como padrão
+quando ela está sem um vídeo enviado pelo ADMIN.
 A página do produto usa a foto vinculada à opção escolhida, quando
 disponível, e recupera a galeria geral ao voltar à opção padrão dos inaladores.
 Produtos persistidos com uma foto pública usam o mesmo enquadramento
