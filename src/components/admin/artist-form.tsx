@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import {
   AdminActionForm,
   AdminCheckboxField,
+  AdminFormSection,
   AdminTextareaField,
   AdminTextField,
 } from "@/components/admin/admin-form";
@@ -16,8 +18,9 @@ type FormAction = (
 export interface ArtistFormValues {
   id?: string;
   artisticName?: string;
+  brandName?: string;
+  brandInstagramHandle?: string;
   biography?: string;
-  photoPath?: string | null;
   instagramHandle?: string | null;
   isActive?: boolean;
 }
@@ -32,49 +35,68 @@ export function ArtistForm({
   return (
     <AdminActionForm
       action={action}
+      subject={values.artisticName ?? "Novo artista"}
+      key={values.id ?? "novo"}
+      savedValues={JSON.stringify(values)}
       submitLabel={values.id ? "Salvar alterações" : "Cadastrar artista"}
     >
       {values.id ? <input name="id" type="hidden" value={values.id} /> : null}
-      <input name="photoPath" type="hidden" value={values.photoPath ?? ""} />
-      <div className="grid gap-5 sm:grid-cols-2">
-        <AdminTextField
-          defaultValue={values.artisticName}
-          label="Nome artístico ou comercial *"
-          maxLength={160}
-          name="artisticName"
+      <AdminFormSection
+        title="Dados do artista"
+        description="Use somente informações públicas autorizadas."
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
+          <AdminTextField
+            defaultValue={values.artisticName}
+            label="Nome do artista *"
+            maxLength={160}
+            name="artisticName"
+            required
+          />
+          <AdminTextField
+            defaultValue={values.brandName}
+            label="Nome da marca *"
+            maxLength={160}
+            name="brandName"
+            required
+          />
+          <AdminTextField
+            defaultValue={values.instagramHandle ?? ""}
+            hint="Somente o nome do perfil, sem URL."
+            label="Instagram do artista"
+            maxLength={31}
+            name="instagramHandle"
+          />
+          <AdminTextField
+            defaultValue={values.brandInstagramHandle}
+            hint="Somente o nome do perfil, sem URL."
+            label="Instagram da marca (opcional)"
+            maxLength={31}
+            name="brandInstagramHandle"
+          />
+        </div>
+        <AdminTextareaField
+          defaultValue={values.biography}
+          label="Biografia *"
+          name="biography"
           required
+          rows={8}
         />
-        <AdminTextField
-          defaultValue={values.instagramHandle ?? ""}
-          hint="Somente o nome do perfil, sem URL."
-          label="Instagram público"
-          maxLength={30}
-          name="instagramHandle"
-          placeholder="lojacollablumiar"
+        <AdminCheckboxField
+          defaultChecked={values.isActive ?? true}
+          hint="Artistas inativos saem da vitrine. Os vínculos ficam preservados."
+          label="Artista ativo"
+          name="isActive"
         />
-      </div>
-      <AdminTextareaField
-        defaultValue={values.biography}
-        hint="Conteúdo público; não inclua dados pessoais ou bancários."
-        label="Apresentação e biografia *"
-        name="biography"
-        required
-        rows={8}
-      />
-      <AdminTextField
-        defaultValue={values.photoPath ?? ""}
-        disabled
-        hint="Será preenchido pelo armazenamento privado quando ele for autorizado."
-        label="Foto de perfil"
-        name="photoPathDisplay"
-        placeholder="Upload indisponível nesta etapa"
-      />
-      <AdminCheckboxField
-        defaultChecked={values.isActive ?? true}
-        hint="Desative para preservar vínculos e retirar o artista das futuras consultas públicas."
-        label="Artista ativo"
-        name="isActive"
-      />
+      </AdminFormSection>
+      {values.id && (
+        <Link
+          className="button-secondary justify-self-start"
+          href={`/admin/artistas/${values.id}#imagens`}
+        >
+          Gerenciar fotografia e logo
+        </Link>
+      )}
     </AdminActionForm>
   );
 }

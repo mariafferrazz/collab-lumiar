@@ -40,11 +40,7 @@ async function StockContent({
           { label: "Estoque" },
         ]}
       />
-      <AdminPageHeader
-        description="Confira os saldos por canal e abra cada SKU para gerenciar alocações e movimentações."
-        eyebrow="Operação"
-        title="Estoque"
-      />
+      <AdminPageHeader title="Estoque" />
       <AdminListFilters
         action="/admin/estoque"
         query={input.query}

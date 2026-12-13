@@ -17,19 +17,15 @@ export const metadata: Metadata = {
 async function SecurityContent() {
   await requireAdminSession();
   return (
-    <>
+    <div className="grid gap-4">
       <AdminBreadcrumbs
         items={[{ href: "/admin", label: "Painel" }, { label: "Segurança" }]}
       />
-      <AdminPageHeader
-        eyebrow="Minha conta"
-        title="Alterar senha"
-        description="Confirme sua senha atual para definir uma nova senha para esta conta."
-      />
-      <div className="mt-6 max-w-lg rounded-2xl border border-brand/15 bg-surface p-4 sm:p-6">
+      <AdminPageHeader title="Alterar senha" />
+      <div className="max-w-lg rounded-2xl border border-brand/15 bg-surface p-4 sm:p-6">
         <ChangePasswordForm />
       </div>
-    </>
+    </div>
   );
 }
 

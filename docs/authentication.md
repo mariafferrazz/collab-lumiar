@@ -180,3 +180,18 @@ Para validar o fluxo com contas sintéticas, use
 `npm run test:integration:db -- --auth`, com `COLLAB_NEXT_DIST_DIR` apontando
 para o build isolado e `COLLAB_E2E_BROWSER` para o executável do Edge ou
 Chromium. O teste usa PostgreSQL 18 descartável, em loopback.
+
+## Primeira administradora de homologação
+
+Use o [procedimento privado do release](homologacao-railway.md#sequência-operacional-autorizável)
+para executar `npm run homologacao:admin:create -- --apply` no novo artefato.
+A autorização identifica o projeto, o ambiente e o e-mail previamente
+aprovado. O comando também valida o host privado, o papel da aplicação,
+TLS na sessão, a origem HTTPS canônica e todos os checksums do ledger.
+Em uma transação, o Better Auth cria a conta verificada e a nova credencial
+com senha digitada sem eco. A tabela de usuários precisa estar vazia.
+
+O e-mail pode coincidir com o de outro ambiente. A nova conta mantém ID,
+hash e sessões próprios. O bootstrap não abre sessão nem envia e-mail.
+Valide login e logout pela URL publicada após a autorização específica.
+`npm run local:admin:create` permanece restrito ao PostgreSQL local.

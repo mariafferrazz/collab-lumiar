@@ -26,6 +26,7 @@ export type PublicArtist = {
   image: PublicCatalogImage;
   brandLogo?: PublicCatalogImage;
   instagramUrl: string | null;
+  brandInstagramUrl?: string;
   productCount: number;
 };
 
@@ -49,6 +50,8 @@ export type PublicProductSummary = {
 export type PublicProductVariation = {
   id: string;
   label: string;
+  optionName?: string;
+  image?: PublicCatalogImage;
   color: string | null;
   size: string | null;
   availableQuantity: number;
@@ -68,6 +71,7 @@ export type PublicProductLogistics = {
 
 export type PublicProductDetail = PublicProductSummary & {
   description: string;
+  simpleProduct?: boolean;
   material: string;
   productionTechnique: string;
   characteristics: Record<string, unknown>;
@@ -92,6 +96,7 @@ export type AdminProductPreview = Omit<
 };
 
 export type PublicProductSort =
+  | "balanced"
   | "newest"
   | "name-asc"
   | "name-desc"
@@ -106,6 +111,7 @@ export type PublicProductSearchInput = {
   artist: string | null;
   availability: PublicAvailabilityFilter;
   sort: PublicProductSort;
+  sequence?: string;
   page: number;
   pageSize: number;
 };

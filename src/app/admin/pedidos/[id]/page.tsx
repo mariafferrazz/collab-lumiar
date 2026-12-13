@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { advanceOrderStatusAction } from "@/app/admin/actions";
 import { AdminMutationForm } from "@/components/admin/admin-form";
-import { AdminBreadcrumbs } from "@/components/admin/admin-ui";
+import { AdminBreadcrumbs, AdminPageHeader } from "@/components/admin/admin-ui";
 import {
   OrderDetailView,
   OrdersSchemaPending,
@@ -60,7 +60,14 @@ async function AdminOrderDetailContent({
     orderService.adminOrder(id),
     transactionalNotificationService.orderStates(id),
   ]);
-  if (!result.available) return <OrdersSchemaPending admin />;
+  if (!result.available) {
+    return (
+      <div className="grid gap-4">
+        <AdminPageHeader title="Pedido" />
+        <OrdersSchemaPending admin />
+      </div>
+    );
+  }
   if (!result.order) notFound();
   const marketplace = result.order.channel === "tiktok_shop";
   const notices = marketplace ? await searchParams : {};
@@ -104,12 +111,12 @@ async function AdminOrderDetailContent({
         <h2 className="font-display text-3xl text-brand">Operação do pedido</h2>
         {marketplace ? (
           <p className="mt-2 text-sm leading-6 text-muted">
-            Use o Seller Center para processar o pedido e acompanhar o envio.
+            Processe o pedido e acompanhe o envio no Seller Center.
           </p>
         ) : (
           <p className="mt-2 text-sm leading-6 text-muted">
-            As transições seguem a ordem aprovada e nunca confirmam pagamento
-            sem o webhook verificado do provedor.
+            O provedor confirma o pagamento. Use estas ações para atualizar o
+            envio.
           </p>
         )}
         {next ? (

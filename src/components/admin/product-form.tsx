@@ -1,11 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import {
   AdminActionForm,
+  AdminCheckboxField,
+  AdminFormSection,
   AdminSelectField,
   AdminTextareaField,
   AdminTextField,
 } from "@/components/admin/admin-form";
+import { ProductAttributes } from "@/components/admin/product-attributes";
 import type { AdminActionState } from "@/lib/admin/types";
 import { formatPriceInput } from "@/lib/admin/validation";
 
@@ -14,17 +18,18 @@ type FormAction = (
   formData: FormData,
 ) => Promise<AdminActionState>;
 
-export function ProductForm({
-  action,
-  artists,
-  categories,
-  policies = [],
-  values,
-}: {
+type ProductFormProps = {
   action: FormAction;
   artists: { id: string; name: string; isActive: boolean }[];
   categories: { id: string; name: string }[];
   policies?: { id: string; code: string; version: number }[];
+  reference?: {
+    name: string;
+    description: string | null;
+    material: string | null;
+    productionTechnique: string | null;
+    characteristics: Record<string, unknown>;
+  };
   values?: {
     id?: string;
     name?: string;
@@ -34,32 +39,65 @@ export function ProductForm({
     categoryIds?: string[];
     material?: string | null;
     productionTechnique?: string | null;
+    characteristics?: Record<string, unknown>;
     priceInCents?: number;
     publicationStatus?: "draft" | "published" | "archived";
     artistCostInCents?: number;
     policyId?: string;
+    simpleProduct?: boolean;
+    optionsSnapshot?: string;
+    variantCount?: number;
+    simpleSku?: string;
   };
-}) {
-  const selectedCategories = new Set(values?.categoryIds ?? []);
+};
 
+export function ProductForm({
+  action,
+  artists,
+  categories,
+  policies = [],
+  reference,
+  values: saved,
+}: ProductFormProps) {
   return (
     <AdminActionForm
       action={action}
-      submitLabel={values?.id ? "Salvar produto" : "Criar rascunho"}
+      key={`${saved?.id ?? "novo"}:${reference ? "referencia" : "cadastro"}`}
+      subject={saved?.name ?? "Novo produto"}
+      referenceDraft={!!reference}
+      savedValues={JSON.stringify(saved)}
+      submitLabel={saved?.id ? "Salvar rascunho" : "Criar rascunho"}
     >
+      {(usingReference) => (
+        <ProductFields
+          artists={artists}
+          categories={categories}
+          policies={policies}
+          values={usingReference ? { ...saved, ...reference } : saved}
+        />
+      )}
+    </AdminActionForm>
+  );
+}
+
+function ProductFields({
+  artists,
+  categories,
+  policies = [],
+  values,
+}: Omit<ProductFormProps, "action" | "reference">) {
+  const selectedCategories = new Set(values?.categoryIds ?? []);
+  const [simple, setSimple] = useState(values?.simpleProduct ?? false);
+  const changingMode = simple !== (values?.simpleProduct ?? false);
+  return (
+    <>
       {values?.id ? <input name="id" type="hidden" value={values.id} /> : null}
       <input
         name="publicationStatus"
         type="hidden"
         value={values?.publicationStatus === "archived" ? "archived" : "draft"}
       />
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">1 · Informações básicas</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">
-            Identificação
-          </h2>
-        </div>
+      <AdminFormSection title="Dados básicos">
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={values?.name}
@@ -70,7 +108,7 @@ export function ProductForm({
           />
           <AdminTextField
             defaultValue={values?.slug}
-            hint="Se ficar vazio, será derivado do nome."
+            hint="Deixe em branco para gerar pelo nome."
             label="Slug"
             maxLength={200}
             name="slug"
@@ -80,18 +118,57 @@ export function ProductForm({
           defaultValue={values?.description}
           label="Descrição"
           name="description"
-          rows={6}
+          rows={10}
         />
-      </section>
+      </AdminFormSection>
 
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">2 · Autoria e categorias</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">Organização</h2>
-        </div>
+      <AdminFormSection title="Tipo de produto">
+        <label className="flex items-center gap-3 text-sm font-bold text-ink">
+          <input
+            checked={simple}
+            className="size-4 accent-brand"
+            name="simpleProduct"
+            onChange={(event) => setSimple(event.target.checked)}
+            type="checkbox"
+          />
+          Este produto não possui variações
+        </label>
+        {simple && (
+          <p className="text-sm text-muted">
+            Gerencie SKU, estoque, imagens, preço e logística nos detalhes do
+            produto.
+          </p>
+        )}
+        <input
+          name="optionsSnapshot"
+          type="hidden"
+          value={values?.optionsSnapshot ?? "[]"}
+        />
+        {changingMode && !!values?.variantCount && (
+          <div className="rounded-xl border border-warning/30 bg-warning/8 p-4">
+            <AdminCheckboxField
+              label="Confirmo a alteração do tipo de produto"
+              hint={
+                simple
+                  ? values.simpleSku
+                    ? "SKU em uso no modo simples: " +
+                      values.simpleSku +
+                      ". As demais opções ficarão ocultas, com seus saldos e vínculos preservados."
+                    : "As opções cadastradas ficarão ocultas. Configure o SKU do produto quando quiser habilitar a venda."
+                  : "As opções que estavam disponíveis voltam para a vitrine quando o produto for publicado. Os SKUs, imagens e saldos são preservados."
+              }
+              name="confirmProductMode"
+            />
+          </div>
+        )}
+      </AdminFormSection>
+
+      <ProductAttributes values={values?.characteristics ?? {}} />
+
+      <AdminFormSection title="Autoria e categorias">
         <AdminSelectField
           defaultValue={values?.artistId ?? ""}
-          label="Artista responsável *"
+          label="Artista *"
           name="artistId"
           required
         >
@@ -125,15 +202,9 @@ export function ProductForm({
             ))}
           </div>
         </fieldset>
-      </section>
+      </AdminFormSection>
 
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">3 · Produção e preço</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">
-            Dados comerciais
-          </h2>
-        </div>
+      <AdminFormSection title="Produção">
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={values?.material ?? ""}
@@ -146,28 +217,19 @@ export function ProductForm({
             name="productionTechnique"
           />
         </div>
-        <AdminTextField
-          defaultValue={formatPriceInput(values?.priceInCents ?? 0)}
-          hint="Valor provisório para o rascunho. Uma precificação validada substituirá este valor no catálogo."
-          inputMode="decimal"
-          label="Preço provisório em reais *"
-          name="price"
-          required
-        />
-      </section>
+      </AdminFormSection>
 
-      <section className="grid gap-5 rounded-2xl border border-brand/12 bg-surface p-5">
-        <div>
-          <p className="eyebrow">4 · Precificação e repasses</p>
-          <h2 className="mt-2 font-display text-3xl text-brand">
-            Custo do artista
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted">
-            O servidor acrescenta 40% ao custo e separa metade do adicional para
-            cada parte. Taxas, tributos e frete não são descontados desse
-            adicional.
-          </p>
-        </div>
+      <AdminFormSection
+        title="Financeiro"
+        description="A precificação validada usa acréscimo de 60% sobre a base. A parcela do artista corresponde a 60% do preço final."
+      >
+        <AdminTextField
+          defaultValue={formatPriceInput(values?.priceInCents || null)}
+          hint="Opcional para a vitrine. A venda exige uma precificação validada."
+          inputMode="decimal"
+          label="Preço provisório em reais"
+          name="price"
+        />
         <div className="grid gap-5 sm:grid-cols-2">
           <AdminTextField
             defaultValue={formatPriceInput(values?.artistCostInCents ?? null)}
@@ -189,17 +251,23 @@ export function ProductForm({
             ))}
           </AdminSelectField>
         </div>
-        <p className="rounded-xl border border-brand/20 bg-brand/5 p-4 text-xs leading-5 text-muted">
-          O custo pode ser registrado agora. A escolha de taxas, tributos,
-          modalidade e validação final ocorre nos detalhes do produto.
+        <p className="text-xs leading-5 text-muted">
+          Configure taxas, tributos e modalidade em Financeiro, nos detalhes do
+          produto.
         </p>
-      </section>
+      </AdminFormSection>
 
-      <p className="rounded-xl border border-brand/20 bg-brand/5 p-4 text-sm leading-6 text-muted">
-        O formulário salva em rascunho. Publicação é uma ação separada e só
-        conclui quando categoria, variação padrão ativa, imagem principal e
-        campos obrigatórios satisfazem os triggers do PostgreSQL.
-      </p>
-    </AdminActionForm>
+      {values?.publicationStatus !== "archived" &&
+        (values?.publicationStatus === "published" ? (
+          <p className="rounded-xl border border-warning/25 bg-warning/8 px-4 py-3 text-sm text-ink">
+            Salvar retira o produto da vitrine e o move para rascunho. Revise a
+            prévia antes de publicar novamente.
+          </p>
+        ) : (
+          <p className="text-sm text-muted">
+            Salve como rascunho e revise a prévia antes de publicar.
+          </p>
+        ))}
+    </>
   );
 }

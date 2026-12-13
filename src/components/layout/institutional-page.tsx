@@ -10,16 +10,18 @@ import {
   institutionalPages,
 } from "@/data/institutional-navigation";
 import { isDemoShowcase } from "@/lib/demo-showcase";
+import { publicPageMetadata } from "@/lib/seo/site";
 
 const textLink =
   "font-semibold text-brand underline decoration-brand/45 underline-offset-4 hover:decoration-brand";
 
 export function institutionalMetadata(page: InstitutionalPageKey): Metadata {
-  return {
+  return publicPageMetadata({
+    path: institutionalPages[page].href,
     title: institutionalPages[page].label,
     description: institutionalContent[page].description,
-    robots: { index: false, follow: !isDemoShowcase },
-  };
+    indexable: page === "support",
+  });
 }
 
 export function InstitutionalPage({ page }: { page: InstitutionalPageKey }) {

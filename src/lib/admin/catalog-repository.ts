@@ -28,8 +28,163 @@ import type {
   StockAdminInput,
   VariationAdminInput,
 } from "@/lib/admin/validation";
+import {
+  PRODUCT_MODE_KEY,
+  productAttributes,
+  productOptionsSnapshot,
+  readSimpleProductMode,
+  type SimpleProductMode,
+} from "@/lib/catalog/product-mode";
 
 export type AdminDatabase = PostgresJsDatabase<typeof schema>;
+type AdminTransaction = Parameters<
+  Parameters<AdminDatabase["transaction"]>[0]
+>[0];
+
+async function lockProduct(tx: AdminTransaction, id: string) {
+  const [product] = await tx
+    .select()
+    .from(products)
+    .where(eq(products.id, id))
+    .for("update");
+  if (!product)
+    throw new AdminOperationError("NOT_FOUND", "Produto não encontrado.");
+  return product;
+}
+
+function productOptions(tx: AdminTransaction, productId: string) {
+  return tx
+    .select({
+      id: productVariations.id,
+      isActive: productVariations.isActive,
+      isDefault: productVariations.isDefault,
+    })
+    .from(productVariations)
+    .where(eq(productVariations.productId, productId))
+    .orderBy(asc(productVariations.createdAt), asc(productVariations.id))
+    .for("update");
+}
+
+async function ensureDefaultOption(tx: AdminTransaction, productId: string) {
+  const options = await productOptions(tx, productId);
+  if (options.some(({ isActive, isDefault }) => isActive && isDefault)) return;
+  if (options.some(({ isDefault }) => isDefault)) {
+    await tx
+      .update(productVariations)
+      .set({ isDefault: false })
+      .where(
+        and(
+          eq(productVariations.productId, productId),
+          eq(productVariations.isDefault, true),
+        ),
+      );
+  }
+  const first = options.find(({ isActive }) => isActive);
+  if (first) {
+    await tx
+      .update(productVariations)
+      .set({ isDefault: true })
+      .where(eq(productVariations.id, first.id));
+  }
+}
+
+async function changeProductMode(
+  tx: AdminTransaction,
+  product: typeof products.$inferSelect,
+  input: NonNullable<ProductAdminInput["mode"]>,
+): Promise<SimpleProductMode | undefined> {
+  const previous = readSimpleProductMode(product.characteristics);
+  if (input.simple === Boolean(previous)) return previous;
+  const options = await productOptions(tx, product.id);
+  if (
+    options.length > 0 &&
+    (!input.confirmed ||
+      input.optionsSnapshot !== productOptionsSnapshot(options))
+  ) {
+    throw new AdminOperationError(
+      "CONFLICT",
+      "Confirme a mudança de tipo com a lista atual de SKUs. Se alguma opção mudou, reabra a edição.",
+    );
+  }
+  if (input.simple) {
+    const active = options.filter(({ isActive }) => isActive);
+    const preferred = active.find(({ isDefault }) => isDefault) ?? active[0];
+    if (options.length === 0) return { kind: "simple" };
+    await tx
+      .update(productVariations)
+      .set({ isActive: false, isDefault: false })
+      .where(
+        and(
+          eq(productVariations.productId, product.id),
+          or(
+            eq(productVariations.isActive, true),
+            eq(productVariations.isDefault, true),
+          ),
+        ),
+      );
+    if (preferred) {
+      await tx
+        .update(productVariations)
+        .set({ isActive: true, isDefault: true })
+        .where(eq(productVariations.id, preferred.id));
+    }
+    return {
+      kind: "simple",
+      previousOptions: {
+        activeIds: active.map(({ id }) => id),
+        defaultId: active.find(({ isDefault }) => isDefault)?.id ?? null,
+      },
+    };
+  }
+  if (previous?.previousOptions) {
+    const { activeIds, defaultId } = previous.previousOptions;
+    // A unidade criada no modo simples continua como opção se não havia
+    // uma opção disponível para reaproveitar.
+    if (activeIds.length > 0) {
+      await tx
+        .update(productVariations)
+        .set({ isDefault: false })
+        .where(
+          and(
+            eq(productVariations.productId, product.id),
+            eq(productVariations.isDefault, true),
+          ),
+        );
+      await tx
+        .update(productVariations)
+        .set({ isActive: true })
+        .where(
+          and(
+            eq(productVariations.productId, product.id),
+            inArray(productVariations.id, activeIds),
+          ),
+        );
+      if (defaultId) {
+        await tx
+          .update(productVariations)
+          .set({ isDefault: true })
+          .where(
+            and(
+              eq(productVariations.productId, product.id),
+              eq(productVariations.id, defaultId),
+              eq(productVariations.isActive, true),
+            ),
+          );
+      }
+    }
+  }
+  await ensureDefaultOption(tx, product.id);
+  return undefined;
+}
+
+function persistedProductAttributes(
+  attributes: Record<string, unknown>,
+  mode: SimpleProductMode | undefined,
+) {
+  return mode
+    ? { ...productAttributes(attributes), [PRODUCT_MODE_KEY]: mode }
+    : productAttributes(attributes);
+}
 
 export interface AdminListInput {
   query: string;
@@ -285,12 +440,17 @@ export async function createArtist(
 export async function updateArtist(
   database: AdminDatabase,
   id: string,
-  input: ArtistAdminInput,
+  {
+    artisticName,
+    biography,
+    instagramHandle,
+    isActive,
+  }: Omit<ArtistAdminInput, "photoPath">,
 ) {
   try {
     const rows = await database
       .update(artists)
-      .set(input)
+      .set({ artisticName, biography, instagramHandle, isActive })
       .where(eq(artists.id, id))
       .returning();
     await expectExistingId(rows, "Artista não encontrado.");
@@ -618,6 +778,10 @@ export async function createProduct(
           material: input.material,
           productionTechnique: input.productionTechnique,
           priceInCents: input.priceInCents,
+          characteristics: persistedProductAttributes(
+            input.characteristics ?? {},
+            input.mode?.simple ? { kind: "simple" } : undefined,
+          ),
           publicationStatus: input.publicationStatus,
           publishedAt: null,
         })
@@ -649,6 +813,10 @@ export async function updateProduct(
   try {
     await validateProductRelations(database, input);
     return await database.transaction(async (tx) => {
+      const current = await lockProduct(tx, id);
+      const mode = input.mode
+        ? await changeProductMode(tx, current, input.mode)
+        : readSimpleProductMode(current.characteristics);
       const rows = await tx
         .update(products)
         .set({
@@ -659,6 +827,10 @@ export async function updateProduct(
           material: input.material,
           productionTechnique: input.productionTechnique,
           priceInCents: input.priceInCents,
+          characteristics: persistedProductAttributes(
+            input.characteristics ?? current.characteristics,
+            mode,
+          ),
           publicationStatus: input.publicationStatus,
           publishedAt: null,
         })
@@ -710,11 +882,37 @@ export async function createVariation(
   input: VariationAdminInput,
 ) {
   try {
-    const rows = await database
-      .insert(productVariations)
-      .values(input)
-      .returning();
-    return rows[0];
+    return await database.transaction(async (tx) => {
+      const product = await lockProduct(tx, input.productId);
+      if (readSimpleProductMode(product.characteristics)) {
+        throw new AdminOperationError(
+          "INVALID_INPUT",
+          "Configure o SKU na seção do produto simples.",
+        );
+      }
+      const preferred = input.isActive && input.isDefault;
+      if (preferred) {
+        await tx
+          .update(productVariations)
+          .set({ isDefault: false })
+          .where(
+            and(
+              eq(productVariations.productId, product.id),
+              eq(productVariations.isDefault, true),
+            ),
+          );
+      }
+      const [variation] = await tx
+        .insert(productVariations)
+        .values({ ...input, isDefault: preferred })
+        .returning();
+      await ensureDefaultOption(tx, product.id);
+      const [saved] = await tx
+        .select()
+        .from(productVariations)
+        .where(eq(productVariations.id, variation.id));
+      return saved;
+    });
   } catch (error) {
     throw toAdminOperationError(error);
   }
@@ -726,20 +924,153 @@ export async function updateVariation(
   input: VariationAdminInput,
 ) {
   try {
-    const rows = await database
-      .update(productVariations)
-      .set({
-        sku: input.sku,
-        color: input.color,
-        size: input.size,
-        specificPriceInCents: input.specificPriceInCents,
-        isActive: input.isActive,
-        isDefault: input.isDefault,
-      })
-      .where(eq(productVariations.id, id))
-      .returning();
-    await expectExistingId(rows, "Variação não encontrada.");
-    return rows[0];
+    return await database.transaction(async (tx) => {
+      const product = await lockProduct(tx, input.productId);
+      if (readSimpleProductMode(product.characteristics)) {
+        throw new AdminOperationError(
+          "INVALID_INPUT",
+          "As opções foram preservadas. Altere o tipo de produto para editá-las.",
+        );
+      }
+      let characteristics: Record<string, unknown> | undefined;
+      if (input.editorial) {
+        if (product.publicationStatus === "published") {
+          throw new AdminOperationError(
+            "INVALID_INPUT",
+            "Salve o produto como rascunho antes de alterar a opção ou a foto.",
+          );
+        }
+        const [variation] = await tx
+          .select({ characteristics: productVariations.characteristics })
+          .from(productVariations)
+          .where(
+            and(
+              eq(productVariations.id, id),
+              eq(productVariations.productId, input.productId),
+            ),
+          )
+          .for("update");
+        if (!variation)
+          throw new AdminOperationError(
+            "NOT_FOUND",
+            "Variação não encontrada.",
+          );
+        const { optionName, optionLabel, blendName, productImageId } =
+          input.editorial;
+        if (productImageId) {
+          const [image] = await tx
+            .select({ id: productImages.id })
+            .from(productImages)
+            .where(
+              and(
+                eq(productImages.id, productImageId),
+                eq(productImages.productId, input.productId),
+              ),
+            );
+          if (!image)
+            throw new AdminOperationError(
+              "INVALID_INPUT",
+              "Selecione uma foto deste produto.",
+            );
+        }
+        characteristics = { ...variation.characteristics };
+        delete characteristics.Tipo;
+        delete characteristics.Essência;
+        delete characteristics.nomeDoBlend;
+        delete characteristics.productImageId;
+        if (optionName && optionLabel)
+          characteristics[optionName] = optionLabel;
+        if (blendName) characteristics.nomeDoBlend = blendName;
+        if (productImageId) characteristics.productImageId = productImageId;
+      }
+      const preferred = input.isActive && input.isDefault;
+      if (preferred) {
+        await tx
+          .update(productVariations)
+          .set({ isDefault: false })
+          .where(
+            and(
+              eq(productVariations.productId, input.productId),
+              eq(productVariations.isDefault, true),
+              ne(productVariations.id, id),
+            ),
+          );
+      }
+      const rows = await tx
+        .update(productVariations)
+        .set({
+          sku: input.sku,
+          color: input.color,
+          size: input.size,
+          specificPriceInCents: input.specificPriceInCents,
+          isActive: input.isActive,
+          isDefault: preferred,
+          characteristics,
+        })
+        .where(
+          and(
+            eq(productVariations.id, id),
+            eq(productVariations.productId, input.productId),
+          ),
+        )
+        .returning();
+      await expectExistingId(rows, "Variação não encontrada.");
+      await ensureDefaultOption(tx, input.productId);
+      const [saved] = await tx
+        .select()
+        .from(productVariations)
+        .where(eq(productVariations.id, id));
+      return saved;
+    });
+  } catch (error) {
+    throw toAdminOperationError(error);
+  }
+}
+
+export async function saveSimpleProductSku(
+  database: AdminDatabase,
+  input: Pick<VariationAdminInput, "productId" | "sku" | "availableQuantity">,
+  expectedVariationId: string | null,
+) {
+  try {
+    return await database.transaction(async (tx) => {
+      const product = await lockProduct(tx, input.productId);
+      if (!readSimpleProductMode(product.characteristics)) {
+        throw new AdminOperationError(
+          "INVALID_INPUT",
+          "Este produto é configurado por variações.",
+        );
+      }
+      const options = (await productOptions(tx, product.id)).filter(
+        ({ isActive }) => isActive,
+      );
+      if (
+        options.length > 1 ||
+        (options[0]?.id ?? null) !== expectedVariationId
+      ) {
+        throw new AdminOperationError(
+          "CONFLICT",
+          "A unidade de venda mudou. Reabra o produto antes de salvar.",
+        );
+      }
+      const rows = expectedVariationId
+        ? await tx
+            .update(productVariations)
+            .set({ sku: input.sku })
+            .where(eq(productVariations.id, expectedVariationId))
+            .returning()
+        : await tx
+            .insert(productVariations)
+            .values({
+              productId: input.productId,
+              sku: input.sku,
+              availableQuantity: input.availableQuantity,
+              isActive: true,
+              isDefault: true,
+            })
+            .returning();
+      return rows[0];
+    });
   } catch (error) {
     throw toAdminOperationError(error);
   }
@@ -895,6 +1226,25 @@ export async function removeProductImageMetadata(
   } catch (error) {
     throw toAdminOperationError(error);
   }
+}
+
+export async function getShippingProfile(
+  database: AdminDatabase,
+  {
+    productId,
+    variationId,
+  }: Pick<ShippingProfileAdminInput, "productId" | "variationId">,
+) {
+  const target = productId
+    ? eq(shippingProfiles.productId, productId)
+    : variationId && eq(shippingProfiles.variationId, variationId);
+  if (!target) return null;
+  const [profile] = await database
+    .select()
+    .from(shippingProfiles)
+    .where(target)
+    .limit(1);
+  return profile ?? null;
 }
 
 export async function upsertShippingProfile(

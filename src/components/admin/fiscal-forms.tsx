@@ -43,7 +43,11 @@ export function FiscalSettingsForm({
   settings: FiscalSettingsValues | null;
 }) {
   return (
-    <AdminActionForm action={action} submitLabel="Salvar configuração fiscal">
+    <AdminActionForm
+      action={action}
+      savedValues={JSON.stringify(settings)}
+      submitLabel="Salvar configuração fiscal"
+    >
       <div className="grid gap-4 sm:grid-cols-2">
         <AdminTextField
           defaultValue={settings?.legalName ?? ""}
@@ -229,7 +233,12 @@ export function ProductFiscalProfileForm({
   };
 }) {
   return (
-    <AdminActionForm action={action} submitLabel="Salvar classificação">
+    <AdminActionForm
+      action={action}
+      key={product.id}
+      savedValues={JSON.stringify(product)}
+      submitLabel="Salvar classificação"
+    >
       <input name="productId" type="hidden" value={product.id} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <AdminTextField

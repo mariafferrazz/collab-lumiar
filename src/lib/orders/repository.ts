@@ -33,6 +33,10 @@ import {
   stockReservations,
 } from "@/db/schema/orders";
 import { salesChannelOrders } from "@/db/schema/sales-channels";
+import {
+  siteProductIsCommercial,
+  siteVariationIsCommercial,
+} from "@/lib/catalog/site-eligibility";
 import { CURRENT_PRICING_VERSION } from "@/lib/financial/calculation";
 import {
   orderChannelForBuyer,
@@ -191,6 +195,8 @@ async function readOrderableItem(
       characteristics: productVariations.characteristics,
       specificPriceInCents: productVariations.specificPriceInCents,
       variationActive: productVariations.isActive,
+      productCommerciallyEligible: siteProductIsCommercial,
+      variationCommerciallyEligible: siteVariationIsCommercial,
     })
     .from(productVariations)
     .innerJoin(products, eq(productVariations.productId, products.id))
@@ -263,6 +269,16 @@ async function readOrderableItem(
     );
   }
 
+  if (
+    !candidate.productCommerciallyEligible ||
+    !candidate.variationCommerciallyEligible
+  ) {
+    throw new OrderOperationError(
+      "PRODUCT_UNAVAILABLE",
+      "O produto ou a variação ainda não tem todos os dados comerciais.",
+    );
+  }
+
   const stock = await transaction
     .update(productVariations)
     .set({
@@ -274,6 +290,13 @@ async function readOrderableItem(
         eq(productVariations.productId, input.productId),
         eq(productVariations.isActive, true),
         gte(productVariations.availableQuantity, input.quantity),
+        siteVariationIsCommercial,
+        sql`exists (
+          select 1 from ${products}
+          inner join ${artists} on ${artists.id} = ${products.artistId}
+          where ${products.id} = ${productVariations.productId}
+            and ${siteProductIsCommercial}
+        )`,
       ),
     )
     .returning({ id: productVariations.id });

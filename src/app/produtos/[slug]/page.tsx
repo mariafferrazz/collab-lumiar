@@ -1,13 +1,24 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 
 import { ProductDetailView } from "@/components/product/product-detail-view";
+import { StructuredData } from "@/components/seo/structured-data";
 import { products as demoProducts } from "@/data/catalog";
+import {
+  catalogSeoPath,
+  isPublicProduction,
+  noIndex,
+  productStructuredData,
+  publicPageMetadata,
+} from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
+
+const readProduct = cache(publicCatalog.productBySlug);
 
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ variacao?: string | string[] }>;
 };
 
 export function generateStaticParams() {
@@ -18,15 +29,23 @@ export async function generateMetadata({
   params,
 }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = await publicCatalog.productBySlug(slug);
-  if (!product) return { title: "Produto não encontrado" };
-  return { title: product.name, description: product.shortDescription };
+  const product = await readProduct(slug);
+  if (!product) return { title: "Produto não encontrado", robots: noIndex };
+  return publicPageMetadata({
+    path: catalogSeoPath("produtos", product.slug),
+    title: product.name,
+    description: product.shortDescription,
+    image: product.image,
+  });
 }
 
-export default function ProductDetailPage({ params }: ProductPageProps) {
+export default function ProductDetailPage({
+  params,
+  searchParams,
+}: ProductPageProps) {
   return (
     <Suspense fallback={<ProductDetailFallback />}>
-      <ProductDetailContent params={params} />
+      <ProductDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -44,9 +63,12 @@ function ProductDetailFallback() {
   );
 }
 
-async function ProductDetailContent({ params }: ProductPageProps) {
-  const { slug } = await params;
-  const product = await publicCatalog.productBySlug(slug);
+async function ProductDetailContent({
+  params,
+  searchParams,
+}: ProductPageProps) {
+  const [{ slug }, { variacao }] = await Promise.all([params, searchParams]);
+  const product = await readProduct(slug);
   if (!product) notFound();
 
   const related = await publicCatalog.searchProducts({
@@ -63,6 +85,19 @@ async function ProductDetailContent({ params }: ProductPageProps) {
     .slice(0, 3);
 
   return (
-    <ProductDetailView product={product} relatedProducts={relatedProducts} />
+    <>
+      {isPublicProduction() && product.source !== "demo" && (
+        <StructuredData value={productStructuredData(product)} />
+      )}
+      <ProductDetailView
+        product={product}
+        relatedProducts={relatedProducts}
+        initialVariationId={
+          product.source !== "demo" && typeof variacao === "string"
+            ? variacao
+            : undefined
+        }
+      />
+    </>
   );
 }

@@ -24,9 +24,11 @@ function readAuthBaseURL(): string {
   });
 }
 
+export const authBaseURL = readAuthBaseURL();
+
 export const auth = createCollabAuth({
   database,
-  baseURL: readAuthBaseURL(),
+  baseURL: authBaseURL,
   secret: readAuthSecret(),
   emailTransport: configuredAuthEmailTransport,
   secureCookies: process.env.NODE_ENV === "production",

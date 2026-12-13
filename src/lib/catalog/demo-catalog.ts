@@ -6,6 +6,7 @@ import {
   getCategoryBySlug,
   getProductBySlug,
 } from "@/data/catalog";
+import { balanceProductOrder } from "@/lib/catalog/balanced-order";
 import { isSafePublicImageReference } from "@/lib/catalog/source-config";
 import { isDemoShowcase } from "@/lib/demo-showcase";
 import type { Product } from "@/types/catalog";
@@ -169,39 +170,50 @@ export function searchDemoProducts(
   input: PublicProductSearchInput,
 ): PaginatedResult<PublicProductSummary> {
   const query = input.query.toLocaleLowerCase("pt-BR");
-  const rows = demoProducts
-    .map(demoProductSummary)
-    .filter((product) => {
-      if (
-        query &&
-        !`${product.name} ${product.artist.name}`
-          .toLocaleLowerCase("pt-BR")
-          .includes(query)
-      ) {
-        return false;
-      }
-      if (
-        input.category &&
-        !product.categories.some(({ slug }) => slug === input.category)
-      ) {
-        return false;
-      }
-      if (
-        input.artist &&
-        product.artist.pathSegment !== input.artist &&
-        product.artist.id !== input.artist
-      ) {
-        return false;
-      }
-      if (input.availability === "all") return true;
-      if (product.availableQuantity === null) return false;
-      return input.availability === "in-stock"
-        ? product.availableQuantity > 0
-        : product.availableQuantity === 0;
-    })
-    .sort((left, right) => compareDemoProducts(left, right, input.sort));
+  const rows = demoProducts.map(demoProductSummary).filter((product) => {
+    if (
+      query &&
+      !`${product.name} ${product.artist.name}`
+        .toLocaleLowerCase("pt-BR")
+        .includes(query)
+    ) {
+      return false;
+    }
+    if (
+      input.category &&
+      !product.categories.some(({ slug }) => slug === input.category)
+    ) {
+      return false;
+    }
+    if (
+      input.artist &&
+      product.artist.pathSegment !== input.artist &&
+      product.artist.id !== input.artist
+    ) {
+      return false;
+    }
+    if (input.availability === "all") return true;
+    if (product.availableQuantity === null) return false;
+    return input.availability === "in-stock"
+      ? product.availableQuantity > 0
+      : product.availableQuantity === 0;
+  });
 
-  return paginate(rows, input.page, input.pageSize);
+  const ordered =
+    input.sort === "balanced"
+      ? balanceProductOrder(
+          rows,
+          ({ artist, categories }) => ({
+            artistId: artist.id,
+            categoryId: categories[0]?.id ?? null,
+          }),
+          input.sequence,
+        )
+      : rows.sort((left, right) =>
+          compareDemoProducts(left, right, input.sort),
+        );
+
+  return paginate(ordered, input.page, input.pageSize);
 }
 
 export function getDemoProductBySlug(slug: string): PublicProductDetail | null {
@@ -241,21 +253,24 @@ export function getDemoCategoryBySlug(slug: string): PublicCategory | null {
   return demoCategory(slug);
 }
 
+export function listDemoArtists(): PublicArtist[] {
+  return demoArtists
+    .map(({ slug }) => demoArtist(slug))
+    .filter((artist): artist is PublicArtist => Boolean(artist))
+    .sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
+}
+
 export function searchDemoArtists(
   input: PublicArtistSearchInput,
 ): PaginatedResult<PublicArtist> {
   const query = input.query.toLocaleLowerCase("pt-BR");
-  const rows = demoArtists
-    .map(({ slug }) => demoArtist(slug))
-    .filter((artist): artist is PublicArtist => Boolean(artist))
-    .filter((artist) =>
-      query
-        ? `${artist.name} ${artist.biography}`
-            .toLocaleLowerCase("pt-BR")
-            .includes(query)
-        : true,
-    )
-    .sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
+  const rows = listDemoArtists().filter(
+    (artist) =>
+      !query ||
+      `${artist.name} ${artist.biography}`
+        .toLocaleLowerCase("pt-BR")
+        .includes(query),
+  );
   return paginate(rows, input.page, input.pageSize);
 }
 

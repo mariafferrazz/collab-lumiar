@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminListFilters,
   AdminLoadingState,
   AdminPageHeader,
@@ -78,13 +79,11 @@ async function ListingsContent({
         ]}
       />
       <AdminPageHeader
-        eyebrow="Catálogo"
         title="Anúncios TikTok Shop"
-        description="Encontre produtos vinculados, acompanhe envios e abra cada anúncio para configurar preços, categorias e SKUs."
         action={
-          <Link className="button-secondary" href="/admin/produtos">
+          <AdminHeaderLink href="/admin/produtos" icon="back">
             Catálogo COLLAB
-          </Link>
+          </AdminHeaderLink>
         }
       />
       {listing?.state === "ready" && !canManage && (

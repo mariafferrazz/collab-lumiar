@@ -1,5 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import {
+  ArrowRightIcon,
+  DownloadIcon,
+  EditIcon,
+  EyeIcon,
+  PlusIcon,
+} from "@/components/ui/icons";
 import type { SalesChannel } from "@/lib/orders/channel-routing";
 
 const salesChannels = [
@@ -49,17 +56,26 @@ export interface AdminBreadcrumbItem {
 
 export function AdminBreadcrumbs({ items }: { items: AdminBreadcrumbItem[] }) {
   return (
-    <nav aria-label="Caminho da página" className="mb-5 text-xs text-muted">
+    <nav aria-label="Caminho da página" className="text-xs text-muted">
       <ol className="flex flex-wrap items-center gap-2">
         {items.map((item, index) => (
-          <li className="flex items-center gap-2" key={item.href ?? item.label}>
+          <li
+            className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]"
+            key={item.href ?? item.label}
+          >
             {index > 0 ? <span aria-hidden="true">/</span> : null}
             {item.href ? (
               <Link className="font-bold hover:text-brand" href={item.href}>
                 {item.label}
               </Link>
             ) : (
-              <span aria-current="page">{item.label}</span>
+              <span
+                aria-current="page"
+                className="min-w-0 truncate sm:whitespace-normal"
+                title={item.label}
+              >
+                {item.label}
+              </span>
             )}
           </li>
         ))}
@@ -69,31 +85,79 @@ export function AdminBreadcrumbs({ items }: { items: AdminBreadcrumbItem[] }) {
 }
 
 export function AdminPageHeader({
-  eyebrow,
   title,
-  description,
+  meta,
   action,
 }: {
-  eyebrow: string;
   title: string;
-  description: string;
+  meta?: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <header className="rounded-[1.75rem] border border-brand/12 bg-surface p-6 sm:p-8">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="eyebrow">{eyebrow}</p>
-          <h1 className="mt-3 font-display text-4xl leading-none text-brand sm:text-5xl">
-            {title}
-          </h1>
-          <p className="mt-4 max-w-2xl text-sm leading-6 text-muted">
-            {description}
-          </p>
-        </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
+    <header className="flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-2xl border border-brand/12 bg-surface px-4 py-3 max-[359px]:px-3 sm:px-5">
+      <div className="min-w-0 flex-[1_1_15rem]">
+        <h1 className="font-display text-xl leading-tight text-brand uppercase [overflow-wrap:anywhere] sm:text-[1.625rem] sm:tracking-wide">
+          {title}
+        </h1>
+        {meta && (
+          <div className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">
+            {meta}
+          </div>
+        )}
       </div>
+      {action && (
+        <div className="flex max-w-full flex-wrap items-center gap-2 max-[359px]:gap-1">
+          {action}
+        </div>
+      )}
     </header>
+  );
+}
+
+const headerIcons = {
+  add: PlusIcon,
+  edit: EditIcon,
+  preview: EyeIcon,
+  download: DownloadIcon,
+  forward: ArrowRightIcon,
+  back: ArrowRightIcon,
+};
+
+export function AdminHeaderLink({
+  href,
+  icon,
+  primary = false,
+  download = false,
+  children,
+}: {
+  href: string;
+  icon: keyof typeof headerIcons;
+  primary?: boolean;
+  download?: boolean;
+  children: ReactNode;
+}) {
+  const Icon = headerIcons[icon];
+  const className = `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 py-2 text-xs font-bold transition-colors max-[359px]:px-1.5 sm:gap-2 sm:px-3.5 sm:text-sm ${
+    primary
+      ? "border-brand bg-brand text-cream hover:border-brand-hover hover:bg-brand-hover"
+      : "border-brand/25 text-brand hover:border-brand hover:bg-brand/5"
+  }`;
+  const content = (
+    <>
+      <Icon
+        className={`size-4 shrink-0${icon === "back" ? " rotate-180" : ""}`}
+      />
+      {children}
+    </>
+  );
+  return download ? (
+    <a className={className} download href={href}>
+      {content}
+    </a>
+  ) : (
+    <Link className={className} href={href}>
+      {content}
+    </Link>
   );
 }
 
@@ -156,16 +220,18 @@ export function AdminEmptyState({
   action,
 }: {
   title: string;
-  description: string;
+  description?: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-brand/25 bg-surface/70 p-8 text-center">
-      <h2 className="font-display text-3xl text-brand">{title}</h2>
-      <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted">
-        {description}
-      </p>
-      {action ? <div className="mt-6">{action}</div> : null}
+    <div className="rounded-2xl border border-dashed border-brand/25 bg-surface/70 p-6 text-center">
+      <h2 className="font-display text-2xl text-brand">{title}</h2>
+      {description && (
+        <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-muted">
+          {description}
+        </p>
+      )}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }
@@ -225,11 +291,11 @@ export function AdminPagination({
 export function AdminLoadingState() {
   return (
     <div
-      className="rounded-2xl border border-brand/12 bg-surface p-8"
+      className="rounded-2xl border border-brand/12 bg-surface px-4 py-3"
       role="status"
     >
       <p className="animate-pulse text-sm font-bold text-brand">
-        Carregando dados administrativos…
+        Carregando painel…
       </p>
     </div>
   );
@@ -249,7 +315,7 @@ export function AdminListFilters({
   return (
     <form
       action={action}
-      className="mt-6 grid gap-3 rounded-2xl border border-brand/12 bg-surface p-4 sm:grid-cols-[minmax(12rem,1fr)_12rem_auto]"
+      className={`grid gap-3 rounded-2xl border border-brand/12 bg-surface p-4 ${statusOptions.length > 0 ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_auto]" : "sm:grid-cols-[minmax(0,1fr)_auto]"}`}
     >
       <label className="grid gap-1 text-xs font-bold text-muted">
         Buscar
@@ -278,9 +344,7 @@ export function AdminListFilters({
             ))}
           </select>
         </label>
-      ) : (
-        <span />
-      )}
+      ) : null}
       <button className="button-primary self-end" type="submit">
         Filtrar
       </button>

@@ -91,6 +91,8 @@ export async function checkSalesChannelMigration(
     "0020_collab_tiktok_shop_reconciliation",
     "0021_collab_tiktok_shop_notifications",
     "0022_collab_site_pricing_v3",
+    "0023_collab_storefront_publication",
+    "0024_collab_artist_logo",
   ]);
   assert.deepEqual(upgrade.skipped, previousMigrations);
   const retry = await runMigrations(options);

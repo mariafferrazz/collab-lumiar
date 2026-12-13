@@ -7,6 +7,7 @@ import { AdminMutationForm } from "@/components/admin/admin-form";
 import {
   AdminBreadcrumbs,
   AdminEmptyState,
+  AdminHeaderLink,
   AdminListFilters,
   AdminLoadingState,
   AdminPageHeader,
@@ -40,12 +41,10 @@ async function CategoriesContent({
       />
       <AdminPageHeader
         action={
-          <Link className="button-primary" href="/admin/categorias/nova">
+          <AdminHeaderLink href="/admin/categorias/nova" icon="add" primary>
             Nova categoria
-          </Link>
+          </AdminHeaderLink>
         }
-        description="Organize tipos de produto em uma hierarquia sem ciclos. O schema atual não possui status ativo/inativo para categorias."
-        eyebrow="Catálogo"
         title="Categorias"
       />
       <AdminListFilters action="/admin/categorias" query={input.query} />

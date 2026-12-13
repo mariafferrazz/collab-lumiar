@@ -5,13 +5,15 @@ import { Suspense } from "react";
 import { ArtistCard } from "@/components/artist/artist-card";
 import { SearchIcon } from "@/components/ui/icons";
 import { readPublicArtistSearchInput } from "@/lib/catalog/public-query";
+import { publicPageMetadata } from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 
-export const metadata: Metadata = {
-  title: "Artistas",
+export const metadata: Metadata = publicPageMetadata({
+  path: "/artistas",
+  title: "Artistas de Lumiar e região",
   description:
-    "Conheça artistas e produtores ativos da curadoria COLLAB LUMIAR.",
-};
+    "Conheça os artistas e produtores de Lumiar, Nova Friburgo e região que integram a loja colaborativa COLLAB.",
+});
 
 async function ArtistsContent({
   searchParams,

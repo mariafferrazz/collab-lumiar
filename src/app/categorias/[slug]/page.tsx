@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { ProductGrid } from "@/components/product/product-grid";
 import { categories as demoCategories } from "@/data/catalog";
 import { readPublicProductSearchInput } from "@/lib/catalog/public-query";
+import { catalogSeoPath, noIndex, publicPageMetadata } from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 import type { PublicProductSearchInput } from "@/types/public-catalog";
 
@@ -23,11 +24,14 @@ export async function generateMetadata({
 }: Pick<CategoryPageProps, "params">): Promise<Metadata> {
   const { slug } = await params;
   const category = await publicCatalog.categoryBySlug(slug);
-  if (!category) return { title: "Categoria não encontrada" };
-  return {
+  if (!category) return { title: "Categoria não encontrada", robots: noIndex };
+  return publicPageMetadata({
+    path: catalogSeoPath("categorias", category.slug),
     title: category.name,
-    description: category.description ?? `Produtos em ${category.name}.`,
-  };
+    description:
+      category.description ??
+      `Artesanato e produtos autorais em ${category.name}, na curadoria da COLLAB Lumiar.`,
+  });
 }
 
 function categoryHref(

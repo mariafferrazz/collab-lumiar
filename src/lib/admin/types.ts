@@ -4,6 +4,9 @@ export interface AdminActionState {
   status: "idle" | "success" | "error";
   message?: string;
   fieldErrors?: AdminFieldErrors;
+  recordLabel?: string;
+  recordUrl?: string;
+  changedFields?: string[];
 }
 
 export const initialAdminActionState: AdminActionState = { status: "idle" };

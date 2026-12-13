@@ -11,6 +11,7 @@ import {
   getArtistDetail,
   getCategoryDetail,
   getProductDetail,
+  getShippingProfile,
   listArtistOptions,
   listArtists,
   listCategories,
@@ -18,6 +19,7 @@ import {
   listProducts,
   listStock,
   removeProductImageMetadata,
+  saveSimpleProductSku,
   setArtistActive,
   setProductPublicationStatus,
   updateArtist,
@@ -66,6 +68,10 @@ export const adminCatalog = {
     createVariation(database, input),
   updateVariation: (id: string, input: Parameters<typeof updateVariation>[2]) =>
     updateVariation(database, id, input),
+  saveSimpleProductSku: (
+    input: Parameters<typeof saveSimpleProductSku>[1],
+    variationId: string | null,
+  ) => saveSimpleProductSku(database, input, variationId),
   listStock: (input: Parameters<typeof listStock>[1]) =>
     listStock(database, input),
   updateStock: (input: Parameters<typeof updateVariationStock>[1]) =>
@@ -73,6 +79,8 @@ export const adminCatalog = {
   addImageMetadata: (input: Parameters<typeof addProductImageMetadata>[1]) =>
     addProductImageMetadata(database, input),
   removeImageMetadata: (id: string) => removeProductImageMetadata(database, id),
+  shippingProfile: (target: Parameters<typeof getShippingProfile>[1]) =>
+    getShippingProfile(database, target),
   upsertShippingProfile: (input: Parameters<typeof upsertShippingProfile>[1]) =>
     upsertShippingProfile(database, input),
 };

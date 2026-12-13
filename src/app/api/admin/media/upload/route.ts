@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { isUuid } from "@/lib/admin/validation";
 import {
+  isArtistImageRole,
   MEDIA_MAX_FILE_BYTES,
   MediaOperationError,
   type MediaTarget,
@@ -13,6 +14,10 @@ import {
   requireAdminApiSession,
 } from "@/lib/server/media/http";
 import { validateAndProcessMedia } from "@/lib/server/media/processing";
+import {
+  listAdminArtistMedia,
+  listAdminProductMedia,
+} from "@/lib/server/media/repository";
 import { persistProcessedMedia } from "@/lib/server/media/service";
 
 function requiredHeader(request: Request, name: string): string {
@@ -35,7 +40,7 @@ function readTarget(request: Request): MediaTarget {
   if (type === "product") return { type, id };
   if (type === "artist") {
     const role = requiredHeader(request, "x-artist-image-role");
-    if (role !== "profile" && role !== "presentation") {
+    if (!isArtistImageRole(role)) {
       throw new MediaOperationError(
         "INVALID_ROLE",
         "Função da imagem inválida.",
@@ -90,7 +95,14 @@ export async function POST(request: NextRequest) {
       isPrimary: request.headers.get("x-is-primary") === "true",
       processed,
     });
-    return Response.json({ ok: true, asset: result }, { status: 201 });
+    const library = await (target.type === "product"
+      ? listAdminProductMedia(target.id)
+      : listAdminArtistMedia(target.id)
+    ).catch(() => null);
+    return Response.json(
+      { ok: true, asset: result, items: library?.items },
+      { status: 201 },
+    );
   } catch (error) {
     return mediaErrorResponse(error);
   }

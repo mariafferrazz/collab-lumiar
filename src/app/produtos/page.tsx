@@ -1,19 +1,24 @@
+import { randomBytes } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { CatalogCategories } from "@/components/catalog/catalog-categories";
+import { CatalogSequence } from "@/components/catalog/catalog-sequence";
 import { ProductGrid } from "@/components/product/product-grid";
 import { SearchIcon } from "@/components/ui/icons";
 import { readPublicProductSearchInput } from "@/lib/catalog/public-query";
+import { publicPageMetadata } from "@/lib/seo/site";
 import { publicCatalog } from "@/lib/server/catalog";
 import type { PublicProductSearchInput } from "@/types/public-catalog";
 
-export const metadata: Metadata = {
-  title: "Produtos",
+export const metadata: Metadata = publicPageMetadata({
+  path: "/produtos",
+  title: "Artesanato e produtos autorais",
   description:
-    "Explore produtos autorais publicados por artistas da região serrana do Rio.",
-};
+    "Explore peças feitas à mão por artistas de Lumiar, Nova Friburgo e região na loja colaborativa COLLAB.",
+});
 
 function catalogHref(input: PublicProductSearchInput, page: number): string {
   const parameters = new URLSearchParams();
@@ -23,7 +28,8 @@ function catalogHref(input: PublicProductSearchInput, page: number): string {
   if (input.availability !== "all") {
     parameters.set("disponibilidade", input.availability);
   }
-  if (input.sort !== "newest") parameters.set("ordem", input.sort);
+  if (input.sort !== "balanced") parameters.set("ordem", input.sort);
+  if (input.sequence) parameters.set("sequencia", input.sequence);
   if (page > 1) parameters.set("pagina", String(page));
   const query = parameters.toString();
   return query ? `/produtos?${query}` : "/produtos";
@@ -35,14 +41,22 @@ async function ProductsContent({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const parameters = await searchParams;
-  const input = readPublicProductSearchInput({
-    q: parameters.q,
-    categoria: parameters.categoria,
-    artista: parameters.artista,
-    disponibilidade: parameters.disponibilidade,
-    ordem: parameters.ordem,
-    pagina: parameters.pagina,
-  });
+  const input = readPublicProductSearchInput(
+    {
+      q: parameters.q,
+      categoria: parameters.categoria,
+      artista: parameters.artista,
+      disponibilidade: parameters.disponibilidade,
+      ordem: parameters.ordem,
+      pagina: parameters.pagina,
+      sequencia: parameters.sequencia,
+    },
+    "balanced",
+  );
+  if (input.sort === "balanced" && !input.sequence) {
+    await connection();
+    input.sequence = randomBytes(4).toString("hex");
+  }
   const [result, categories] = await Promise.all([
     publicCatalog.searchProducts(input),
     publicCatalog.categories(),
@@ -50,6 +64,7 @@ async function ProductsContent({
 
   return (
     <main id="conteudo">
+      {input.sequence && <CatalogSequence sequence={input.sequence} />}
       <section
         id="catalogo"
         className="bg-sand/45 py-10 sm:py-14"
@@ -65,6 +80,12 @@ async function ProductsContent({
               action="/produtos"
               className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_11rem_11rem_11rem_auto]"
             >
+              {input.sequence && (
+                <input name="sequencia" type="hidden" value={input.sequence} />
+              )}
+              {input.artist && (
+                <input name="artista" type="hidden" value={input.artist} />
+              )}
               <label className="relative">
                 <span className="sr-only">Pesquisar produtos</span>
                 <SearchIcon className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/45" />
@@ -111,6 +132,7 @@ async function ProductsContent({
                   defaultValue={input.sort}
                   className="h-12 w-full rounded-full border border-ink/15 bg-paper px-4 text-sm text-ink/70"
                 >
+                  <option value="balanced">Ordem equilibrada</option>
                   <option value="newest">Novidades</option>
                   <option value="name-asc">Nome: A–Z</option>
                   <option value="name-desc">Nome: Z–A</option>

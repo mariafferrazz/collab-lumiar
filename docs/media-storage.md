@@ -5,15 +5,17 @@
 A COLLAB possui uma implementação completa para receber, validar, processar,
 armazenar e entregar imagens de produtos e artistas. O desenvolvimento usa um
 serviço S3 compatível em Docker, privado e publicado somente em
-`127.0.0.1:59000`. Nenhum bucket remoto foi criado e nenhuma credencial da
-Railway é necessária.
+`127.0.0.1:59000`. A homologação reutiliza o bucket privado `collab-media`.
+Seu endpoint remoto exige HTTPS. Use os valores do provedor e o
+[procedimento com mídia sintética](homologacao-railway.md#exercício-futuro-com-o-bucket-existente).
 
 A migration `0003_collab_media_storage` está versionada e validada em
 PostgreSQL 18 descartável. Em 25 de novembro de 2026, foi aplicada uma única vez
 pelo runner protegido ao PostgreSQL local persistente, após backup custom,
 restauração comparada, ensaio idempotente e autorização explícita. O backup
 pós-migration também foi restaurado e teve ledger, autenticação, contagens e
-inventário canônico comparados. A `0003` **não foi aplicada à Railway**.
+inventário canônico comparados. A `0003` também consta do ledger completo da
+homologação, conforme as evidências operacionais da Etapa 10.24.
 `local:setup` continua aplicando automaticamente somente o baseline aprovado
 `0000–0002`; ele reconhece a `0003` já registrada, mas nunca a aplica sozinho.
 

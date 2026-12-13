@@ -47,8 +47,18 @@ export async function persistProcessedMedia(input: {
   altText: string;
   isPrimary: boolean;
   processed: ProcessedMediaUpload;
+  productImageId?: string;
 }) {
   assertInput(input);
+  if (
+    input.productImageId !== undefined &&
+    (input.target.type !== "product" || !isUuid(input.productImageId))
+  ) {
+    throw new MediaOperationError(
+      "INVALID_TARGET",
+      "Identificador de imagem inválido.",
+    );
+  }
   const altText = normalizedAltText(input.altText);
   const existing = await findIdempotentAsset(
     input.actorUserId,
@@ -127,6 +137,7 @@ export async function persistProcessedMedia(input: {
     target: input.target,
     altText,
     isPrimary: input.isPrimary,
+    productImageId: input.productImageId,
     variantRows,
   });
 }

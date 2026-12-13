@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AdminPageHeader } from "@/components/admin/admin-ui";
 
 import type {
   AdminOrderSummary,
@@ -204,30 +205,39 @@ export function OrderDetailView({
 }) {
   return (
     <div className="grid gap-6">
-      <section className="rounded-2xl border border-brand/15 bg-surface p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="eyebrow">
-              Pedido{" "}
-              {order.externalOrderId ?? order.id.slice(0, 8).toUpperCase()}
-            </p>
-            <h1 className="mt-3 font-display text-4xl text-brand">
-              Detalhes do pedido
-            </h1>
-            <p className="mt-3 text-sm text-muted">
-              {admin &&
-                (order.channel === "tiktok_shop"
-                  ? "TikTok Shop · "
-                  : "Site COLLAB · ")}
-              Criado em {dateTime(order.createdAt)}
-            </p>
+      {admin ? (
+        <AdminPageHeader
+          title={`Pedido ${order.externalOrderId ?? order.id.slice(0, 8).toUpperCase()}`}
+          meta={`${order.channel === "tiktok_shop" ? "TikTok Shop" : "Site COLLAB"} · ${dateTime(order.createdAt)}`}
+          action={
+            <OrderStatusBadge
+              status={order.status}
+              externalStatus={order.externalStatus}
+            />
+          }
+        />
+      ) : (
+        <section className="rounded-2xl border border-brand/15 bg-surface p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow">
+                Pedido{" "}
+                {order.externalOrderId ?? order.id.slice(0, 8).toUpperCase()}
+              </p>
+              <h1 className="mt-3 font-display text-4xl text-brand">
+                Detalhes do pedido
+              </h1>
+              <p className="mt-3 text-sm text-muted">
+                Criado em {dateTime(order.createdAt)}
+              </p>
+            </div>
+            <OrderStatusBadge
+              status={order.status}
+              externalStatus={order.externalStatus}
+            />
           </div>
-          <OrderStatusBadge
-            status={order.status}
-            externalStatus={order.externalStatus}
-          />
-        </div>
-      </section>
+        </section>
+      )}
 
       <section className="rounded-2xl border border-brand/15 bg-surface p-6">
         <h2 className="font-display text-3xl text-brand">Itens</h2>

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import {
   AdminBreadcrumbs,
+  AdminHeaderLink,
   AdminLoadingState,
   AdminPageHeader,
   AdminStatusBadge,
@@ -80,13 +81,15 @@ async function TikTokShopContent({ searchParams }: Props) {
         ]}
       />
       <AdminPageHeader
-        eyebrow="Canal de venda"
         title="TikTok Shop"
-        description="Gerencie a conexão, os anúncios e a sincronização da loja brasileira da COLLAB."
         action={
-          <Link className="button-primary" href="/admin/tiktok-shop/catalogo">
-            Gerenciar anúncios
-          </Link>
+          <AdminHeaderLink
+            href="/admin/tiktok-shop/catalogo"
+            icon="forward"
+            primary
+          >
+            Ver anúncios
+          </AdminHeaderLink>
         }
       />
       <div className="flex flex-wrap gap-2">

@@ -32,6 +32,8 @@ export function CategoryForm({
   return (
     <AdminActionForm
       action={action}
+      key={values?.id ?? "nova"}
+      savedValues={JSON.stringify(values)}
       submitLabel={values?.id ? "Salvar categoria" : "Criar categoria"}
     >
       {values?.id ? <input name="id" type="hidden" value={values.id} /> : null}
@@ -64,7 +66,7 @@ export function CategoryForm({
           label="Categoria principal"
           name="parentId"
         >
-          <option value="">Nenhuma — categoria principal</option>
+          <option value="">Sem categoria principal</option>
           {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
@@ -80,10 +82,6 @@ export function CategoryForm({
           type="number"
         />
       </div>
-      <p className="rounded-xl border border-brand/15 bg-brand/5 p-4 text-xs leading-5 text-muted">
-        O schema atual não possui status ativo para categorias. Exclusões só são
-        permitidas quando não há produtos ou subcategorias vinculados.
-      </p>
     </AdminActionForm>
   );
 }

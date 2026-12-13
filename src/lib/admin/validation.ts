@@ -1,5 +1,7 @@
 import type { ProductPublicationStatus } from "@/db/schema/enums";
 import type { AdminFieldErrors } from "@/lib/admin/types";
+import { writeArtistBiography } from "@/lib/catalog/artist-biography";
+import { PRODUCT_MODE_KEY } from "@/lib/catalog/product-mode";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -39,6 +41,8 @@ export interface ProductAdminInput {
   productionTechnique: string | null;
   priceInCents: number;
   publicationStatus: ProductPublicationStatus;
+  characteristics?: Record<string, unknown>;
+  mode?: { simple: boolean; confirmed: boolean; optionsSnapshot: string };
 }
 
 export interface VariationAdminInput {
@@ -50,6 +54,12 @@ export interface VariationAdminInput {
   specificPriceInCents: number | null;
   isActive: boolean;
   isDefault: boolean;
+  editorial?: {
+    optionName: "Tipo" | "Essência" | null;
+    optionLabel: string | null;
+    blendName: string | null;
+    productImageId: string | null;
+  };
 }
 
 export interface StockAdminInput {
@@ -181,34 +191,54 @@ function parsePositiveDecimal(value: unknown): number | null {
 
 export function validateArtistAdminInput(input: {
   artisticName: unknown;
+  brandName: unknown;
   biography: unknown;
   photoPath?: unknown;
   instagramHandle?: unknown;
+  brandInstagramHandle?: unknown;
   isActive?: unknown;
 }): AdminValidationResult<ArtistAdminInput> {
   const errors: AdminFieldErrors = {};
   const artisticName = compactText(input.artisticName);
-  const biography = optionalText(input.biography) ?? "";
+  const brandName = compactText(input.brandName);
+  const biography = typeof input.biography === "string" ? input.biography : "";
   const photoPath = optionalText(input.photoPath);
-  const rawInstagram = optionalText(input.instagramHandle);
-  const instagramHandle = rawInstagram?.replace(/^@/u, "") ?? null;
+  const instagramHandle =
+    optionalText(input.instagramHandle)?.replace(/^@/u, "") ?? null;
+  const brandInstagramHandle =
+    optionalText(input.brandInstagramHandle)?.replace(/^@/u, "") ?? null;
 
   if (artisticName.length < 2 || artisticName.length > 160) {
     addError(errors, "artisticName", "Use entre 2 e 160 caracteres.");
   }
-  if (biography.length < 10 || biography.length > 5_000) {
+  if (!brandName) {
+    addError(errors, "brandName", "Informe o nome da marca.");
+  } else if (brandName.length > 160) {
+    addError(errors, "brandName", "Use até 160 caracteres.");
+  }
+  if (biography.trim().length < 10 || biography.length > 5_000) {
     addError(errors, "biography", "Use entre 10 e 5.000 caracteres.");
   }
   if (photoPath && !STORAGE_PATH_PATTERN.test(photoPath)) {
     addError(errors, "photoPath", "O caminho da imagem não é autorizado.");
   }
-  if (instagramHandle && !INSTAGRAM_PATTERN.test(instagramHandle)) {
+  if (instagramHandle !== null && !INSTAGRAM_PATTERN.test(instagramHandle)) {
     addError(errors, "instagramHandle", "Informe somente o nome do perfil.");
+  }
+  if (
+    brandInstagramHandle !== null &&
+    !INSTAGRAM_PATTERN.test(brandInstagramHandle)
+  ) {
+    addError(
+      errors,
+      "brandInstagramHandle",
+      "Informe somente o nome do perfil.",
+    );
   }
 
   return finishValidation(errors, {
     artisticName,
-    biography,
+    biography: writeArtistBiography(brandName, brandInstagramHandle, biography),
     photoPath,
     instagramHandle,
     isActive: input.isActive === true || input.isActive === "on",
@@ -266,6 +296,29 @@ export function validateCategoryAdminInput(input: {
   });
 }
 
+export function parseAdminCharacteristics(value: unknown) {
+  if (typeof value !== "string" || value.length > 12000) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return null;
+    const entries = Object.entries(parsed);
+    return entries.length <= 40 &&
+      entries.every(
+        ([key]) =>
+          key.trim() &&
+          key.length <= 80 &&
+          !["__proto__", "constructor", "prototype", PRODUCT_MODE_KEY].includes(
+            key,
+          ),
+      )
+      ? (Object.fromEntries(entries) as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function validateProductAdminInput(input: {
   name: unknown;
   slug?: unknown;
@@ -276,6 +329,8 @@ export function validateProductAdminInput(input: {
   productionTechnique?: unknown;
   price?: unknown;
   publicationStatus?: unknown;
+  characteristics?: unknown;
+  mode?: ProductAdminInput["mode"];
 }): AdminValidationResult<ProductAdminInput> {
   const errors: AdminFieldErrors = {};
   const name = compactText(input.name);
@@ -292,7 +347,22 @@ export function validateProductAdminInput(input: {
   );
   const material = optionalText(input.material);
   const productionTechnique = optionalText(input.productionTechnique);
-  const priceInCents = parsePriceInCents(input.price);
+  const priceInCents =
+    input.price == null ||
+    (typeof input.price === "string" && !input.price.trim())
+      ? 0
+      : parsePriceInCents(input.price);
+  const characteristics =
+    input.characteristics == null
+      ? undefined
+      : parseAdminCharacteristics(input.characteristics);
+  if (characteristics === null) {
+    addError(
+      errors,
+      "characteristics",
+      "Informe atributos válidos, com nomes únicos.",
+    );
+  }
   const status = input.publicationStatus;
   const publicationStatus: ProductPublicationStatus =
     status === "archived" ? "archived" : "draft";
@@ -330,6 +400,8 @@ export function validateProductAdminInput(input: {
     productionTechnique,
     priceInCents: priceInCents ?? 0,
     publicationStatus,
+    ...(characteristics ? { characteristics } : {}),
+    ...(input.mode ? { mode: input.mode } : {}),
   });
 }
 
@@ -342,6 +414,10 @@ export function validateVariationAdminInput(input: {
   specificPrice?: unknown;
   isActive?: unknown;
   isDefault?: unknown;
+  optionName?: unknown;
+  optionLabel?: unknown;
+  blendName?: unknown;
+  productImageId?: unknown;
 }): AdminValidationResult<VariationAdminInput> {
   const errors: AdminFieldErrors = {};
   const productId = compactText(input.productId);
@@ -381,9 +457,33 @@ export function validateVariationAdminInput(input: {
     addError(errors, "specificPrice", "Informe um preço específico válido.");
   }
 
+  const optionName =
+    input.optionName === "Essência" || input.optionName === "Tipo"
+      ? input.optionName
+      : null;
+  const optionLabel = optionalText(input.optionLabel);
+  const blendName = optionalText(input.blendName);
+  const productImageId = optionalText(input.productImageId);
+  if (
+    input.optionName != null &&
+    (Boolean(optionName) !== Boolean(optionLabel) ||
+      (input.optionName !== "" && !optionName) ||
+      (optionLabel && optionLabel.length > 180) ||
+      (blendName && blendName.length > 180) ||
+      (productImageId && !isUuid(productImageId)))
+  )
+    addError(
+      errors,
+      "optionLabel",
+      "Confira o nome da opção e a foto selecionada.",
+    );
+
   return finishValidation(errors, {
     productId,
     sku,
+    ...(input.optionName == null
+      ? {}
+      : { editorial: { optionName, optionLabel, blendName, productImageId } }),
     color,
     size,
     availableQuantity: availableQuantity ?? 0,

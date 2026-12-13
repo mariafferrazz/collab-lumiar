@@ -16,6 +16,7 @@ import {
   validateStockAdminInput,
   validateVariationAdminInput,
 } from "@/lib/admin/validation";
+import { readArtistBiography } from "@/lib/catalog/artist-biography";
 
 const productId = "11111111-1111-4111-8111-111111111111";
 const variationId = "22222222-2222-4222-8222-222222222222";
@@ -33,13 +34,15 @@ test("normaliza slug e converte dinheiro sem ponto flutuante", () => {
 
 test("valida artista e bloqueia URL arbitrária de fotografia", () => {
   const valid = validateArtistAdminInput({
-    artisticName: "Ateliê Lumiar",
+    artisticName: "Artista Lumiar",
+    brandName: "Ateliê Lumiar",
     biography: "Cerâmica autoral produzida na serra.",
     instagramHandle: "@atelie.lumiar",
     isActive: "on",
   });
   const invalid = validateArtistAdminInput({
-    artisticName: "Ateliê Lumiar",
+    artisticName: "Artista Lumiar",
+    brandName: "Ateliê Lumiar",
     biography: "Cerâmica autoral produzida na serra.",
     photoPath: "https://example.com/foto.jpg",
   });
@@ -47,6 +50,47 @@ test("valida artista e bloqueia URL arbitrária de fotografia", () => {
   assert.equal(valid.success, true);
   assert.equal(invalid.success, false);
   if (!invalid.success) assert.ok(invalid.fieldErrors.photoPath);
+});
+
+test("separa marca, Instagram da marca e biografia sem perder texto", () => {
+  const biography = "Primeiro parágrafo.\r\n\r\n  Segundo parágrafo.";
+  const legacy = readArtistBiography(
+    "Marca: Botánē\r\nInstagram da marca: @botane_essentials\r\n\r\n" +
+      biography,
+  );
+  assert.deepEqual(legacy, {
+    brandName: "Botánē",
+    brandInstagramHandle: "botane_essentials",
+    biography,
+  });
+  const unbranded = readArtistBiography(biography);
+  assert.equal(unbranded.brandName, undefined);
+  assert.equal(unbranded.biography, biography);
+
+  const input = {
+    artisticName: "Artista Lumiar",
+    brandName: "Botánē",
+    biography: `Instagram da marca: este trecho faz parte do texto.\n\n${biography}`,
+  };
+  const valid = validateArtistAdminInput(input);
+  assert.equal(valid.success, true);
+  if (valid.success) {
+    assert.deepEqual(readArtistBiography(valid.data.biography), {
+      brandName: input.brandName,
+      brandInstagramHandle: undefined,
+      biography: input.biography,
+    });
+  }
+  const missing = validateArtistAdminInput({ ...input, brandName: " " });
+  assert.equal(missing.success, false);
+  if (!missing.success) assert.ok(missing.fieldErrors.brandName);
+
+  const invalid = validateArtistAdminInput({
+    ...input,
+    brandInstagramHandle: "https://example.invalid/",
+  });
+  assert.equal(invalid.success, false);
+  if (!invalid.success) assert.ok(invalid.fieldErrors.brandInstagramHandle);
 });
 
 test("valida hierarquia de categoria e referências de produto", () => {

@@ -30,11 +30,7 @@ export default async function EditCategoryPage({
           { label: category.name },
         ]}
       />
-      <AdminPageHeader
-        description="A hierarquia é validada novamente pelo PostgreSQL para impedir ciclos diretos e indiretos."
-        eyebrow="Categorias"
-        title="Editar categoria"
-      />
+      <AdminPageHeader title="Editar categoria" />
       <section className="rounded-[1.5rem] border border-brand/12 bg-surface p-5 sm:p-8">
         <CategoryForm
           action={updateCategoryAction}

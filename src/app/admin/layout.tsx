@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { AdminLoadingState } from "@/components/admin/admin-ui";
+import { AdminUnsavedChanges } from "@/components/admin/admin-unsaved-changes";
 import { LocalDevelopmentBanner } from "@/components/layout/local-development-banner";
 import { requireAdminSession } from "@/lib/server/auth-session";
 
@@ -17,7 +18,9 @@ async function ProtectedAdminShell({
   return (
     <>
       <LocalDevelopmentBanner />
-      <AdminShell userName={session.user.name}>{children}</AdminShell>
+      <AdminUnsavedChanges>
+        <AdminShell userName={session.user.name}>{children}</AdminShell>
+      </AdminUnsavedChanges>
     </>
   );
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { isDeepStrictEqual } from "node:util";
 import { revalidatePath } from "next/cache";
 
 import { catalogImageStorage } from "@/lib/admin/image-storage";
@@ -13,6 +14,14 @@ import {
   validateStockAdminInput,
   validateVariationAdminInput,
 } from "@/lib/admin/validation";
+import {
+  readArtistBiography,
+  writeArtistBiography,
+} from "@/lib/catalog/artist-biography";
+import {
+  productAttributes,
+  readSimpleProductMode,
+} from "@/lib/catalog/product-mode";
 import {
   validateFinancialPayoutInput,
   validateFinancialReconciliationInput,
@@ -65,6 +74,23 @@ function invalidId(message: string): AdminActionState {
   return { status: "error", message };
 }
 
+function savedChanges(
+  recordLabel: string,
+  fields: [label: string, before: unknown, after: unknown][],
+): AdminActionState {
+  const changedFields = fields
+    .filter(([, before, after]) => !isDeepStrictEqual(before, after))
+    .map(([label]) => label);
+  return {
+    status: "success",
+    recordLabel,
+    changedFields,
+    message: changedFields.length
+      ? "Alterações salvas."
+      : "O cadastro permanece com os mesmos valores.",
+  };
+}
+
 function refreshAdminCatalog(): void {
   revalidatePath("/admin", "layout");
   revalidatePath("/");
@@ -83,17 +109,23 @@ export async function createArtistAction(
   await requireAdminSession();
   const result = validateArtistAdminInput({
     artisticName: formData.get("artisticName"),
+    brandName: formData.get("brandName"),
     biography: formData.get("biography"),
-    photoPath: formData.get("photoPath"),
     instagramHandle: formData.get("instagramHandle"),
+    brandInstagramHandle: formData.get("brandInstagramHandle"),
     isActive: formData.get("isActive"),
   });
   if (!result.success) return validationError(result);
 
   try {
-    await adminCatalog.createArtist(result.data);
+    const artist = await adminCatalog.createArtist(result.data);
     refreshAdminCatalog();
-    return { status: "success", message: "Artista cadastrado com sucesso." };
+    return {
+      status: "success",
+      message: "Artista cadastrado com sucesso.",
+      recordLabel: artist.artisticName,
+      recordUrl: `/admin/artistas/${artist.id}`,
+    };
   } catch (error) {
     return operationError(error);
   }
@@ -108,17 +140,55 @@ export async function updateArtistAction(
   if (!isUuid(id)) return invalidId("Artista inválido.");
   const result = validateArtistAdminInput({
     artisticName: formData.get("artisticName"),
+    brandName: formData.get("brandName"),
     biography: formData.get("biography"),
-    photoPath: formData.get("photoPath"),
     instagramHandle: formData.get("instagramHandle"),
+    brandInstagramHandle: formData.get("brandInstagramHandle"),
     isActive: formData.get("isActive"),
   });
   if (!result.success) return validationError(result);
 
   try {
-    await adminCatalog.updateArtist(id, result.data);
+    const previous = (await adminCatalog.artist(id))?.artist;
+    const before = previous && readArtistBiography(previous.biography);
+    const input = result.data;
+    const after = readArtistBiography(input.biography);
+    // O formulário HTML pode alterar só as quebras de linha.
+    if (
+      previous &&
+      before &&
+      before.biography.replace(/\r\n/g, "\n") ===
+        after.biography.replace(/\r\n/g, "\n")
+    ) {
+      input.biography =
+        before.brandName === after.brandName &&
+        before.brandInstagramHandle === after.brandInstagramHandle
+          ? previous.biography
+          : writeArtistBiography(
+              after.brandName ?? "",
+              after.brandInstagramHandle ?? null,
+              before.biography,
+            );
+    }
+    const artist = await adminCatalog.updateArtist(id, input);
+    const saved = readArtistBiography(artist.biography);
     refreshAdminCatalog();
-    return { status: "success", message: "Artista atualizado com sucesso." };
+    return savedChanges(artist.artisticName, [
+      ["Nome do artista", previous?.artisticName, artist.artisticName],
+      ["Nome da marca", before?.brandName, saved.brandName],
+      [
+        "Instagram do artista",
+        previous?.instagramHandle,
+        artist.instagramHandle,
+      ],
+      [
+        "Instagram da marca",
+        before?.brandInstagramHandle,
+        saved.brandInstagramHandle,
+      ],
+      ["Biografia", before?.biography, saved.biography],
+      ["Status", previous?.isActive, artist.isActive],
+    ]);
   } catch (error) {
     return operationError(error);
   }
@@ -220,6 +290,12 @@ function readProductValidation(formData: FormData) {
     productionTechnique: formData.get("productionTechnique"),
     price: formData.get("price"),
     publicationStatus: formData.get("publicationStatus"),
+    characteristics: formData.get("characteristics"),
+    mode: {
+      simple: formData.get("simpleProduct") === "on",
+      confirmed: formData.get("confirmProductMode") === "on",
+      optionsSnapshot: text(formData, "optionsSnapshot"),
+    },
   });
 }
 
@@ -250,6 +326,8 @@ export async function createProductAction(
     return {
       status: "success",
       message: "Produto salvo como rascunho com sucesso.",
+      recordLabel: product.name,
+      recordUrl: `/admin/produtos/${product.id}`,
     };
   } catch (error) {
     return operationError(error);
@@ -266,23 +344,88 @@ export async function updateProductAction(
   const result = readProductValidation(formData);
   if (!result.success) return validationError(result);
   try {
-    await adminCatalog.updateProduct(id, result.data);
+    const previous = await adminCatalog.product(id);
+    const previousProduct = previous?.product;
     const artistCost = text(formData, "artistCost");
-    if (artistCost) {
-      const financial = validateProductFinancialPricingInput({
-        productId: id,
-        variationId: "",
-        artistCost,
-        policyId: formData.get("financialPolicyId"),
-        paymentMethod: "pending",
-        paymentFeeRuleId: "",
-        taxRuleId: "",
-      });
-      if (!financial.success) return validationError(financial);
-      await financialService.savePricing(financial.data, session.user.id);
+    const financial = artistCost
+      ? validateProductFinancialPricingInput({
+          productId: id,
+          variationId: "",
+          artistCost,
+          policyId: formData.get("financialPolicyId"),
+          paymentMethod: "pending",
+          paymentFeeRuleId: "",
+          taxRuleId: "",
+        })
+      : null;
+    if (financial && !financial.success) return validationError(financial);
+    const previousCost =
+      financial &&
+      (await financialService.productPricing(id)).find(
+        ({ cost }) => cost.productId === id,
+      )?.cost;
+    const product = await adminCatalog.updateProduct(id, result.data);
+    const financialChanges: [string, unknown, unknown][] = [];
+    if (
+      financial &&
+      (previousCost?.artistCostInCents !== financial.data.artistCostInCents ||
+        previousCost?.policyId !== financial.data.policyId)
+    ) {
+      const saved = await financialService.savePricing(
+        financial.data,
+        session.user.id,
+      );
+      financialChanges.push(
+        [
+          "Preço-base da mercadoria",
+          previousCost?.artistCostInCents,
+          saved.cost.artistCostInCents,
+        ],
+        [
+          "Política de precificação",
+          previousCost?.policyId,
+          saved.cost.policyId,
+        ],
+      );
     }
     refreshAdminCatalog();
-    return { status: "success", message: "Produto atualizado com sucesso." };
+    return savedChanges(product.name, [
+      ["Nome do produto", previousProduct?.name, product.name],
+      ["Slug", previousProduct?.slug, product.slug],
+      ["Descrição", previousProduct?.description, product.description],
+      ["Artista", previousProduct?.artistId, product.artistId],
+      [
+        "Categorias",
+        previous?.categories.map(({ id }) => id).sort(),
+        [...result.data.categoryIds].sort(),
+      ],
+      ["Material", previousProduct?.material, product.material],
+      [
+        "Técnica de produção",
+        previousProduct?.productionTechnique,
+        product.productionTechnique,
+      ],
+      [
+        "Características",
+        previousProduct
+          ? productAttributes(previousProduct.characteristics)
+          : undefined,
+        productAttributes(product.characteristics),
+      ],
+      [
+        "Tipo de produto",
+        previousProduct &&
+          Boolean(readSimpleProductMode(previousProduct.characteristics)),
+        Boolean(readSimpleProductMode(product.characteristics)),
+      ],
+      ["Preço da vitrine", previousProduct?.priceInCents, product.priceInCents],
+      [
+        "Status de publicação",
+        previousProduct?.publicationStatus,
+        product.publicationStatus,
+      ],
+      ...financialChanges,
+    ]);
   } catch (error) {
     return operationError(error);
   }
@@ -333,9 +476,13 @@ export async function createVariationAction(
   });
   if (!result.success) return validationError(result);
   try {
-    await adminCatalog.createVariation(result.data);
+    const variation = await adminCatalog.createVariation(result.data);
     refreshAdminCatalog();
-    return { status: "success", message: "Variação adicionada." };
+    return {
+      status: "success",
+      message: "Variação adicionada.",
+      recordLabel: `SKU ${variation.sku}`,
+    };
   } catch (error) {
     return operationError(error);
   }
@@ -357,12 +504,74 @@ export async function updateVariationAction(
     specificPrice: formData.get("specificPrice"),
     isActive: formData.get("isActive"),
     isDefault: formData.get("isDefault"),
+    optionName: formData.get("optionName"),
+    optionLabel: formData.get("optionLabel"),
+    blendName: formData.get("blendName"),
+    productImageId: formData.get("productImageId"),
   });
   if (!result.success) return validationError(result);
   try {
-    await adminCatalog.updateVariation(id, result.data);
+    const previous = (
+      await adminCatalog.product(result.data.productId)
+    )?.variations.find((variation) => variation.id === id);
+    const variation = await adminCatalog.updateVariation(id, result.data);
     refreshAdminCatalog();
-    return { status: "success", message: "Variação atualizada." };
+    return savedChanges(`SKU ${variation.sku}`, [
+      ["SKU", previous?.sku, variation.sku],
+      ["Cor", previous?.color, variation.color],
+      ["Tamanho", previous?.size, variation.size],
+      [
+        "Preço específico",
+        previous?.specificPriceInCents,
+        variation.specificPriceInCents,
+      ],
+      ["Status", previous?.isActive, variation.isActive],
+      ["Exibir esta opção primeiro", previous?.isDefault, variation.isDefault],
+      [
+        "Tipo ou essência",
+        [previous?.characteristics.Tipo, previous?.characteristics.Essência],
+        [variation.characteristics.Tipo, variation.characteristics.Essência],
+      ],
+      [
+        "Nome do blend",
+        previous?.characteristics.nomeDoBlend,
+        variation.characteristics.nomeDoBlend,
+      ],
+      [
+        "Foto da variação",
+        previous?.characteristics.productImageId,
+        variation.characteristics.productImageId,
+      ],
+    ]);
+  } catch (error) {
+    return operationError(error);
+  }
+}
+
+export async function saveSimpleProductSkuAction(
+  _state: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  await requireAdminSession();
+  const variationId = text(formData, "variationId") || null;
+  if (variationId && !isUuid(variationId)) return invalidId("SKU inválido.");
+  const result = validateVariationAdminInput({
+    productId: formData.get("productId"),
+    sku: formData.get("sku"),
+    availableQuantity: variationId ? "0" : formData.get("availableQuantity"),
+  });
+  if (!result.success) return validationError(result);
+  try {
+    const variation = await adminCatalog.saveSimpleProductSku(
+      result.data,
+      variationId,
+    );
+    refreshAdminCatalog();
+    return {
+      status: "success",
+      message: "SKU salvo.",
+      recordLabel: variation.sku,
+    };
   } catch (error) {
     return operationError(error);
   }
@@ -381,9 +590,15 @@ export async function updateStockAction(
   });
   if (!result.success) return validationError(result);
   try {
-    await adminCatalog.updateStock(result.data);
+    const stock = await adminCatalog.updateStock(result.data);
     refreshAdminCatalog();
-    return { status: "success", message: "Estoque atualizado com segurança." };
+    return savedChanges("Estoque", [
+      [
+        "Quantidade",
+        result.data.expectedAvailableQuantity,
+        stock.availableQuantity,
+      ],
+    ]);
   } catch (error) {
     return operationError(error);
   }
@@ -411,9 +626,34 @@ export async function upsertShippingProfileAction(
   });
   if (!result.success) return validationError(result);
   try {
-    await adminCatalog.upsertShippingProfile(result.data);
+    const previous = await adminCatalog.shippingProfile(result.data);
+    const profile = await adminCatalog.upsertShippingProfile(result.data);
     refreshAdminCatalog();
-    return { status: "success", message: "Logística atualizada." };
+    return savedChanges("Perfil logístico", [
+      ["Peso do item", previous?.itemWeightGrams, profile.itemWeightGrams],
+      ["Altura do item", previous?.itemHeightCm, profile.itemHeightCm],
+      ["Largura do item", previous?.itemWidthCm, profile.itemWidthCm],
+      ["Comprimento do item", previous?.itemLengthCm, profile.itemLengthCm],
+      [
+        "Peso embalado",
+        previous?.packageWeightGrams,
+        profile.packageWeightGrams,
+      ],
+      ["Altura embalada", previous?.packageHeightCm, profile.packageHeightCm],
+      ["Largura embalada", previous?.packageWidthCm, profile.packageWidthCm],
+      [
+        "Comprimento embalado",
+        previous?.packageLengthCm,
+        profile.packageLengthCm,
+      ],
+      [
+        "Unidades por embalagem",
+        previous?.unitsPerPackage,
+        profile.unitsPerPackage,
+      ],
+      ["Produto frágil", previous?.isFragile, profile.isFragile],
+      ["Envio separado", previous?.shipsSeparately, profile.shipsSeparately],
+    ]);
   } catch (error) {
     return operationError(error);
   }

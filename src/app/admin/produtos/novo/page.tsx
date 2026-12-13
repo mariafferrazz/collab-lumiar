@@ -11,6 +11,8 @@ import { adminCatalog } from "@/lib/server/admin/catalog";
 import { requireAdminSession } from "@/lib/server/auth-session";
 import { financialService } from "@/lib/server/financial/service";
 
+export const instant = false;
+
 export const metadata: Metadata = { title: "Novo produto — Administração" };
 
 export default async function NewProductPage() {
@@ -29,11 +31,7 @@ export default async function NewProductPage() {
           { label: "Novo" },
         ]}
       />
-      <AdminPageHeader
-        description="Comece pelas informações básicas. Variações, imagens e logística são adicionadas depois que o rascunho existe."
-        eyebrow="Produtos"
-        title="Novo rascunho"
-      />
+      <AdminPageHeader title="Novo rascunho" />
       {artists.length === 0 ? (
         <AdminEmptyState
           description="Cadastre ao menos um artista antes de criar um produto."
